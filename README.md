@@ -2,7 +2,7 @@
 
 Personal research and fake money trading system for NSE stocks. It suggests and explains. It never places real orders.
 
-**Where things stand:** Phase 1 is built (folders, `tr` command, rules files, read-only Kite wrapper). Its check is pending until `tr doctor` reports a working Kite session on the owner's computer.
+**Where things stand:** Phase 1 is done. Its check passed on 30 December: 154 tests pass and `tr doctor` reports a working Kite session on the owner's computer. Phase 2 has not started.
 
 | File | What it holds |
 | --- | --- |

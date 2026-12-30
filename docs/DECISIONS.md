@@ -92,4 +92,4 @@ The owner asked whether these can be found by web search. FII index futures long
 
 ## D12. Price data source (closed: the owner has a Kite account)
 
-Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check is pending until `tr doctor` reports a working session.
+Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

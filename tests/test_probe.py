@@ -39,8 +39,8 @@ def test_windows_cover_every_day_once():
 
 def test_bars_are_read_and_dated_without_look_ahead():
     bar = candles.parse({"candles": [["2026-12-29T00:00:00+0530", 1, 2, 1, 2, 5]]})[0]
-    known = candles.known_at(bar["ts"], "day", "16:00")
-    assert known == datetime(2026, 12, 29, 16, 0, tzinfo=candles.IST)
+    known = candles.known_at(bar["ts"], "day", "00:30")
+    assert known == datetime(2026, 12, 30, 0, 30, tzinfo=candles.IST)
 
 
 def row(symbol, name="A COMPANY", segment="NSE", kind="EQ"):

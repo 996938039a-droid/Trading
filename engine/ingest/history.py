@@ -18,7 +18,7 @@ def table_of(interval: str) -> str:
 def _rows(symbol, interval, bars, settings, now) -> list[dict]:
     rows = {}
     for bar in bars:
-        known = known_at(bar["ts"], interval, settings["day_bar_known_at"])
+        known = known_at(bar["ts"], interval, settings["day_bar_known_next_day_at"])
         if known > now:
             continue  # the bar is still forming
         row = {k: bar[k] for k in ("open", "high", "low", "close", "volume")}
@@ -36,6 +36,8 @@ def _prices_changed(store: Store, interval, symbol, rows) -> bool:
     key = "date" if interval == "day" else "ts"
     held = dict(store.query(f"select {key}, close from {table_of(interval)} where symbol = ? and {key} >= ?",
                             symbol, min(r[key] for r in rows)))
+    if held:  # the newest close may have been stored before it was final; a split shows on older days too
+        del held[max(held)]
     return any(r[key] in held and abs(r["close"] / held[r[key]] - 1) > 0.005 for r in rows if held.get(r[key]))
 
 

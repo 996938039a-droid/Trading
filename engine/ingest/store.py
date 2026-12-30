@@ -14,6 +14,7 @@ PRICE = "open double, high double, low double, close double, volume bigint"
 TABLES = {
     "candles_day": (f"symbol text, date date, {PRICE}, open_interest bigint, adjusted boolean, source text, published_at timestamp", "symbol, date"),
     "candles_minute": (f"symbol text, ts timestamp, {PRICE}, source text, published_at timestamp", None),  # no key index: ~100 million rows
+    "rejected_bars": (f"symbol text, interval text, bar_at timestamp, {PRICE}, source text", "symbol, interval, bar_at"),
     "coverage": ("symbol text, interval text, from_date date", "symbol, interval"),
     "pools": ("pool text, symbol text, rank integer, median_value double, as_of date", "pool, symbol"),
     "data_health": ("dataset text, as_of timestamp, status text, source text, message text", "dataset"),
@@ -59,6 +60,20 @@ class Store:
             self.db.execute(f"insert into {table} select * from incoming")
         self.db.unregister("incoming")
         return len(rows)
+
+    def set_aside(self, table: str, tolerance: float) -> int:
+        """Move impossible price rows out of a candle table. They are kept, not thrown away."""
+        interval, key = ("day", "date") if table == "candles_day" else ("minute", "ts")
+        bad = (f"open <= 0 or low <= 0 or close <= 0 or volume < 0 or high < greatest(open, close, low) - {float(tolerance)}"
+               f" or low > least(open, close, high) + {float(tolerance)}")
+        found = self.query(f"select count(*) from {table} where {bad}")[0][0]
+        if found:
+            self.db.execute("begin")
+            self.db.execute(f"insert or replace into rejected_bars select symbol, '{interval}', cast({key} as timestamp), "
+                            f"open, high, low, close, volume, source from {table} where {bad}")
+            self.db.execute(f"delete from {table} where {bad}")
+            self.db.execute("commit")
+        return found
 
     def query(self, sql: str, *values) -> list[tuple]:
         return self.db.execute(sql, list(values)).fetchall()

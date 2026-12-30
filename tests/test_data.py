@@ -8,6 +8,7 @@ from engine import cli, config
 from engine.ingest import history, imports, run, world
 from engine.ingest.candles import IST
 from engine.ingest.store import Store
+from engine.quality import health
 from engine.kite import KiteError, SessionExpired
 
 NOW = datetime(2026, 12, 30, 20, 0, tzinfo=IST)
@@ -52,14 +53,15 @@ def test_second_run_only_rereads_recent_days():
     kite.asked.clear()
     update(store, kite)
     assert count(store, "AAA") == total
-    assert [a[2] for a in kite.asked] == [str(NOW.date() - timedelta(days=SETTINGS["overlap_days"]))]
+    newest = NOW.date() - timedelta(days=1)  # today is not final yet
+    assert [a[2] for a in kite.asked] == [str(newest - timedelta(days=SETTINGS["overlap_days"]))]
 
 
 def test_longer_history_is_fetched_after_a_short_first_pass():
     store, kite = Store(), FakeKite()
     update(store, kite, start=date(2026, 7, 1))
     update(store, kite, start=date(2026, 1, 1))
-    assert count(store, "AAA") == 364
+    assert count(store, "AAA") == 363
 
 
 def test_adjusted_prices_replace_the_whole_history():
@@ -69,10 +71,23 @@ def test_adjusted_prices_replace_the_whole_history():
     assert store.query("select distinct close from candles_day") == [(50.0,)]
 
 
-def test_todays_bar_is_not_kept_before_it_is_complete():
+def test_a_day_is_stored_only_after_its_close_is_final():
     store = Store()
-    update(store, FakeKite(), now=NOW.replace(hour=11))
-    assert store.query("select max(date) from candles_day")[0][0] == date(2026, 12, 29)
+    newest = "select max(date) from candles_day"
+    update(store, FakeKite())  # 20:00 on the day itself
+    assert store.query(newest)[0][0] == date(2026, 12, 29)
+    update(store, FakeKite(), now=datetime(2026, 12, 31, 0, 35, tzinfo=IST))
+    assert store.query(newest)[0][0] == date(2026, 12, 30)
+
+
+def test_a_corrected_newest_close_does_not_reload_everything():
+    store, kite = Store(), FakeKite()
+    update(store, kite)
+    store.query("update candles_day set close = 90 where date = ?", date(2026, 12, 29))
+    kite.asked.clear()
+    update(store, kite)
+    assert len(kite.asked) == 1
+    assert store.query("select close from candles_day where date = ?", date(2026, 12, 29)) == [(100.0,)]
 
 
 def test_one_bad_symbol_is_reported_but_lost_session_stops():
@@ -95,11 +110,23 @@ def test_fetch_ranks_downloads_and_passes_the_health_gate():
     assert count(store, "NIFTY 50") > 300 and count(store, "CCC", "candles_minute") > 300
     assert count(store, "AAA", "candles_minute") == 0
     assert run.report_health(store, loaded, NOW, say=quiet) == 0
-    store.query("update candles_day set high = 0 where symbol = 'CCC' and date = ?", date(2026, 3, 2))
+    store.query("update candles_day set high = 0 where symbol = 'CCC' and date = ?", date(2026, 12, 28))
     store.query("delete from candles_day where symbol = 'BBB' and date > ?", date(2026, 12, 1))
     assert run.report_health(store, loaded, NOW, say=quiet) == 1
     status = dict(store.query("select dataset, status from data_health"))
     assert status["candles_day:CCC"] == "broken" and status["candles_day:BBB"] == "stale"
+
+
+def test_old_impossible_rows_are_set_aside_not_fatal():
+    loaded, store = config.load(), Store()
+    update(store, FakeKite())
+    history.update(store, FakeKite(), "NIFTY 50", 8, "day", date(2026, 1, 1), SETTINGS, NOW)
+    store.query("update candles_day set open = 0, low = 0 where symbol = 'AAA' and date = ?", date(2026, 3, 2))
+    store.query("update candles_day set high = high - 1.01 where symbol = 'AAA' and date = ?", date(2026, 4, 1))
+    result = health.check(store, ["AAA"], "day", "NIFTY 50", loaded["data"]["health"], NOW)
+    assert result["AAA"] == ("ok", "1 old impossible rows set aside")  # the 0.01 miss is kept
+    assert count(store, "AAA") == 362
+    assert store.query("select count(*) from rejected_bars") == [(1,)]
 
 
 def test_closing_price_check(capsys):

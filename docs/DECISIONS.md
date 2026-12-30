@@ -97,6 +97,11 @@ The owner asked whether these can be found by web search. FII index futures long
 - World series come from Yahoo through `yfinance` (unofficial, personal use only) and count as known at 07:00 India time the next day.
 - Company filings, NSE daily files and FII and DII figures have no permitted free feed yet. They load from CSV with `tr import`.
 
+## D14. Final closing prices and impossible rows (chosen by Claude under the owner's delegation)
+
+- Kite's daily close is provisional in the evening (seen on 30 December: last trade at 23:12, official close by 00:22). A day is stored only from 00:30 the next day. This replaces the 18:30 signal run in D7: swing and long-term signals run the next morning before the market opens. Fills stay at that morning's open.
+- Impossible price rows (zero prices, high or low that cannot be) are moved to `rejected_bars`, not deleted. A stock is marked broken only if such rows are in the last 7 days or exceed 1% of the last year.
+
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

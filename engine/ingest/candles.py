@@ -39,7 +39,10 @@ def fetch(client, token: int, interval: str, start: date, end: date, days: int) 
 
 
 def known_at(bar_time: datetime, interval: str, day_known_at: str) -> datetime:
-    """The earliest moment this bar could have been used (prevents look-ahead)."""
+    """The earliest moment this bar could have been used (prevents look-ahead).
+
+    A daily close is only final some time after the market shuts, so it counts from the next day.
+    """
     if interval == "day":
-        return datetime.combine(bar_time.date(), time.fromisoformat(day_known_at), IST)
+        return datetime.combine(bar_time.date() + timedelta(days=1), time.fromisoformat(day_known_at), IST)
     return bar_time + timedelta(minutes=1)

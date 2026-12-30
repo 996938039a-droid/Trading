@@ -7,11 +7,13 @@ SAMPLE = {"tradingsymbol": "INFY", "exchange": "NSE", "variety": "regular", "pro
 
 
 def compare(client, costs: dict) -> tuple[list[str], bool]:
-    orders = [SAMPLE | {"order_id": str(n), "transaction_type": side} for n, side in enumerate(("BUY", "SELL"), 1)]
-    reply = client.charges(orders)
-    rows = reply.get("data", reply) if isinstance(reply, dict) else reply
-    if not isinstance(rows, list) or len(rows) != 2:
-        raise ValueError("unexpected answer from the charges calculator")
+    rows = []
+    for side in ("BUY", "SELL"):  # one at a time: sent together, Kite prices them as a same-day trade
+        reply = client.charges([SAMPLE | {"order_id": "1", "transaction_type": side}])
+        answer = reply.get("data", reply) if isinstance(reply, dict) else reply
+        if not isinstance(answer, list) or len(answer) != 1:
+            raise ValueError("unexpected answer from the charges calculator")
+        rows += answer
     lines, same = [], True
     for side, row in zip(("buy", "sell"), rows):
         kite = float(row["charges"]["total"])

@@ -112,8 +112,10 @@ def test_charges_match_the_worked_example():
 def test_charges_are_compared_with_kite():
     class Fake:
         def charges(self, orders):
-            return [{"charges": {"total": costs.delivery(100000, s, CONFIG["costs"])["total"]
-                                 - (15.34 if s == "sell" else 0)}} for s in ("buy", "sell")]
+            assert len(orders) == 1
+            side = orders[0]["transaction_type"].lower()
+            return [{"charges": {"total": costs.delivery(100000, side, CONFIG["costs"])["total"]
+                                 - (15.34 if side == "sell" else 0)}}]
 
     lines, same = charges.compare(Fake(), CONFIG["costs"])
     assert same and len(lines) == 2

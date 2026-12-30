@@ -1,0 +1,68 @@
+# Starting rules from docs/PRD.md and docs/ANALYST_RULES.md. Change only through testing.
+regime:  # checked in this order
+  panic: {vix_percentile_above: 90, nifty_fall_pct_over: 5, sessions: 5}
+  up: {breadth_above_200dma_pct_over: 55}
+  down: {breadth_above_200dma_pct_under: 40}
+  effects:
+    panic: {new_trades: false}
+    down: {risk_multiplier: 0.5, desks: [swing, intraday]}
+
+risk:
+  starting_cash_per_desk: 500000  # decision D5
+  max_position_pct: 10            # decision D6
+  max_sector_pct: 25
+
+desks:
+  intraday:
+    risk_per_trade_pct: 0.25
+    max_open_positions: 3
+    gap_pct_at_least: 1
+    relative_volume_at_least: 2
+    opening_range_minutes: 15
+    stop: other_side_of_opening_range
+    target_r: 1.5
+    no_entry_after: "14:30"
+    exit_at: "15:10"
+    halt: {daily_loss_pct: 2, straight_losses: 3}
+  swing:
+    risk_per_trade_pct: 1
+    max_open_positions: 8
+    min_median_value_traded_rs: 100000000
+    relative_strength_top_pct: 30
+    breakout: {high_days: 20, volume_multiple: 1.5}
+    pullback_ema_days: 20
+    stop_atr_multiple: 2
+    atr_days: 14
+    target_r: 2
+    max_sessions: 20
+    halt: {drawdown_pct: 10}
+  long_term:
+    max_open_positions: 15
+    roce_pct_at_least: 15
+    debt_to_equity_at_most: 0.5
+    growth_3y_pct_at_least: 10
+    cash_flow_to_profit_at_least: 0.7
+    pledge_pct_under: 10
+    valuation_cheapest_pct_of_5y: 60
+    review: monthly
+    halt: {drawdown_pct: 20}
+
+signals:
+  min_total_score: 65
+  max_missing_weight_pct: 20
+  results_blackout_sessions: 2
+  percentile_window_sessions: 252
+  web_figure_min_daily_readings: 60  # decision D11
+
+weights_pct:  #            intraday, swing, long term
+  global:       {intraday: 10, swing: 8,  long_term: 3}
+  india_macro:  {intraday: 0,  swing: 5,  long_term: 10}
+  flows:        {intraday: 5,  swing: 10, long_term: 2}
+  breadth:      {intraday: 10, swing: 7,  long_term: 0}
+  derivatives:  {intraday: 5,  swing: 5,  long_term: 0}
+  sector:       {intraday: 15, swing: 15, long_term: 10}
+  chart:        {intraday: 20, swing: 20, long_term: 5}
+  volume:       {intraday: 25, swing: 15, long_term: 0}
+  fundamentals: {intraday: 0,  swing: 5,  long_term: 50}
+  ownership:    {intraday: 0,  swing: 3,  long_term: 15}
+  news:         {intraday: 10, swing: 7,  long_term: 5}

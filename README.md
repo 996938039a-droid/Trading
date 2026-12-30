@@ -2,7 +2,7 @@
 
 Personal research and fake money trading system for NSE stocks. It suggests and explains. It never places real orders.
 
-**Where things stand:** guardrails (Step 0) and research (Step 0.5) are written. Phase 1 waits for the owner's answers in `docs/DECISIONS.md`.
+**Where things stand:** Phase 1 is built (folders, `tr` command, rules files, read-only Kite wrapper). Its check still needs `tr doctor` run on the owner's computer with a signed-in Kite session.
 
 | File | What it holds |
 | --- | --- |
@@ -14,4 +14,4 @@ Personal research and fake money trading system for NSE stocks. It suggests and 
 | `CLAUDE.md`, `.claude/` | Safety rules for Claude Code |
 | `web/artifact-demo/` | Sample screen with made-up data |
 
-Tests: `uvx pytest tests`
+Tests: `uv run pytest`

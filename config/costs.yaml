@@ -1,0 +1,17 @@
+# Zerodha NSE equity charges, checked 30 December 2026 (https://zerodha.com/charges).
+checked_on: 2026-12-30
+delivery:
+  brokerage_pct: 0
+  stt_pct: {buy: 0.1, sell: 0.1}
+  stamp_pct: {buy: 0.015, sell: 0}
+  depository_rs_per_sell: 15.34
+intraday:
+  brokerage_pct: 0.03
+  brokerage_max_rs: 20
+  stt_pct: {buy: 0, sell: 0.025}
+  stamp_pct: {buy: 0.003, sell: 0}
+  forced_square_off_rs: 50
+both:
+  exchange_pct: 0.00307
+  sebi_rs_per_crore: 10
+  gst_pct: 18  # on brokerage, exchange and SEBI charges

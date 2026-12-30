@@ -1,0 +1,9 @@
+# Stock pools worked out from Kite prices, so no index member list is needed (decision D10).
+exchange: NSE
+rank_by: median_daily_value_traded
+lookback_months: 6
+pools:
+  intraday: 100
+  swing: 500
+  long_term: 500
+benchmark: "NSE:NIFTY 50"

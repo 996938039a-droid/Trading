@@ -14,10 +14,11 @@ Each entry is a proposal until the owner approves it.
 | D8 | Paid services | Use none; news tagging runs in scheduled Claude tasks | Owner asked for free on 30 December |
 | D9 | Manual inputs, X and Reddit | Automate as in AUTOMATION.md; leave out X and Reddit | Waiting for owner |
 | D10 | Stock pool without Nifty member lists | The 500 (swing, long term) and 100 (intraday) most traded NSE stocks, by 6-month median value from Kite | Approved by owner on 30 December |
+| D11 | FII futures positions and delivery percentage without NSE files | Read from news and stock sites; show when two agree; score after 60 readings | Waiting for owner |
 
 ## D1. NSE website data
 
-**Effect.** Delivery %, bulk deals and participant open interest are left out. The flows layer uses NSDL figures. Missing parts are dropped and the rest of the layer rescaled, as ANALYST_RULES.md already does for whole layers.
+**Effect.** No NSE files. Bulk deals are left out. FII futures positions and delivery % follow D11. The flows layer uses NSDL figures for cash flows. Missing parts are dropped and the rest of the layer rescaled, as ANALYST_RULES.md already does for whole layers.
 
 **Gap that remains.** The surveillance-list veto has no approved source. Until one exists, every signal says "surveillance list not checked", and the owner checks the stock on NSE's site before acting on anything. NSE filings have the same problem, so the auditor, fraud and default vetoes rely on news and BSE filings if BSE's terms allow it. The "results within 2 sessions" block has the same gap: until a permitted results calendar is confirmed, the owner types in results dates for stocks that pass, and an idea without one says "results date not checked".
 
@@ -82,3 +83,7 @@ Every manual input is replaced as far as possible; the daily Kite sign-in is not
 ## D10. Stock pool
 
 Nifty Indices and NSE ban automated collection, and typing lists by hand is what the owner wants to avoid. A pool worked out from traded value needs no list. It differs from Nifty 500, so results are not directly comparable with that index's members. Nifty 50 remains the benchmark.
+
+## D11. FII futures positions and delivery percentage
+
+The owner asked whether these can be found by web search. FII index futures long and short figures are published daily by news sites. Delivery percentage is patchier: available on stock sites, but not reliably for every stock or with a date. See AUTOMATION.md for the rule.

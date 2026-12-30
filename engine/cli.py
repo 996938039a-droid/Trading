@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("probe", help="test how much price history Kite returns (read only)")
     commands.add_parser("universe", help="build the NSE stock list from Kite (read only)")
     fetch = commands.add_parser("fetch", help="download price history and world series")
-    fetch.add_argument("stage", nargs="?", default="all", choices=["all", "rank", "daily", "minute", "global", "sectors"])
+    fetch.add_argument("stage", nargs="?", default="all", choices=["all", "rank", "daily", "minute", "global", "sectors", "allstocks"])
     commands.add_parser("health", help="check the stored data for gaps and bad rows")
     check = commands.add_parser("check", help="compare stored closing prices with Kite")
     check.add_argument("symbols", nargs="+", metavar="SYMBOL")

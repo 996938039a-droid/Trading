@@ -45,6 +45,9 @@ def fetch(store: Store, client, config: dict, now: datetime, stage: str = "all",
             if done and (new := [m for m in members(pool) if m[0] not in done]):
                 say(f"New in the {pool} pool: {', '.join(s for s, _ in new)}")
                 get(new, interval, start)
+    if stage == "allstocks":  # for backtests: a fair stock pool for past dates needs every stock's history
+        say(f"Full daily history for all {len(tokens)} stocks")
+        get(list(tokens.items()), "day", day_start)
     if stage in ("daily", "all"):
         say("Full daily history for the swing and long-term pool and the indices")
         get(indices + members("swing"), "day", day_start)

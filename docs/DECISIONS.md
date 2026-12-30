@@ -90,6 +90,13 @@ Nifty Indices and NSE ban automated collection, and typing lists by hand is what
 
 The owner asked whether these can be found by web search. FII index futures long and short figures are published daily by news sites. Delivery percentage is patchier: available on stock sites, but not reliably for every stock or with a date. See AUTOMATION.md for the rule.
 
+## D13. Phase 2 definitions (chosen by Claude under the owner's delegation)
+
+- The stock list is built with `market search` on Kite for each letter and digit. Fund units, value indicators and series codes are left out by the patterns in `config/universe.yaml`.
+- Prices are kept in one DuckDB file under `data/`, not Parquet files.
+- World series come from Yahoo through `yfinance` (unofficial, personal use only) and count as known at 07:00 India time the next day.
+- Company filings, NSE daily files and FII and DII figures have no permitted free feed yet. They load from CSV with `tr import`.
+
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

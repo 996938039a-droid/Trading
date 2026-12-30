@@ -48,11 +48,12 @@ def row(symbol, name="A COMPANY", segment="NSE", kind="EQ"):
 
 
 def test_only_company_shares_are_kept():
-    rows = [row("INFY"), row("BAJAJ-AUTO"), row("MCDOWELL-N"), row("ABC-BE"), row("XYZ-N1"), row("NIFTYBEES"),
-            row("LIQUIDCASE"), row("MON100", "SOME ETF"), row("NIFTY 50", segment="INDICES")]
+    rows = [row("INFY"), row("BAJAJ-AUTO"), row("MCDOWELL-N"), row("HDFCAMC", "HDFC AMC"), row("ABC-BE"), row("XYZ-N1"), row("NIFTYBEES"),
+            row("LIQUIDCASE"), row("MON100", "SOME ETF"),
+            row("AXISGOINAV", "AXISGOLD NAV"), row("BANKCASE", "ZERODHAAMC - BANKCASE"), row("SBIMID150", "SBIAMC-SBIMID150"), row("NIFTY 50", segment="INDICES")]
     rules = config.load()["universe"]["stocks_only"]
     kept = [r["tradingsymbol"] for r in instruments.stocks({r["tradingsymbol"]: r for r in rows}, rules)]
-    assert kept == ["BAJAJ-AUTO", "INFY", "MCDOWELL-N"]
+    assert kept == ["BAJAJ-AUTO", "HDFCAMC", "INFY", "MCDOWELL-N"]
 
 
 def test_list_is_built_with_search_only():

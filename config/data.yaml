@@ -1,9 +1,23 @@
 # How price history is requested from Kite.
-# Days per request come from a Zerodha forum post (docs/RESEARCH.md); `tr probe` checks them.
+# Days per request: checked with `tr probe` on 30 December 2026 (longer requests are refused).
 days_per_request: {day: 2000, minute: 60}
-history_from: {day: "1995-01-01", minute: "2015-01-01"}
+history_from: {day: "1990-01-01", minute: "2015-01-01"}
 overlap_days: 10        # re-read recent days to notice when Kite adjusts old prices
 day_bar_known_at: "16:00"   # India time; a daily bar is not used before this
 health:
   stale_after_sessions: 0   # a stock must have the benchmark's latest session
   suspicious_jump_pct: 40   # one-day move worth a look (possible unadjusted split)
+  benchmark_max_age_days: 5 # the benchmark itself is stale after this many calendar days
+# The nine world series of the Global layer, from Yahoo through yfinance (free, personal use only).
+global_series:
+  sp500: "^GSPC"
+  nasdaq: "^IXIC"
+  nikkei: "^N225"
+  hang_seng: "^HSI"
+  us_vix: "^VIX"
+  us_10y_yield: "^TNX"
+  dollar_index: "DX-Y.NYB"
+  usd_inr: "INR=X"
+  brent: "BZ=F"
+global_history_from: "2000-01-01"
+global_known_at: "07:00"   # India time on the following day

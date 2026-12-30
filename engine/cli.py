@@ -7,9 +7,17 @@ from datetime import datetime
 from pathlib import Path
 
 from engine import __version__, config
-from engine.ingest import instruments, probe
-from engine.ingest.candles import IST
+from engine.ingest import imports, instruments, probe, run, world
+from engine.ingest.candles import IST, fetch as fetch_bars
+from engine.ingest.store import Store
 from engine.kite import KiteClient, KiteError
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"  # never committed
+FIELDS = ("tradingsymbol", "name", "instrument_token")
+
+
+def say(line: str) -> None:
+    print(line, flush=True)
 
 
 def doctor(client: KiteClient) -> int:
@@ -32,16 +40,6 @@ def doctor(client: KiteClient) -> int:
     return 1
 
 
-def run_probe(client: KiteClient) -> int:
-    limits = config.load()["data"]["days_per_request"]
-    probe.run(client, limits, datetime.now(IST).date(), say=lambda line: print(line, flush=True))
-    return 0
-
-
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"  # never committed
-FIELDS = ("tradingsymbol", "name", "instrument_token")
-
-
 def run_universe(client: KiteClient) -> int:
     rules = config.load()["universe"]
     rows = instruments.all_nse(client)
@@ -57,22 +55,77 @@ def run_universe(client: KiteClient) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None, client: KiteClient | None = None) -> int:
+def check_closes(store: Store, client, symbols: list[str], now: datetime) -> int:
+    """Compare the last five stored closes with a fresh request to Kite."""
+    settings, differences = config.load()["data"], 0
+    end = now.astimezone(IST).date()
+    for symbol in symbols:
+        held = dict(store.query("select date, close from candles_day where symbol = ? order by date desc limit 5", symbol))
+        if not held:
+            print(f"{symbol}: nothing stored")
+            differences += 1
+            continue
+        token = probe.token_of(client, f"NSE:{symbol}")
+        fresh = {b["ts"].date(): b["close"] for b in fetch_bars(
+            client, token, "day", min(held), end, settings["days_per_request"]["day"])}
+        for day in sorted(held):
+            same = fresh.get(day) == held[day]
+            differences += not same
+            print(f"{symbol} {day}: stored {held[day]}, Kite {fresh.get(day)}  {'same' if same else 'DIFFERENT'}")
+    return 1 if differences else 0
+
+
+def main(argv: list[str] | None = None, client: KiteClient | None = None, store: Store | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tr", description="Trading research. It never places orders.")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="check the rules files and the Kite session (read only)")
     commands.add_parser("probe", help="test how much price history Kite returns (read only)")
     commands.add_parser("universe", help="build the NSE stock list from Kite (read only)")
+    fetch = commands.add_parser("fetch", help="download price history and world series")
+    fetch.add_argument("stage", nargs="?", default="all", choices=["all", "rank", "daily", "minute", "global"])
+    commands.add_parser("health", help="check the stored data for gaps and bad rows")
+    check = commands.add_parser("check", help="compare stored closing prices with Kite")
+    check.add_argument("symbols", nargs="+", metavar="SYMBOL")
+    load = commands.add_parser("import", help="load a CSV file of data you collected")
+    load.add_argument("kind", choices=sorted(imports.KINDS))
+    load.add_argument("file", type=Path)
     args = parser.parse_args(argv)
     client = client or KiteClient()
-    if args.command == "doctor":
-        return doctor(client)
+    now = datetime.now(IST)
+    opened = None
     try:
-        return {"probe": run_probe, "universe": run_universe}[args.command](client)
-    except (KiteError, ValueError) as error:
+        if args.command == "doctor":
+            return doctor(client)
+        if args.command == "probe":
+            probe.run(client, config.load()["data"]["days_per_request"], now.date(), say=say)
+            return 0
+        if args.command == "universe":
+            return run_universe(client)
+        if store is None:
+            store = opened = Store(DATA_DIR / "market.duckdb")
+        loaded = config.load()
+        if args.command == "import":
+            print(f"Loaded {imports.load(store, args.kind, args.file, now)} rows")
+            return 0
+        if args.command == "health":
+            return run.report_health(store, loaded, now, say=say)
+        if args.command == "check":
+            return check_closes(store, client, [s.upper() for s in args.symbols], now)
+        failed = []
+        if args.stage in ("all", "global"):
+            say("World series from Yahoo")
+            failed += world.update(store, loaded["data"], now, say=say)
+        if args.stage != "global":
+            failed += run.fetch(store, client, loaded, now, args.stage, say=say)
+        say(f"Finished. Failed: {', '.join(failed) if failed else 'none'}")
+        return 1 if failed else 0
+    except (KiteError, ValueError, OSError, imports.BadFile) as error:
         print(f"Stopped: {error}")
         return 1
+    finally:
+        if opened:
+            opened.close()
 
 
 if __name__ == "__main__":

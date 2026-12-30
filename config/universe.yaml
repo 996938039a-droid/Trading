@@ -2,6 +2,7 @@
 exchange: NSE
 rank_by: median_daily_value_traded
 lookback_months: 6
+min_sessions_to_rank: 60   # fewer traded days than this: not ranked
 pools:
   intraday: 100
   swing: 500
@@ -12,8 +13,8 @@ benchmark: "NSE:NIFTY 50"
 # bonds, fund units and special series, which must not be ranked as stocks.
 stocks_only:
   exclude_suffix: "-[A-Z0-9]{2}$"   # series codes such as -BE, -SM, -GB, -N1
-  exclude_symbol: "(BEES|ETF|IETF)$|^LIQUID|NIFTY|SENSEX|GOLD(CASE|SHARE)|SILVER(CASE|SHARE)"
-  exclude_name: "\\bETF\\b|MUTUAL FUND|\\bGSEC\\b|GOVT|SOVEREIGN"
+  exclude_symbol: "(BEES|ETF|IETF|INAV)$|^LIQUID|NIFTY|SENSEX|GOLD(CASE|SHARE)|SILVER(CASE|SHARE)"
+  exclude_name: "\\bETF\\b|MUTUAL FUND|\\bGSEC\\b|GOVT|SOVEREIGN|AMC ?- ?"
 indices:
   - "NSE:NIFTY 50"
   - "NSE:INDIA VIX"

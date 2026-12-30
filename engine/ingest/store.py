@@ -1,0 +1,67 @@
+"""The local price and data store: one DuckDB file under data/ (never committed).
+
+Times are stored in UTC without a zone. Every row keeps its source and published_at.
+"""
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+
+# table -> (columns, key)
+PRICE = "open double, high double, low double, close double, volume bigint"
+TABLES = {
+    "candles_day": (f"symbol text, date date, {PRICE}, open_interest bigint, adjusted boolean, source text, published_at timestamp", "symbol, date"),
+    "candles_minute": (f"symbol text, ts timestamp, {PRICE}, source text, published_at timestamp", None),  # no key index: ~100 million rows
+    "coverage": ("symbol text, interval text, from_date date", "symbol, interval"),
+    "pools": ("pool text, symbol text, rank integer, median_value double, as_of date", "pool, symbol"),
+    "data_health": ("dataset text, as_of timestamp, status text, source text, message text", "dataset"),
+    "raw_files": ("file_id text, dataset text, path text, sha256 text, source text, fetched_at timestamp", "file_id"),
+    "fundamentals": (
+        "symbol text, period_end date, roce_pct double, debt_to_equity double, sales_growth_3y_pct double,"
+        " profit_growth_3y_pct double, cash_flow_to_profit double, pledge_pct double, pe double, pb double,"
+        " pe_percentile_5y double, roa_pct double, gross_npa_pct double, capital_adequacy_pct double,"
+        " loan_growth_pct double, source text, published_at timestamp", "symbol, period_end, published_at"),
+    "flows": ("date date, category text, gross_buy double, gross_sell double, net double, provisional boolean, source text, published_at timestamp", "date, category, published_at"),
+    "global_series": ("series text, date date, value double, source text, published_at timestamp", "series, date"),
+    "macro_releases": ("indicator text, period date, value double, previous double, source text, published_at timestamp", "indicator, period, published_at"),
+    "events": ("event_id text, symbol text, type text, date date, source text, published_at timestamp", "event_id"),
+}
+
+
+def utc(moment: datetime) -> datetime:
+    return moment.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+class Store:
+    def __init__(self, path: Path | str = ":memory:"):
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = duckdb.connect(str(path))
+        for name, (columns, key) in TABLES.items():
+            self.db.execute(f"create table if not exists {name} ({columns}{f', primary key ({key})' if key else ''})")
+
+    def columns(self, table: str) -> list[str]:
+        return [row[0] for row in self.db.execute(f"describe {table}").fetchall()]
+
+    def put(self, table: str, rows: list[dict]) -> int:
+        """Insert rows, replacing any with the same key."""
+        if not rows:
+            return 0
+        frame = pd.DataFrame(rows, columns=self.columns(table))
+        self.db.register("incoming", frame)
+        if TABLES[table][1]:
+            self.db.execute(f"insert or replace into {table} select * from incoming")
+        else:  # minute bars: clear the same stretch of time first, then add
+            self.db.execute(f"delete from {table} using (select symbol s, min(ts) a, max(ts) b from incoming group by symbol) "
+                            f"where symbol = s and ts between a and b")
+            self.db.execute(f"insert into {table} select * from incoming")
+        self.db.unregister("incoming")
+        return len(rows)
+
+    def query(self, sql: str, *values) -> list[tuple]:
+        return self.db.execute(sql, list(values)).fetchall()
+
+    def close(self) -> None:
+        self.db.close()

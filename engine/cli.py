@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from engine import __version__, config
+from engine.backtest import charges as charge_check, report as backtest_report
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store
@@ -119,6 +120,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     explain.add_argument("desk", nargs="?", default="swing", choices=["swing", "long"])
     collect = commands.add_parser("collect", help="web search collection: what to look for, and loading what was found")
     collect.add_argument("step", choices=["plan", "load"])
+    commands.add_parser("backtest", help="test the swing rules on past data")
+    commands.add_parser("check-charges", help="compare our charges with Kite's calculator (read only)")
     args = parser.parse_args(argv)
     client = client or KiteClient()
     now = datetime.now(IST)
@@ -129,6 +132,10 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         if args.command == "probe":
             probe.run(client, config.load()["data"]["days_per_request"], now.date(), say=say)
             return 0
+        if args.command == "check-charges":
+            lines, same = charge_check.compare(client, config.load()["costs"])
+            print("\n".join(lines))
+            return 0 if same else 1
         if args.command == "universe":
             return run_universe(client)
         if store is None:
@@ -153,6 +160,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
                 if symbol not in market.pool:
                     lines.insert(1, "  note: not among the most traded stocks, so the screen skips it")
             print("\n".join(lines))
+            return 0
+        if args.command == "backtest":
+            text = "\n".join(backtest_report.run(store, loaded, now, say=say))
+            DATA_DIR.mkdir(exist_ok=True)
+            (DATA_DIR / f"backtest-{now:%Y%m%d-%H%M}.txt").write_text(text, encoding="utf-8")
+            print("\n" + text)
             return 0
         if args.command == "collect":
             return run_collect(store, loaded, args.step, now)

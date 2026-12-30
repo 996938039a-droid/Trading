@@ -1,0 +1,10 @@
+# Assumptions for testing the swing rules on past data. Change only with a new test.
+start: "2011-01-01"           # India VIX begins 2009 and needs a year of history
+slippage_pct: 0.1             # worse fill than the printed price, each side
+pool_refresh: monthly         # the most traded stocks are re-ranked from past data only
+trailing_stop_atr_multiple: 2 # trails the highest close; same distance as the first stop
+score_layers: [global, breadth, chart, volume]   # the only ones with past history
+walk_forward:
+  train_years: 3
+  stop_atr_multiple: [1.5, 2, 3]
+  target_r: [1.5, 2, 3]

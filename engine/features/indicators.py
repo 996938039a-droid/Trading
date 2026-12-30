@@ -102,3 +102,57 @@ def change(values, sessions):
     if len(values) <= sessions or not values[-sessions - 1]:
         return None
     return 100 * (values[-1] / values[-sessions - 1] - 1)
+
+
+# The same indicators for every day at once (used by the backtest). Position i of each result
+# uses only values 0..i, and equals the single-value function applied to values[: i + 1].
+
+def padded(series: list, length: int) -> list:
+    return [None] * (length - len(series)) + series
+
+
+def sma_all(values, n):
+    out, total = [None] * len(values), 0.0
+    for i, value in enumerate(values):
+        total += value
+        if i >= n:
+            total -= values[i - n]
+        if i >= n - 1:
+            out[i] = total / n
+    return out
+
+
+def rsi_all(closes, n=14):
+    moves = [b - a for a, b in zip(closes, closes[1:])]
+    up, down = wilder([max(m, 0) for m in moves], n), wilder([max(-m, 0) for m in moves], n)
+    return padded([100.0 if d == 0 else 100 - 100 / (1 + u / d) for u, d in zip(up, down)], len(closes))
+
+
+def atr_all(highs, lows, closes, n=14):
+    return padded(wilder(true_ranges(highs, lows, closes), n), len(closes))
+
+
+def macd_histogram_all(closes, fast=12, slow=26, signal=9):
+    if len(closes) < slow + signal - 1:
+        return [None] * len(closes)
+    quick, steady = ema_series(closes, fast), ema_series(closes, slow)
+    line = [a - b for a, b in zip(quick[slow - fast:], steady)]
+    return padded([a - b for a, b in zip(line[signal - 1:], ema_series(line, signal))], len(closes))
+
+
+def adx_all(highs, lows, closes, n=14):
+    """(adx, plus_di, minus_di) for every day."""
+    empty = [None] * len(closes)
+    if len(closes) < 2 * n:
+        return empty, empty, empty
+    plus, minus = [], []
+    for i in range(1, len(closes)):
+        up, down = highs[i] - highs[i - 1], lows[i - 1] - lows[i]
+        plus.append(up if up > down and up > 0 else 0)
+        minus.append(down if down > up and down > 0 else 0)
+    ranges, p, m = wilder(true_ranges(highs, lows, closes), n), wilder(plus, n), wilder(minus, n)
+    plus_di = [100 * a / t if t else 0 for a, t in zip(p, ranges)]
+    minus_di = [100 * a / t if t else 0 for a, t in zip(m, ranges)]
+    dx = [100 * abs(a - b) / (a + b) if a + b else 0 for a, b in zip(plus_di, minus_di)]
+    size = len(closes)
+    return padded(wilder(dx, n), size), padded(plus_di, size), padded(minus_di, size)

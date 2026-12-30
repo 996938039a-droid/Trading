@@ -123,6 +123,15 @@ The documents leave these open. All are untested starting points.
 - The limits for what counts are in `config/collect.yaml`. A figure's quoted text must contain the number. The program checks this text, but cannot open the page to prove the quote is real.
 - News tone and importance are Claude's judgement. Each score is also saved without news, so the value of news can be tested.
 
+## D17. Backtest (chosen by Claude under the owner's delegation)
+
+- Only price and world data have history, so the backtest tests the swing price filters, and a second version that also asks for 65 on the global, breadth, chart and volume layers. It does not test the full live score.
+- The stock pool is re-ranked each month from the six months before it. Delisted companies are absent.
+- Signal at a day's close, fill at the next open with 0.1% slippage each side. The order is cancelled if the open is at or below the stop. Target is set from the fill.
+- The trailing stop follows the highest close at 2 x ATR. Stop counts before target on the same day.
+- Walk-forward picks stop and target from the three years before each year. Settings are in `config/backtest.yaml`.
+- No approved history exists for the long-term desk, so it is not backtested.
+
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

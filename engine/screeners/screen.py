@@ -44,34 +44,46 @@ def median_value(bars: dict, sessions: int = 126) -> float:
     return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
 
 
-def swing_filters(market: Market, symbol: str, facts: dict) -> tuple[list, list]:
-    """Returns (rules passed, rules failed)."""
-    rules, b = market.rules["desks"]["swing"], market.bars[symbol]
+def swing_rules(x: dict, rules: dict) -> tuple[list, list]:
+    """The swing filters on one stock's numbers. The live screen and the backtest both call this.
+
+    `x`: median_value, close, low, volume, ema_20, sma_50, sma_200, strength_percentile,
+    prior_high and prior_volume (over the breakout days before today).
+    """
     passed, failed = [], []
 
     def test(ok, text):
         (passed if ok else failed).append(text)
 
-    value = median_value(b)
+    value = x["median_value"]
     test(value >= rules["min_median_value_traded_rs"], f"trades enough: median Rs {value / 1e7:,.1f} crore a day")
-    if facts["sma_200"] is None:
+    if x["sma_200"] is None:
         failed.append("less than 200 days of prices")
         return passed, failed
-    test(facts["close"] > facts["sma_50"] > facts["sma_200"],
-         f"uptrend: close {facts['close']:,.2f} above 50-day {facts['sma_50']:,.2f} above 200-day {facts['sma_200']:,.2f}")
+    test(x["close"] > x["sma_50"] > x["sma_200"],
+         f"uptrend: close {x['close']:,.2f} above 50-day {x['sma_50']:,.2f} above 200-day {x['sma_200']:,.2f}")
     top = rules["relative_strength_top_pct"]
-    strength = facts["strength_percentile"]
+    strength = x["strength_percentile"]
     test(strength is not None and strength >= 100 - top,
          f"3-month strength in the top {top}% (percentile {strength or 0:.0f})")
     days, multiple = rules["breakout"]["high_days"], rules["breakout"]["volume_multiple"]
-    usual = sum(b["volume"][-days - 1:-1]) / days
-    breakout = facts["close"] > max(b["high"][-days - 1:-1]) and b["volume"][-1] >= multiple * usual
-    pullback = b["low"][-1] <= facts["ema_20"] < facts["close"]
+    breakout = x["close"] > x["prior_high"] and x["volume"] >= multiple * x["prior_volume"]
+    pullback = x["low"] <= x["ema_20"] < x["close"]
     test(breakout or pullback,
          f"{days}-day high on {multiple}x volume" if breakout else
          "pulled back to the 20-day EMA and closed above it" if pullback else
          f"neither a {days}-day high on {multiple}x volume nor a pullback to the 20-day EMA")
     return passed, failed
+
+
+def swing_filters(market: Market, symbol: str, facts: dict) -> tuple[list, list]:
+    """Returns (rules passed, rules failed)."""
+    rules, b = market.rules["desks"]["swing"], market.bars[symbol]
+    days = rules["breakout"]["high_days"]
+    return swing_rules(facts | {
+        "median_value": median_value(b), "low": b["low"][-1], "volume": b["volume"][-1],
+        "prior_high": max(b["high"][-days - 1:-1], default=float("inf")),
+        "prior_volume": sum(b["volume"][-days - 1:-1]) / days}, rules)
 
 
 def long_term_filters(market: Market, symbol: str) -> tuple[list, list]:

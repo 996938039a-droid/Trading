@@ -185,3 +185,10 @@ def test_tr_doctor_reports_a_missing_session(capsys):
     client, _, _ = make((1, body))
     assert cli.main(["doctor"], client) == 1
     assert "kite auth login" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("token", [408065, 195204609, 4294967295])
+def test_long_instrument_tokens_are_accepted(token):
+    client, fake, _ = make((0, []))
+    client.candles(token, "day", "2026-01-01 00:00:00", "2026-01-02 00:00:00")
+    assert str(token) in fake.calls[0]

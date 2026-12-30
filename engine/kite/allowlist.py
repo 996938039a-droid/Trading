@@ -13,6 +13,7 @@ SEARCH_TEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 &_.:\-]*")
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
 EXCHANGE = re.compile(r"NSE|BSE|NFO|BFO|CDS|BCD|MCX|NCO")
 NUMBER = re.compile(r"[1-9]\d{0,6}")  # no zero: a zero limit or timeout means "run for ever"
+TOKEN = re.compile(r"[1-9]\d{0,9}")  # Kite's instrument tokens go up to 10 digits
 INTERVAL = re.compile(r"minute|3minute|5minute|10minute|15minute|30minute|60minute|day")
 
 
@@ -50,7 +51,7 @@ ALLOWED: dict[tuple[str, ...], Spec] = {
     ("market", "search"): SEARCH,
     ("market", "resolve"): SEARCH,
     ("historical", "candles"): Spec(
-        {"--instrument-token": NUMBER, "--interval": INTERVAL, "--from": TIMESTAMP, "--to": TIMESTAMP, "--oi": None},
+        {"--instrument-token": TOKEN, "--interval": INTERVAL, "--from": TIMESTAMP, "--to": TIMESTAMP, "--oi": None},
         required=("--instrument-token", "--interval", "--from", "--to"),
         rate="historical",
     ),

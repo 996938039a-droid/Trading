@@ -10,7 +10,7 @@ from engine import __version__, config
 from engine.ingest import imports, instruments, probe, run, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store
-from engine.kite import KiteClient, KiteError
+from engine.kite import KiteClient, KiteError, RefusedCommand
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"  # never committed
 FIELDS = ("tradingsymbol", "name", "instrument_token")
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             failed += run.fetch(store, client, loaded, now, args.stage, say=say)
         say(f"Finished. Failed: {', '.join(failed) if failed else 'none'}")
         return 1 if failed else 0
-    except (KiteError, ValueError, OSError, imports.BadFile) as error:
+    except (KiteError, RefusedCommand, ValueError, OSError, imports.BadFile) as error:
         print(f"Stopped: {error}")
         return 1
     finally:

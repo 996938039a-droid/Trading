@@ -5,7 +5,7 @@ Each entry is a proposal until the owner approves it.
 | ID | Question | Proposal | Status |
 | --- | --- | --- | --- |
 | D1 | NSE's terms forbid automated collection and simulation use | Take nothing from NSE's website unless NSE agrees in writing | Waiting for owner |
-| D2 | May Kite price history be kept on the owner's computer for private research and fake trading? | Ask Zerodha in writing; build with made-up data until they answer | Owner decided on 30 December to go ahead; not confirmed by Zerodha |
+| D2 | May Kite price history be kept on the owner's computer for private research and fake trading? | Keep history locally; asking Zerodha is optional | Owner decided on 30 December to go ahead; not confirmed by Zerodha |
 | D3 | Web app or Claude artifact? | Artifact first, with results kept in Supabase so a web app stays possible | Waiting for owner |
 | D4 | Where do company fundamentals come from? | Claude finds company reports by web search; start the long-term desk last | Owner asked for automation on 30 December |
 | D5 | How much fake money per desk? | Rs 5 lakh each | Approved by owner on 30 December |

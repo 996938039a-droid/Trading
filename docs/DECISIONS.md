@@ -89,3 +89,10 @@ Nifty Indices and NSE ban automated collection, and typing lists by hand is what
 ## D11. FII futures positions and delivery percentage
 
 The owner asked whether these can be found by web search. FII index futures long and short figures are published daily by news sites. Delivery percentage is patchier: available on stock sites, but not reliably for every stock or with a date. See AUTOMATION.md for the rule.
+
+## D12. Price data if there is no Kite account (open)
+
+On 30 December the owner said they have no Kite account. The Phase 1 check (`tr doctor` with a working session) is therefore **pending, not passed**.
+
+- Recommended: open a Zerodha account. Opening is free; see https://zerodha.com/open-account/ for the yearly demat charge.
+- Fallback, not yet approved: Yahoo daily prices through `yfinance` (unofficial, "personal use only" per its README). The intraday desk would be paused, because 1-minute history covers only about 30 days (claimed by https://marketparquet.com/guides/yfinance-limitations-backtesting, not tested). A source for the list of NSE symbols is still to be found.

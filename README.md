@@ -23,4 +23,6 @@ uv run tr fetch          # new prices and world series (needs `kite auth login`)
 uv run tr health         # is the stored data usable?
 uv run tr scan swing     # or: tr scan long
 uv run tr explain INFY   # why one stock passed or failed
+uv run tr fetch sectors  # each company's sector (Yahoo)
+# in Claude Code, in this folder: /collect   (web search for news, flows, releases and company facts)
 ```

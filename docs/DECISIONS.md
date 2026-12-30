@@ -116,6 +116,13 @@ The documents leave these open. All are untested starting points.
 - **Open:** banks and lenders are rejected by the long-term screen, because the PRD names their measures but gives no limits.
 - Red flags, the surveillance list and results dates show as "not checked" until the web search collection runs.
 
+## D16. Web collection (chosen by Claude under the owner's delegation)
+
+- Sectors come from Yahoo through `yfinance`, not one web search per company. This changes AUTOMATION.md.
+- `/collect` runs in Claude Code on the owner's computer. A fixed daily schedule is set up with the other jobs in Step 8.
+- The limits for what counts are in `config/collect.yaml`. A figure's quoted text must contain the number. The program checks this text, but cannot open the page to prove the quote is real.
+- News tone and importance are Claude's judgement. Each score is also saved without news, so the value of news can be tested.
+
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

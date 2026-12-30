@@ -1,0 +1,33 @@
+# What a web-found fact needs before it counts (docs/AUTOMATION.md).
+official_domains: [nsdl.co.in, mospi.gov.in, rbi.org.in, pib.gov.in, gst.gov.in, spglobal.com, sebi.gov.in,
+                   bseindia.com, mausam.imd.gov.in]
+two_sources_within_pct: 1          # two sites "agree" if their figures are this close
+companies_per_run: 30
+company_figures_per_run: 5         # reading annual reports is slow and uses the most allowance
+news_days: 14
+ranges:                            # anything outside is refused as a likely misreading
+  flows:
+    FII: [-50000, 50000]           # Rs crore in a day
+    DII: [-50000, 50000]
+    FII_FUT_LONG_PCT: [0, 100]
+  macro:
+    inflation: [-5, 20]
+    repo_rate: [0, 15]
+    iip: [-60, 100]
+    pmi: [20, 80]
+    gst: [-60, 100]                # yearly growth in collections, percent
+  shareholding: {promoter_pct: [0, 100], institution_pct: [0, 100], pledge_pct: [0, 100]}
+  fundamentals:
+    roce_pct: [-200, 300]
+    debt_to_equity: [0, 100]
+    sales_growth_3y_pct: [-100, 500]
+    profit_growth_3y_pct: [-200, 1000]
+    cash_flow_to_profit: [-50, 50]
+    pledge_pct: [0, 100]
+    pe: [0, 5000]
+    pb: [0, 500]
+    pe_percentile_5y: [0, 100]
+    roa_pct: [-50, 50]
+    gross_npa_pct: [0, 60]
+    capital_adequacy_pct: [0, 100]
+    loan_growth_pct: [-90, 500]

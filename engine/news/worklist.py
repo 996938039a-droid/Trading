@@ -1,0 +1,37 @@
+"""What the next web search run should look for."""
+
+from datetime import datetime, timedelta
+
+from engine.ingest.candles import IST
+from engine.ingest.store import Store, utc
+
+
+def build(store: Store, config: dict, now: datetime) -> dict:
+    settings, today = config["collect"], now.astimezone(IST).date()
+    latest = store.query("select max(date) from scan_results where desk = 'swing'")[0][0]
+    shortlist = [r[0] for r in store.query(
+        "select symbol from scan_results where desk = 'swing' and date = ? and status in ('signal', 'watch') "
+        "order by total desc limit ?", latest, settings["companies_per_run"])] if latest else []
+    if not shortlist:
+        raise ValueError("no shortlist yet; run: tr scan swing")
+    have_figures = {r[0] for r in store.query("select symbol from fundamentals where published_at >= ?",
+                                              utc(now - timedelta(days=100)))}
+    have_holding = {r[0] for r in store.query("select symbol from shareholding group by symbol "
+                                              "having count(distinct quarter_end) >= 2")}
+    flow_days = {category: [str(r[0]) for r in store.query(
+        "select distinct date from flows where category = ? order by date desc limit 90", category)]
+        for category in settings["ranges"]["flows"]}
+    macro = {name: [str(r[0]) for r in store.query(
+        "select distinct period from macro_releases where indicator = ? order by period desc limit 3", name)]
+        for name in settings["ranges"]["macro"]}
+    return {
+        "today": str(today),
+        "companies": shortlist,
+        "names": dict(store.query("select symbol, name from companies")),
+        "need_company_figures": [s for s in shortlist if s not in have_figures][:settings["company_figures_per_run"]],
+        "need_shareholding": [s for s in shortlist if s not in have_holding],
+        "flow_days_already_held": flow_days,
+        "macro_periods_already_held": macro,
+        "news_days": settings["news_days"],
+        "never_fetch": config["search_terms"]["never_fetch"],
+    }

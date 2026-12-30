@@ -26,6 +26,7 @@ class Result:
     plan: dict = field(default_factory=dict)
     facts: dict = field(default_factory=dict)
     layers: dict = field(default_factory=dict)
+    total_without_news: float | None = None  # kept so the value of news can be tested later
 
 
 def sessions_ahead(start, count: int, holidays: set):
@@ -129,8 +130,9 @@ def evaluate(market: Market, symbol: str, desk: str, data_status: tuple) -> Resu
     layers = market.layers(symbol, facts)
     weights = {name: row[desk] for name, row in market.rules["weights_pct"].items()}
     total, lost = ly.total(layers, weights)
+    without = ly.total({k: v for k, v in layers.items() if k != "news"}, {k: w for k, w in weights.items() if k != "news"})[0]
     result = Result(symbol, desk, "signal", passed=passed, unchecked=unchecked, total=total, missing_weight=lost,
-                    facts=facts, layers={name: asdict(layer) | {"weight": weights[name]} for name, layer in layers.items()})
+                    facts=facts, total_without_news=without, layers={name: asdict(layer) | {"weight": weights[name]} for name, layer in layers.items()})
     if "large one-day move" in message:
         result.unchecked.append(message.split("; ")[-1])
     if desk == "swing" and facts["atr"]:

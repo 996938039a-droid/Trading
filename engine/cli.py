@@ -2,14 +2,16 @@
 
 import argparse
 import csv
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
 
 from engine import __version__, config
-from engine.ingest import imports, instruments, probe, run, world
+from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store
+from engine.news import findings, worklist
 from engine.kite import KiteClient, KiteError, RefusedCommand
 from engine.screeners import report, screen
 
@@ -76,6 +78,25 @@ def check_closes(store: Store, client, symbols: list[str], now: datetime) -> int
     return 1 if differences else 0
 
 
+def run_collect(store: Store, loaded: dict, step: str, now: datetime) -> int:
+    inbox = DATA_DIR / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    if step == "plan":
+        plan = worklist.build(store, loaded, now)
+        plan["names"] = {s: plan["names"].get(s) for s in plan["companies"]}
+        (inbox / "worklist.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+        print(f"Wrote data/inbox/worklist.json: {len(plan['companies'])} companies")
+        return 0
+    found = inbox / "findings.jsonl"
+    symbols = {r[0] for r in store.query("select symbol from companies union select symbol from pools")}
+    stored, refused = findings.load(store, loaded, found.read_text(encoding="utf-8-sig").splitlines(), symbols, now)
+    for line in refused:
+        print(f"  refused {line}")
+    print(f"Stored: {stored or 'nothing'}. Refused: {len(refused)}")
+    found.replace(inbox / f"findings-{now:%Y%m%d-%H%M%S}.done.jsonl")
+    return 0
+
+
 def main(argv: list[str] | None = None, client: KiteClient | None = None, store: Store | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tr", description="Trading research. It never places orders.")
     parser.add_argument("--version", action="version", version=__version__)
@@ -84,7 +105,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("probe", help="test how much price history Kite returns (read only)")
     commands.add_parser("universe", help="build the NSE stock list from Kite (read only)")
     fetch = commands.add_parser("fetch", help="download price history and world series")
-    fetch.add_argument("stage", nargs="?", default="all", choices=["all", "rank", "daily", "minute", "global"])
+    fetch.add_argument("stage", nargs="?", default="all", choices=["all", "rank", "daily", "minute", "global", "sectors"])
     commands.add_parser("health", help="check the stored data for gaps and bad rows")
     check = commands.add_parser("check", help="compare stored closing prices with Kite")
     check.add_argument("symbols", nargs="+", metavar="SYMBOL")
@@ -96,6 +117,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     explain = commands.add_parser("explain", help="show why one stock passed or failed")
     explain.add_argument("symbol")
     explain.add_argument("desk", nargs="?", default="swing", choices=["swing", "long"])
+    collect = commands.add_parser("collect", help="web search collection: what to look for, and loading what was found")
+    collect.add_argument("step", choices=["plan", "load"])
     args = parser.parse_args(argv)
     client = client or KiteClient()
     now = datetime.now(IST)
@@ -130,6 +153,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
                 if symbol not in market.pool:
                     lines.insert(1, "  note: not among the most traded stocks, so the screen skips it")
             print("\n".join(lines))
+            return 0
+        if args.command == "collect":
+            return run_collect(store, loaded, args.step, now)
+        if args.stage == "sectors":
+            unknown = sectors.update(store, now, say=say)
+            say(f"Finished. No sector found for {len(unknown)}: {', '.join(unknown[:30]) or 'none'}")
             return 0
         failed = []
         if args.stage in ("all", "global"):

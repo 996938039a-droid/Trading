@@ -20,6 +20,7 @@ def fetch(store: Store, client, config: dict, now: datetime, stage: str = "all",
     stocks = instruments.stocks(rows, universe["stocks_only"])
     tokens = {r["tradingsymbol"]: r["instrument_token"] for r in stocks}
     indices = index_tokens(rows, universe["indices"])
+    store.put("companies", [{"symbol": r["tradingsymbol"], "name": r["name"]} for r in stocks])
     failed = []
 
     def get(chosen, interval, start):

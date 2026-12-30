@@ -15,6 +15,7 @@ TABLES = {
     "candles_day": (f"symbol text, date date, {PRICE}, open_interest bigint, adjusted boolean, source text, published_at timestamp", "symbol, date"),
     "candles_minute": (f"symbol text, ts timestamp, {PRICE}, source text, published_at timestamp", None),  # no key index: ~100 million rows
     "rejected_bars": (f"symbol text, interval text, bar_at timestamp, {PRICE}, source text", "symbol, interval, bar_at"),
+    "companies": ("symbol text, name text", "symbol"),
     "coverage": ("symbol text, interval text, from_date date", "symbol, interval"),
     "pools": ("pool text, symbol text, rank integer, median_value double, as_of date", "pool, symbol"),
     "data_health": ("dataset text, as_of timestamp, status text, source text, message text", "dataset"),

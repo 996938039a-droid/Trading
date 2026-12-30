@@ -20,6 +20,7 @@ Read `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ANALYST_RULES.md` and `docs/BU
   - `stream ticks`
   - `margins charges`
 - Never weaken, bypass or work around `.claude/settings.json` or `.claude/hooks/guard-kite.mjs`. If the guard blocks something legitimate, tell the owner.
+- This repository is public. Never commit real market data, holdings, account details or keys.
 - Secrets live in `.env`, which only the owner edits. Never read it, print it or commit it.
 
 ## Data and rules

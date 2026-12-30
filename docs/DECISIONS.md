@@ -5,15 +5,15 @@ Each entry is a proposal until the owner approves it.
 | ID | Question | Proposal | Status |
 | --- | --- | --- | --- |
 | D1 | NSE's terms forbid automated collection and simulation use | Take nothing from NSE's website unless NSE agrees in writing | Waiting for owner |
-| D2 | May Kite price history be kept on the owner's computer for private research and fake trading? | Ask Zerodha in writing; build with made-up data until they answer | Waiting for owner |
+| D2 | May Kite price history be kept on the owner's computer for private research and fake trading? | Ask Zerodha in writing; build with made-up data until they answer | Owner decided on 30 December to go ahead; not confirmed by Zerodha |
 | D3 | Web app or Claude artifact? | Artifact first, with results kept in Supabase so a web app stays possible | Waiting for owner |
 | D4 | Where do company fundamentals come from? | Claude finds company reports by web search; start the long-term desk last | Owner asked for automation on 30 December |
-| D5 | How much fake money per desk? | Rs 5 lakh each | Waiting for owner |
+| D5 | How much fake money per desk? | Rs 5 lakh each | Approved by owner on 30 December |
 | D6 | The 10% position cap overrides the risk rule | Keep the cap | Waiting for owner |
 | D7 | Gaps in the written rules | The small definitions below | Waiting for owner |
 | D8 | Paid services | Use none; news tagging runs in scheduled Claude tasks | Owner asked for free on 30 December |
 | D9 | Manual inputs, X and Reddit | Automate as in AUTOMATION.md; leave out X and Reddit | Waiting for owner |
-| D10 | Stock pool without Nifty member lists | The 500 (swing, long term) and 100 (intraday) most traded NSE stocks, by 6-month median value from Kite | Waiting for owner |
+| D10 | Stock pool without Nifty member lists | The 500 (swing, long term) and 100 (intraday) most traded NSE stocks, by 6-month median value from Kite | Approved by owner on 30 December |
 
 ## D1. NSE website data
 
@@ -23,9 +23,11 @@ Each entry is a proposal until the owner approves it.
 
 ## D2. Kite price history
 
-The terms and the forum replies conflict (see RESEARCH.md). Phase 1 and the calculations in later phases can be built and tested on made-up data, so nothing waits yet. Real data ingestion in Phase 2 waits for the answer. If the answer is no, the free alternative is fetching only what each run needs and not keeping it, which would make minute-level backtests impractical.
+**Owner's decision, 30 December 2026:** saving historical price data is allowed, so the build does not wait for Zerodha. This is the owner's judgement. The published terms and forum replies still conflict (see RESEARCH.md) and Zerodha has not confirmed it.
 
-Message for the owner to send, from the email address on their Zerodha account:
+History stays on the owner's computer. The repository is public, so real market data, holdings, account details and keys never go into git.
+
+Optional message to Zerodha, to settle it, from the email address on the account:
 
 > I use Kite CLI with my own Zerodha account, only for myself. May I (1) keep daily and minute price history on my own computer for private research and backtesting, (2) use it for private fake money trading that nobody else sees, and (3) keep calculated results, such as scores and charts, in a private online database only I can open? I will not share or sell any data. If any of this is not allowed, what is?
 

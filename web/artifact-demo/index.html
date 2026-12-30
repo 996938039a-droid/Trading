@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading desk sample</title>
+<meta name="claude:search" content="A sample Today screen for a fake money stock research dashboard, filled with made-up data. It shows the market mood, swing ideas with entry, stop and target on a candle chart, a portfolio line against an index, and a journal note box.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Source+Serif+4:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--red:light-dark(#e3120b,#ff5a52);--slate:light-dark(#2e6f8e,#6fb4d4);--panel:light-dark(#e3ecf0,#1a2830);--line:light-dark(#c5d3da,#33454f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:0 max(16px,4vw) 48px}
+.tab{width:56px;height:10px;background:var(--red)}
+h1{font:600 clamp(30px,4.5vw,46px)/1.08 "Source Serif 4",Georgia,serif;margin:20px 0 8px}
+h2{font:600 22px/1.2 "Source Serif 4",Georgia,serif;margin:0 0 10px}
+.chart+h2{margin-top:24px}
+p{margin:0 0 10px;max-width:68ch}
+.note{font-size:14px;border-block:1px solid var(--line);padding:8px 0;margin:14px 0}
+section{border-top:2px solid var(--ink);padding-top:12px;margin-top:28px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 28px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px;margin:10px 0}
+.figs b{display:block;font:600 28px/1.1 "Source Serif 4",Georgia,serif}
+.figs span{font-size:14px}
+.chart{height:320px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}
+.key i{display:inline-block;width:14px;height:4px;margin-right:6px;vertical-align:middle}
+button,textarea{font:inherit;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:4px;background:var(--bg);padding:8px 14px;min-height:44px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--slate)}
+textarea{width:100%;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+ul{padding-left:18px;margin:0 0 10px}
+li{margin-bottom:4px}
+.panel{background:var(--panel);padding:14px;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<div class="tab"></div>
+<h1 id="headline">Loading sample data</h1>
+<p id="sub"></p>
+<p class="note">Every company, price and result on this page is made up to test the screen. It is not advice and no order can be placed from here.</p>
+<div class="figs" id="figs"></div>
+<div class="two">
+<section>
+<h2>Swing ideas, fake money</h2>
+<div class="row" id="ideas"></div>
+<div class="key"><span><i style="background:var(--slate)"></i>Entry</span><span><i style="background:var(--red)"></i>Stop</span><span><i style="background:var(--ink)"></i>Target</span></div>
+<div class="chart" id="candles"></div>
+<div class="panel" id="plan"></div>
+</section>
+<section>
+<h2 id="pfTitle">Portfolio against the index</h2>
+<div class="key"><span><i style="background:var(--red)"></i>Fake portfolio</span><span><i style="background:var(--slate)"></i>Index</span></div>
+<div class="chart" id="curve"></div>
+<h2>Journal note</h2>
+<label for="text">Why would you take or skip this idea?</label>
+<textarea id="text" rows="3"></textarea>
+<button id="save">Save note</button>
+<p id="status" role="status"></p>
+<ul id="notes"></ul>
+</section>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, text) => { const n = document.createElement(tag); n.textContent = text; return n; };
+const css = name => { const p = el('i', ''); p.style.color = `var(${name})`; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+const num = x => Number(x).toLocaleString('en-IN');
+let data, picked = 0, charts = [], db;
+
+function baseChart(box) {
+  box.textContent = '';
+  const c = LightweightCharts.createChart(box, {autoSize: true,
+    layout: {background: {color: css('--bg')}, textColor: css('--ink'), fontSize: 13},
+    grid: {vertLines: {visible: false}, horzLines: {color: css('--line')}},
+    rightPriceScale: {borderVisible: false}, timeScale: {borderVisible: false}});
+  charts.push(c);
+  return c;
+}
+
+function draw() {
+  charts.forEach(c => c.remove()); charts = [];
+  if (!data) return;
+  const idea = data.ideas[picked];
+  $('ideas').replaceChildren(...data.ideas.map((x, i) => {
+    const b = el('button', x.symbol);
+    b.setAttribute('aria-pressed', i === picked);
+    b.onclick = () => { picked = i; draw(); };
+    return b;
+  }));
+  $('plan').replaceChildren(
+    el('p', `Entry ₹${num(idea.entry)}, stop ₹${num(idea.stop)}, target ₹${num(idea.target)}. Quantity ${num(idea.qty)}, so ₹${num(idea.qty * (idea.entry - idea.stop))} is at risk.`),
+    el('p', 'For: ' + idea.for), el('p', 'Against: ' + idea.against), el('p', 'Cancel if ' + idea.cancel));
+  const c = baseChart($('candles'));
+  const s = c.addSeries(LightweightCharts.CandlestickSeries, {upColor: css('--slate'), downColor: css('--red'), wickUpColor: css('--slate'), wickDownColor: css('--red'), borderVisible: false, priceLineVisible: false, lastValueVisible: false});
+  s.setData(idea.bars.map(([time, open, high, low, close]) => ({time, open, high, low, close})));
+  [['entry', '--slate'], ['stop', '--red'], ['target', '--ink']].forEach(([k, v]) => s.createPriceLine({price: idea[k], color: css(v), title: k}));
+  c.timeScale().fitContent();
+  const p = baseChart($('curve'));
+  [['value', '--red'], ['index', '--slate']].forEach(([k, v]) => p.addSeries(LightweightCharts.LineSeries, {color: css(v), lineWidth: 2, priceLineVisible: false}).setData(data.curve.map(r => ({time: r.date, value: r[k]}))));
+  p.timeScale().fitContent();
+}
+
+function show(d) {
+  data = d; picked = Math.min(picked, d.ideas.length - 1);
+  $('headline').textContent = d.headline;
+  $('sub').textContent = `Sample data for ${d.asOf}. ${d.summary}`;
+  $('figs').replaceChildren(...d.figures.map(([value, label]) => { const n = el('div', ''); n.append(el('b', value), el('span', label)); return n; }));
+  draw();
+}
+
+function empty(text) { $('headline').textContent = text; }
+
+(async () => {
+  db = window.claude ? await claude.use('db') : null;
+  if (!db) { empty('Sample data is not available in this view'); $('status').textContent = 'Notes cannot be saved in this view.'; return; }
+  db.doc('screens/today').onSnapshot(
+    s => s.exists ? show(s.data()) : empty('No sample data has been loaded yet'),
+    () => empty('The sample data could not be read'));
+  db.collection('journal').orderBy('time', 'desc').limit(20).onSnapshot(
+    s => $('notes').replaceChildren(...s.docs.map(d => el('li', `${d.data().symbol}: ${d.data().note}`))),
+    () => { $('status').textContent = 'Saved notes could not be read.'; });
+})();
+
+$('save').onclick = async () => {
+  const note = $('text').value.trim();
+  if (!note || !db || !data) { $('status').textContent = note ? 'Notes cannot be saved right now.' : 'Write a note first.'; return; }
+  $('save').disabled = true;
+  try {
+    const time = new Date().toISOString();
+    await db.doc('journal/' + Date.now()).set({symbol: data.ideas[picked].symbol, note, time});
+    $('text').value = ''; $('status').textContent = 'Saved.';
+  } catch { $('status').textContent = 'The note was not saved. Try again.'; }
+  $('save').disabled = false;
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+new MutationObserver(draw).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+}
+</script>
+</body>
+</html>

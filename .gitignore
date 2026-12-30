@@ -1,0 +1,15 @@
+# secrets
+.env
+.env.*
+!.env.example
+# local market data and databases
+/data/
+*.duckdb
+*.parquet
+# dependencies and build output
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+dist/
+.claude/settings.local.json

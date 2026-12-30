@@ -1,0 +1,504 @@
+[
+ {
+  "section": "Indicators",
+  "name": "Simple average, 20 days",
+  "rule": "Mean of the last 20 closes",
+  "inputs": "close[i] = 100 + 0.5i + [0, 1.2, -0.8, 0.6, -1.5][i mod 5], for i = 0..44",
+  "expected": 117.15,
+  "note": ""
+ },
+ {
+  "section": "Indicators",
+  "name": "EMA, 20 days",
+  "rule": "k = 2/21, seeded with the first 20-day simple average",
+  "inputs": "close[i] = 100 + 0.5i + [0, 1.2, -0.8, 0.6, -1.5][i mod 5], for i = 0..44",
+  "expected": 117.0812,
+  "note": ""
+ },
+ {
+  "section": "Indicators",
+  "name": "RSI(14)",
+  "rule": "Wilder smoothing",
+  "inputs": "close[i] = 100 + 0.5i + [0, 1.2, -0.8, 0.6, -1.5][i mod 5], for i = 0..44",
+  "expected": 61.4467,
+  "note": ""
+ },
+ {
+  "section": "Indicators",
+  "name": "MACD(12, 26, 9)",
+  "rule": "EMA12 - EMA26, its 9-day EMA, and the difference",
+  "inputs": "close[i] = 100 + 0.5i + [0, 1.2, -0.8, 0.6, -1.5][i mod 5], for i = 0..44",
+  "expected": {
+   "macd": 3.418,
+   "signal": 3.4786,
+   "histogram": -0.0606
+  },
+  "note": ""
+ },
+ {
+  "section": "Indicators",
+  "name": "ATR(14)",
+  "rule": "Wilder average of the true range",
+  "inputs": "close[i] = 100 + 0.5i + [0, 1.2, -0.8, 0.6, -1.5][i mod 5], for i = 0..44; high = close + 1.5; low = close - 1.25",
+  "expected": 3.123,
+  "note": ""
+ },
+ {
+  "section": "Indicators",
+  "name": "ADX(14)",
+  "rule": "Wilder directional movement",
+  "inputs": "close[i] = 100 + 0.5i + [0, 1.2, -0.8, 0.6, -1.5][i mod 5], for i = 0..44; high = close + 1.5; low = close - 1.25",
+  "expected": {
+   "adx": 28.4188,
+   "plus_di": 34.0459,
+   "minus_di": 21.3613
+  },
+  "note": ""
+ },
+ {
+  "section": "Indicators",
+  "name": "VWAP",
+  "rule": "Sum of price x volume / sum of volume, from the day's open",
+  "inputs": "(price, volume): [(101, 200), (102, 300), (100, 500)]",
+  "expected": 100.8,
+  "note": ""
+ },
+ {
+  "section": "Indicators",
+  "name": "Relative volume",
+  "rule": "Today's volume / mean of the previous 20 days",
+  "inputs": "today 1,800,000; 20-day mean 1,200,000",
+  "expected": 1.5,
+  "note": ""
+ },
+ {
+  "section": "Scoring",
+  "name": "Percentile P(x)",
+  "rule": "100 x (values below x + half the ties) / count, over the previous 252 sessions, today excluded",
+  "inputs": "previous 252 values are 1, 2, ..., 252; today = 190",
+  "expected": 75.1984,
+  "note": ""
+ },
+ {
+  "section": "Scoring",
+  "name": "Inverted percentile",
+  "rule": "100 - P(x)",
+  "inputs": "same as above",
+  "expected": 24.8016,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Global",
+  "rule": "Mean of nine parts, equal weight: P of four index returns, then inverted P of US VIX, US 10-year, dollar index, USD/INR, Brent",
+  "inputs": "P: 70, 60, 55, 65 and 40, 60, 45, 70, 50 (these five are inverted)",
+  "expected": 53.8889,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "India macro",
+  "rule": "Improving 70, unchanged 50, worsening 30; mean of five; then sector adjustment of up to 10 either way",
+  "inputs": "inflation improving, repo unchanged, IIP worsening, PMI improving, GST improving; sector +10",
+  "expected": 68.0,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Flows",
+  "rule": "0.4 P(FII 5d) + 0.2 P(FII 20d) + 0.2 P(DII 5d) + 0.2 P(FII index futures long share)",
+  "inputs": "80, 60, 50, 40",
+  "expected": 62.0,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Flows with a missing part",
+  "rule": "Drop the part and rescale the rest of the layer",
+  "inputs": "80, 60, 50, missing",
+  "expected": 67.5,
+  "note": "Proposed rule, see DECISIONS.md"
+ },
+ {
+  "section": "Layers",
+  "name": "Breadth",
+  "rule": "Mean of % above 50-day, % above 200-day, P(10-day advance/decline), P(new highs - new lows)",
+  "inputs": "58, 62, 70, 66",
+  "expected": 64.0,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Derivatives",
+  "rule": "Price and open interest: up/up 80, up/down 65, down/down 35, down/up 20",
+  "inputs": "price +1.2%, open interest -3%",
+  "expected": 65,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Sector strength",
+  "rule": "0.3 x 1-month + 0.4 x 3-month + 0.3 x 6-month return, each minus Nifty; then percentile among sectors",
+  "inputs": "sector 4%, 10%, 12%; Nifty 2%, 5%, 9%; strength is above 15 of the 19 other sectors",
+  "expected": {
+   "strength": 3.5,
+   "score": 78.9474
+  },
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Chart",
+  "rule": "Sum of points",
+  "inputs": "above 20 EMA, 50-day and 200-day; 50 above 200; 3-month strength percentile 75; RSI 62; MACD histogram positive; ADX 22",
+  "expected": 85.0,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Volume",
+  "rule": "40 x min(relative volume / 2, 1) + 0.3 x P(delivery %) + 30 x up-day share",
+  "inputs": "relative volume 1.5; P(delivery) 70; up-day share 0.6",
+  "expected": 69.0,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Volume without delivery data",
+  "rule": "Drop the delivery part and rescale by 100/70",
+  "inputs": "relative volume 1.5; up-day share 0.6",
+  "expected": 68.5714,
+  "note": "Proposed rule, see DECISIONS.md"
+ },
+ {
+  "section": "Layers",
+  "name": "Fundamentals",
+  "rule": "Points x sector percentile / 100",
+  "inputs": "ROCE 80, sales growth 60, profit growth 70, low debt 90, cash flow/profit 50, cheapness 40",
+  "expected": 64.5,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Fundamentals (banks)",
+  "rule": "Points x sector percentile / 100",
+  "inputs": "return on assets 80, low bad loans 70, capital 60, loan growth 50, low price/book 40",
+  "expected": 62.0,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "Ownership",
+  "rule": "Start 50, then add or subtract",
+  "inputs": "pledge 3%; promoter holding up; institutions down; insider buying",
+  "expected": 45,
+  "note": ""
+ },
+ {
+  "section": "Layers",
+  "name": "News",
+  "rule": "50 + 10 x sum(tone x importance x 0.5^(sessions / 2)), limited to 0-100",
+  "inputs": "tone +2, importance 2, 2 sessions old; tone -1, importance 1, today",
+  "expected": 60.0,
+  "note": ""
+ },
+ {
+  "section": "Totals",
+  "name": "Swing total",
+  "rule": "Weighted mean of layer scores",
+  "inputs": "{'global_': 51.7, 'macro': 68, 'flows': 62, 'breadth': 64, 'derivatives': 65, 'sector': 78.9, 'chart': 85, 'volume': 69, 'fundamentals': 64.5, 'ownership': 45, 'news': 60}",
+  "expected": 69.426,
+  "note": ""
+ },
+ {
+  "section": "Totals",
+  "name": "Swing total, stock without futures",
+  "rule": "Drop the layer and rescale (5% missing, so allowed)",
+  "inputs": "same, derivatives missing",
+  "expected": 69.6589,
+  "note": ""
+ },
+ {
+  "section": "Totals",
+  "name": "Too much missing",
+  "rule": "No signal if over 20% of weight is missing",
+  "inputs": "swing with chart and derivatives missing",
+  "expected": {
+   "missing_weight": 25,
+   "signal": false
+  },
+  "note": ""
+ },
+ {
+  "section": "Regime",
+  "name": "Panic comes first",
+  "rule": "VIX above its 90th percentile, or Nifty down over 5% in 5 sessions",
+  "inputs": "VIX percentile 93; Nifty above its 200-day average",
+  "expected": "panic",
+  "note": ""
+ },
+ {
+  "section": "Regime",
+  "name": "Up",
+  "rule": "Nifty > 200-day, 50-day > 200-day, breadth over 55%",
+  "inputs": "VIX percentile 40; Nifty 5-day +1%; both true; breadth 61%",
+  "expected": "up",
+  "note": ""
+ },
+ {
+  "section": "Regime",
+  "name": "Down",
+  "rule": "Nifty < 200-day and breadth under 40%",
+  "inputs": "VIX percentile 70; Nifty 5-day -2%; below; breadth 34%",
+  "expected": "down",
+  "note": ""
+ },
+ {
+  "section": "Regime",
+  "name": "Sideways",
+  "rule": "Anything else",
+  "inputs": "VIX percentile 50; Nifty above 200-day; breadth 48%",
+  "expected": "sideways",
+  "note": ""
+ },
+ {
+  "section": "Risk",
+  "name": "Swing size",
+  "rule": "floor(account x risk / (entry - stop)), capped at 10% of account",
+  "inputs": "account 500,000; risk 1%; entry 420; ATR 9, so stop 402",
+  "expected": {
+   "by_risk": 277,
+   "by_10pct_cap": 119,
+   "quantity": 119,
+   "loss_at_stop": 2142,
+   "actual_risk_pct": 0.428
+  },
+  "note": "The 10% cap decides the size, not the 1% risk"
+ },
+ {
+  "section": "Risk",
+  "name": "Swing size, wide stop",
+  "rule": "Same",
+  "inputs": "entry 420; stop 370",
+  "expected": {
+   "by_risk": 100,
+   "by_10pct_cap": 119,
+   "quantity": 100,
+   "loss_at_stop": 5000,
+   "actual_risk_pct": 1.0
+  },
+  "note": ""
+ },
+ {
+  "section": "Risk",
+  "name": "Intraday size",
+  "rule": "Same",
+  "inputs": "account 500,000; risk 0.25%; entry 420; stop 415",
+  "expected": {
+   "by_risk": 250,
+   "by_10pct_cap": 119,
+   "quantity": 119,
+   "loss_at_stop": 595,
+   "actual_risk_pct": 0.119
+  },
+  "note": "The cap decides here too"
+ },
+ {
+  "section": "Risk",
+  "name": "Swing size in a down market",
+  "rule": "Risk is halved",
+  "inputs": "risk 0.5%; entry 420; stop 370",
+  "expected": {
+   "by_risk": 50,
+   "by_10pct_cap": 119,
+   "quantity": 50,
+   "loss_at_stop": 2500,
+   "actual_risk_pct": 0.5
+  },
+  "note": ""
+ },
+ {
+  "section": "Risk",
+  "name": "Target",
+  "rule": "Swing: entry + 2 x risk. Intraday: entry + 1.5 x risk",
+  "inputs": "swing 420 / 402; intraday 420 / 415",
+  "expected": {
+   "swing": 456,
+   "intraday": 427.5
+  },
+  "note": ""
+ },
+ {
+  "section": "Risk",
+  "name": "Drawdown halt",
+  "rule": "Fall from the highest value so far; swing halts at 10%",
+  "inputs": "values 500,000; 530,000; 476,000",
+  "expected": {
+   "drawdown_pct": 10.19,
+   "halt": true
+  },
+  "note": ""
+ },
+ {
+  "section": "Costs",
+  "name": "Delivery buy",
+  "rule": "Zerodha rates in RESEARCH.md",
+  "inputs": "119 shares at 420",
+  "expected": {
+   "brokerage": 0,
+   "stt": 49.98,
+   "exchange": 1.53,
+   "sebi": 0.05,
+   "stamp": 7.5,
+   "depository": 0,
+   "gst": 0.29,
+   "total": 59.35
+  },
+  "note": "Before contract-note rounding; STT and stamp duty are rounded to the rupee on a real note"
+ },
+ {
+  "section": "Costs",
+  "name": "Delivery sell",
+  "rule": "Same, plus the depository charge",
+  "inputs": "119 shares at 456",
+  "expected": {
+   "brokerage": 0,
+   "stt": 54.26,
+   "exchange": 1.67,
+   "sebi": 0.05,
+   "stamp": 0,
+   "depository": 15.34,
+   "gst": 0.31,
+   "total": 71.63
+  },
+  "note": ""
+ },
+ {
+  "section": "Costs",
+  "name": "Intraday round trip",
+  "rule": "Same",
+  "inputs": "119 shares, buy 420, sell 427.5",
+  "expected": 53.69,
+  "note": ""
+ },
+ {
+  "section": "Simulator",
+  "name": "Expected value",
+  "rule": "Sum of probability x result after costs",
+  "inputs": "target 38% = 4153.02; stop 50% = -2266.32; time exit 12% = 200",
+  "expected": 468.99,
+  "note": ""
+ },
+ {
+  "section": "Simulator",
+  "name": "Break-even hit rate",
+  "rule": "loss / (win + loss), after costs",
+  "inputs": "same win and loss",
+  "expected": 0.353,
+  "note": ""
+ },
+ {
+  "section": "Simulator",
+  "name": "Average of the worst 5%",
+  "rule": "Mean of the worst 5% of results",
+  "inputs": "100 results whose worst five are [-4000, -3000, -2500, -2300, -2200]",
+  "expected": -2800.0,
+  "note": ""
+ },
+ {
+  "section": "Simulator",
+  "name": "Gap through the stop",
+  "rule": "Fill at the gap price, not the stop",
+  "inputs": "stop 402; next open 391; 119 shares bought at 420",
+  "expected": -3451,
+  "note": "Before costs"
+ },
+ {
+  "section": "Reporting",
+  "name": "Calibration gap",
+  "rule": "Predicted hit rate minus actual hit rate",
+  "inputs": "50 trades predicted at 40% on average; 17 hit",
+  "expected": {
+   "predicted": 40,
+   "actual": 34,
+   "gap_points": 6
+  },
+  "note": ""
+ },
+ {
+  "section": "Reporting",
+  "name": "Ledger check",
+  "rule": "Cash + holdings at cost = starting cash - charges + realised profit",
+  "inputs": "start 500,000; buy 119 at 420; charges 59.35",
+  "expected": {
+   "cash": 449960.65,
+   "holdings_at_cost": 49980,
+   "sum": 499940.65
+  },
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Pivot high",
+  "rule": "High not beaten by 5 bars either side; known only after those 5 bars",
+  "inputs": "high 110 at bar 20; bars 15-25 otherwise peak at 108",
+  "expected": "pivot at bar 20, usable from bar 25",
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Support or resistance",
+  "rule": "2 or more pivots within 0.5 ATR",
+  "inputs": "ATR 4; pivot highs 110 and 111.5",
+  "expected": "resistance at 110.75",
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Breakout",
+  "rule": "Close beyond the level by 0.25 ATR on 1.5x volume",
+  "inputs": "level 110.75; ATR 4; close 112; volume 1.6x",
+  "expected": "yes (needs 111.75)",
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Double bottom",
+  "rule": "Lows within 3%, 10-60 bars apart, 5% swing between, close above the middle",
+  "inputs": "lows 100 and 102, 25 bars apart; middle high 108; close 109",
+  "expected": "yes",
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Head and shoulders",
+  "rule": "Head 3% beyond shoulders that are within 3%; close through the neckline",
+  "inputs": "shoulders 110 and 111; head 116; neckline 102; close 101",
+  "expected": "yes, a warning",
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Cup and handle",
+  "rule": "12-35% deep, 30-130 bars; handle 5-20 bars, retracing under a third",
+  "inputs": "rim 120, low 96, 60 bars; handle low 114 over 8 bars",
+  "expected": "yes (20% deep, retrace 25%)",
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Flag",
+  "rule": "10% move within 10 bars; then 5-15 bars retracing under 38%",
+  "inputs": "100 to 112 in 8 bars; then low 108 over 7 bars",
+  "expected": "yes (retrace 33%)",
+  "note": ""
+ },
+ {
+  "section": "Chart patterns",
+  "name": "Engulfing candle",
+  "rule": "Body covers the previous opposite body, at support or resistance",
+  "inputs": "previous 105 to 103; today 102.5 to 105.5, at support",
+  "expected": "yes",
+  "note": ""
+ }
+]

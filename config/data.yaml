@@ -26,3 +26,6 @@ global_series:
   brent: "BZ=F"
 global_history_from: "2000-01-01"
 global_known_at: "07:00"   # India time on the following day
+# NSE trading holidays, circular 173/2026 (docs/RESEARCH.md). Used to count sessions ahead.
+holidays: ["2027-01-26", "2027-03-10", "2027-03-22", "2027-03-26", "2027-04-14", "2027-04-15",
+           "2027-04-19", "2027-05-17", "2027-06-16", "2027-10-29"]

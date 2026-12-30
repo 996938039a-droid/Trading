@@ -27,6 +27,13 @@ TABLES = {
     "flows": ("date date, category text, gross_buy double, gross_sell double, net double, provisional boolean, source text, published_at timestamp", "date, category, published_at"),
     "global_series": ("series text, date date, value double, source text, published_at timestamp", "series, date"),
     "macro_releases": ("indicator text, period date, value double, previous double, source text, published_at timestamp", "indicator, period, published_at"),
+    "sectors": ("symbol text, sector text, source text, published_at timestamp", "symbol, published_at"),
+    "shareholding": ("symbol text, quarter_end date, promoter_pct double, institution_pct double, pledge_pct double,"
+                     " insider_net_qty bigint, source text, published_at timestamp", "symbol, quarter_end, published_at"),
+    "news_items": ("id text, symbol text, title text, url text, tone integer, importance integer, source text, published_at timestamp", "id"),
+    "checks": ("symbol text, kind text, source text, published_at timestamp", "symbol, kind, published_at"),  # what was looked up
+    "scan_results": ("date date, desk text, symbol text, status text, total double, missing_weight double,"
+                     " detail text, config_version text, data_as_of timestamp", "date, desk, symbol"),
     "events": ("event_id text, symbol text, type text, date date, source text, published_at timestamp", "event_id"),
 }
 

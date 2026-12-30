@@ -11,6 +11,7 @@ from engine.ingest import imports, instruments, probe, run, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store
 from engine.kite import KiteClient, KiteError, RefusedCommand
+from engine.screeners import report, screen
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"  # never committed
 FIELDS = ("tradingsymbol", "name", "instrument_token")
@@ -90,6 +91,11 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     load = commands.add_parser("import", help="load a CSV file of data you collected")
     load.add_argument("kind", choices=sorted(imports.KINDS))
     load.add_argument("file", type=Path)
+    scan = commands.add_parser("scan", help="run a screen on the stored data")
+    scan.add_argument("desk", choices=["swing", "long"])
+    explain = commands.add_parser("explain", help="show why one stock passed or failed")
+    explain.add_argument("symbol")
+    explain.add_argument("desk", nargs="?", default="swing", choices=["swing", "long"])
     args = parser.parse_args(argv)
     client = client or KiteClient()
     now = datetime.now(IST)
@@ -112,6 +118,19 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return run.report_health(store, loaded, now, say=say)
         if args.command == "check":
             return check_closes(store, client, [s.upper() for s in args.symbols], now)
+        if args.command in ("scan", "explain"):
+            desk = "long_term" if args.desk == "long" else "swing"
+            if args.command == "scan":
+                market, results = screen.scan(store, loaded, desk, now)
+                lines = report.scan(market, results, desk)
+            else:
+                symbol = args.symbol.upper()
+                market, checked = screen.prepare(store, loaded, desk, now, extra=[symbol])
+                lines = report.explain(market, screen.evaluate(market, symbol, desk, checked[symbol]))
+                if symbol not in market.pool:
+                    lines.insert(1, "  note: not among the most traded stocks, so the screen skips it")
+            print("\n".join(lines))
+            return 0
         failed = []
         if args.stage in ("all", "global"):
             say("World series from Yahoo")

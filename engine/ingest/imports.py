@@ -9,9 +9,11 @@ from .candles import IST
 from .store import TABLES, Store, utc
 
 KINDS = {"fundamentals": "fundamentals", "flows": "flows", "global": "global_series",
-         "macro": "macro_releases", "events": "events"}
+         "macro": "macro_releases", "events": "events",
+         "sectors": "sectors", "shareholding": "shareholding", "news": "news_items", "checks": "checks"}
 # the date a row describes: it cannot be published before it (events are announced ahead)
-PERIOD = {"fundamentals": "period_end", "flows": "date", "global_series": "date", "macro_releases": "period"}
+PERIOD = {"fundamentals": "period_end", "flows": "date", "global_series": "date", "macro_releases": "period",
+          "shareholding": "quarter_end"}
 OPTIONAL = {"events": {"symbol"}, "macro_releases": {"previous"},
             "flows": {"gross_buy", "gross_sell"}}
 
@@ -30,6 +32,8 @@ def _published(text: str) -> datetime:
 def _value(text: str, kind: str):
     if kind == "double":
         return float(text.replace(",", ""))
+    if kind in ("integer", "bigint"):
+        return int(text.replace(",", ""))
     if kind == "date":
         return date.fromisoformat(text)
     if kind == "boolean":
@@ -48,6 +52,8 @@ def load(store: Store, kind: str, path: Path, now: datetime) -> int:
         required.add("value")
     if table == "events":
         required |= {"type", "date"}
+    required |= {"sectors": {"sector"}, "news_items": {"symbol", "title", "url", "tone", "importance"},
+                 "shareholding": {"promoter_pct", "institution_pct", "pledge_pct"}}.get(table, set())
     required -= OPTIONAL.get(table, set())
     raw = Path(path).read_bytes()
     reader = csv.DictReader(raw.decode("utf-8-sig").splitlines())

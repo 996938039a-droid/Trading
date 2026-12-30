@@ -15,3 +15,12 @@ Personal research and fake money trading system for NSE stocks. It suggests and 
 | `web/artifact-demo/` | Sample screen with made-up data |
 
 Tests: `uv run pytest`
+
+## Daily use
+
+```
+uv run tr fetch          # new prices and world series (needs `kite auth login`)
+uv run tr health         # is the stored data usable?
+uv run tr scan swing     # or: tr scan long
+uv run tr explain INFY   # why one stock passed or failed
+```

@@ -102,6 +102,20 @@ The owner asked whether these can be found by web search. FII index futures long
 - Kite's daily close is provisional in the evening (seen on 30 December: last trade at 23:12, official close by 00:22). A day is stored only from 00:30 the next day. This replaces the 18:30 signal run in D7: swing and long-term signals run the next morning before the market opens. Fills stay at that morning's open.
 - Impossible price rows (zero prices, high or low that cannot be) are moved to `rejected_bars`, not deleted. A stock is marked broken only if such rows are in the last 7 days or exceed 1% of the last year.
 
+## D15. Scoring and screen definitions (chosen by Claude under the owner's delegation)
+
+The documents leave these open. All are untested starting points.
+
+- Three months is 63 sessions, one month 21, six months 126. Liquidity is the median value traded over the last 126 sessions.
+- "Pullback to the 20-day EMA": the day's low touches or goes under the average and the close is above it.
+- World series changes are percent changes. A series older than 7 days is missing.
+- Breadth: advance/decline is advances over all moves in the last 10 sessions. New highs and lows are against the previous 252 closes. It uses today's pool for past days too, so it flatters the past.
+- A layer with nothing to score is missing, never 50. So is a sector comparison with fewer than 5 sectors, or a company with fewer than 5 sector peers.
+- The sector adjustment to the India macro score is not applied until its links are tested.
+- Derivatives and delivery percentage have no data yet and are shown as missing.
+- **Open:** banks and lenders are rejected by the long-term screen, because the PRD names their measures but gives no limits.
+- Red flags, the surveillance list and results dates show as "not checked" until the web search collection runs.
+
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

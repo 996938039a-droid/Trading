@@ -2,19 +2,21 @@
 
 Each entry is a proposal until the owner approves it.
 
+On 30 December the owner asked Claude to decide the open items by this rule: free first, otherwise web search or automation. Entries marked "chosen by Claude" were decided that way, and the owner can change any of them.
+
 | ID | Question | Proposal | Status |
 | --- | --- | --- | --- |
-| D1 | NSE's terms forbid automated collection and simulation use | Take nothing from NSE's website unless NSE agrees in writing | Waiting for owner |
+| D1 | NSE's terms forbid automated collection and simulation use | Take nothing from NSE's website unless NSE agrees in writing | Chosen by Claude under the owner's delegation, 30 December |
 | D2 | May Kite price history be kept on the owner's computer for private research and fake trading? | Keep history locally; asking Zerodha is optional | Owner decided on 30 December to go ahead; not confirmed by Zerodha |
-| D3 | Web app or Claude artifact? | Artifact first, with results kept in Supabase so a web app stays possible | Waiting for owner |
+| D3 | Web app or Claude artifact? | Artifact first, with results kept in Supabase so a web app stays possible | Chosen by Claude under the owner's delegation, 30 December |
 | D4 | Where do company fundamentals come from? | Claude finds company reports by web search; start the long-term desk last | Owner asked for automation on 30 December |
 | D5 | How much fake money per desk? | Rs 5 lakh each | Approved by owner on 30 December |
-| D6 | The 10% position cap overrides the risk rule | Keep the cap | Waiting for owner |
-| D7 | Gaps in the written rules | The small definitions below | Waiting for owner |
+| D6 | The 10% position cap overrides the risk rule | Keep the cap | Chosen by Claude under the owner's delegation, 30 December |
+| D7 | Gaps in the written rules | The small definitions below | Chosen by Claude under the owner's delegation, 30 December |
 | D8 | Paid services | Use none; news tagging runs in scheduled Claude tasks | Owner asked for free on 30 December |
-| D9 | Manual inputs, X and Reddit | Automate as in AUTOMATION.md; leave out X and Reddit | Waiting for owner |
+| D9 | Manual inputs, X and Reddit | Automate as in AUTOMATION.md; leave out X and Reddit | Chosen by Claude under the owner's delegation, 30 December |
 | D10 | Stock pool without Nifty member lists | The 500 (swing, long term) and 100 (intraday) most traded NSE stocks, by 6-month median value from Kite | Approved by owner on 30 December |
-| D11 | FII futures positions and delivery percentage without NSE files | Read from news and stock sites; show when two agree; score after 60 readings | Waiting for owner |
+| D11 | FII futures positions and delivery percentage without NSE files | Read from news and stock sites; show when two agree; score after 60 readings | Chosen by Claude under the owner's delegation, 30 December |
 
 ## D1. NSE website data
 

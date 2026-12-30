@@ -22,8 +22,9 @@ def check(store: Store, symbols: list[str], interval: str, benchmark: str, rules
     if interval == "day":
         jumps = dict(store.query(
             "select symbol, max(date) from (select symbol, date, close / lag(close) over "
-            "(partition by symbol order by date) - 1 as move from candles_day) where abs(move) > ? group by symbol",
-            rules["suspicious_jump_pct"] / 100))
+            "(partition by symbol order by date) - 1 as move from candles_day) where abs(move) > ? and date >= ? "
+            "group by symbol", rules["suspicious_jump_pct"] / 100,
+            now.astimezone(IST).date() - timedelta(days=rules["warn_on_jumps_within_days"])))
     newest = latest.get(benchmark)
     old_benchmark = newest is None or (now.astimezone(IST).date() - newest).days > rules["benchmark_max_age_days"]
     results = {}

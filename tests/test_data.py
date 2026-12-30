@@ -198,3 +198,15 @@ def test_old_known_at_times_are_moved_later():
     assert store.restamp_days(SETTINGS["day_bar_known_next_day_at"]) == len(right)
     assert store.query("select published_at from candles_day order by date") == right
     assert store.restamp_days(SETTINGS["day_bar_known_next_day_at"]) == 0
+
+
+def test_a_stock_new_to_a_pool_gets_its_full_history():
+    loaded = config.load()
+    loaded["universe"]["pools"] = {"intraday": 1, "swing": 1, "long_term": 1}
+    store, quiet = Store(), lambda line: None
+    run.fetch(store, FakeKite(), loaded, NOW, say=quiet)  # CCC is the only member
+    store.query("delete from coverage where symbol = 'CCC'")
+    store.query("delete from candles_day where symbol = 'CCC' and date < ?", date(2026, 6, 1))
+    store.query("delete from candles_minute where symbol = 'CCC'")
+    assert run.fetch(store, FakeKite(), loaded, NOW, "rank", say=quiet) == []
+    assert count(store, "CCC") > 300 and count(store, "CCC", "candles_minute") > 300

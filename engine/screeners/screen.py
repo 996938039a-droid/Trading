@@ -152,7 +152,7 @@ def evaluate(market: Market, symbol: str, desk: str, data_status: tuple) -> Resu
     if lost > signals["max_missing_weight_pct"]:
         result.reasons.append(f"{lost:.0f}% of the score is missing (limit {signals['max_missing_weight_pct']}%)")
     if total is None or total < signals["min_total_score"]:
-        result.reasons.append(f"score {total or 0:.0f} is below {signals['min_total_score']}")
+        result.reasons.append(f"score {total or 0:.1f} is below {signals['min_total_score']}")
     if result.reasons:
         result.status = "watch"
     return result

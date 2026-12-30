@@ -35,7 +35,7 @@ def scan(market, results, desk: str) -> list[str]:
             continue
         lines.append(f"\n{title}")
         for r in chosen[:LIMIT]:
-            lines.append(f"{r.symbol}  score {r.total or 0:.0f}, {r.missing_weight:.0f}% missing{plan(r)}")
+            lines.append(f"{r.symbol}  score {r.total or 0:.1f}, {r.missing_weight:.0f}% missing{plan(r)}")
             if r.reasons:
                 lines.append(f"    no signal because: {'; '.join(r.reasons)}")
             if r.unchecked:

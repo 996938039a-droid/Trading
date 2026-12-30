@@ -37,6 +37,13 @@ def fetch(store: Store, client, config: dict, now: datetime, stage: str = "all",
         since = pools.window_start(today, universe["lookback_months"])
         get(list(tokens.items()), "day", since)
         say(f"Pools: {pools.rank(store, list(tokens), universe, today)}")
+    if stage == "rank":  # stocks new to a pool need their full history straight away
+        for interval, pool in (("day", "swing"), ("minute", "intraday")):
+            start = date.fromisoformat(data["history_from"][interval])
+            done = {r[0] for r in store.query("select symbol from coverage where interval = ? and from_date <= ?", interval, start)}
+            if done and (new := [m for m in members(pool) if m[0] not in done]):
+                say(f"New in the {pool} pool: {', '.join(s for s, _ in new)}")
+                get(new, interval, start)
     if stage in ("daily", "all"):
         say("Full daily history for the swing and long-term pool and the indices")
         get(indices + members("swing"), "day", day_start)

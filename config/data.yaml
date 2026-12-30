@@ -1,0 +1,9 @@
+# How price history is requested from Kite.
+# Days per request come from a Zerodha forum post (docs/RESEARCH.md); `tr probe` checks them.
+days_per_request: {day: 2000, minute: 60}
+history_from: {day: "1995-01-01", minute: "2015-01-01"}
+overlap_days: 10        # re-read recent days to notice when Kite adjusts old prices
+day_bar_known_at: "16:00"   # India time; a daily bar is not used before this
+health:
+  stale_after_sessions: 0   # a stock must have the benchmark's latest session
+  suspicious_jump_pct: 40   # one-day move worth a look (possible unadjusted split)

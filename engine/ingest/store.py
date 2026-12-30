@@ -75,6 +75,16 @@ class Store:
             self.db.execute("commit")
         return found
 
+    def restamp_days(self, known_next_day_at: str) -> int:
+        """Daily rows saved under an earlier, too early rule get the current known-at time."""
+        hour, minute = map(int, known_next_day_at.split(":"))
+        minutes = 24 * 60 + hour * 60 + minute - 330  # from the day's midnight, in UTC
+        due = f"cast(date as timestamp) + interval '{minutes} minutes'"
+        found = self.query(f"select count(*) from candles_day where published_at < {due}")[0][0]
+        if found:
+            self.db.execute(f"update candles_day set published_at = {due} where published_at < {due}")
+        return found
+
     def query(self, sql: str, *values) -> list[tuple]:
         return self.db.execute(sql, list(values)).fetchall()
 

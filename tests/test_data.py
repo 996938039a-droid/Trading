@@ -188,3 +188,13 @@ def test_minute_bars_are_not_doubled_on_a_second_run():
     for _ in range(2):
         history.update(store, kite, "AAA", 1, "minute", date(2026, 12, 1), SETTINGS, NOW)
     assert store.query("select count(*), count(distinct ts) from candles_minute") == [(30, 30)]
+
+
+def test_old_known_at_times_are_moved_later():
+    store = Store()
+    update(store, FakeKite())
+    right = store.query("select published_at from candles_day order by date")
+    store.query("update candles_day set published_at = cast(date as timestamp) + interval '630 minutes'")
+    assert store.restamp_days(SETTINGS["day_bar_known_next_day_at"]) == len(right)
+    assert store.query("select published_at from candles_day order by date") == right
+    assert store.restamp_days(SETTINGS["day_bar_known_next_day_at"]) == 0

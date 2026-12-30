@@ -50,6 +50,8 @@ def report_health(store: Store, config: dict, now: datetime, say=print) -> int:
     universe, rules = config["universe"], config["data"]["health"]
     indices = [s.split(":", 1)[1] for s in universe["indices"]]
     broken = 0
+    if moved := store.restamp_days(config["data"]["day_bar_known_next_day_at"]):
+        say(f"known-at time corrected on {moved} daily rows")
     for interval, pool in (("day", "swing"), ("minute", "intraday")):
         symbols = indices + [r[0] for r in store.query("select symbol from pools where pool = ? order by rank", pool)]
         results = health.check(store, symbols, interval, indices[0], rules, now, no_jump_check=tuple(indices))

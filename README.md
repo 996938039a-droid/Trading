@@ -8,6 +8,7 @@ Personal research and fake money trading system for NSE stocks. It suggests and 
 | --- | --- |
 | `docs/PRD.md`, `ARCHITECTURE.md`, `ANALYST_RULES.md`, `BUILD_GUIDE.md` | The plan |
 | `docs/RESEARCH.md` | What each data source gives, costs and allows |
+| `docs/AUTOMATION.md`, `config/search_terms.yaml` | What runs by itself, and what Claude searches for |
 | `docs/DECISIONS.md` | Open questions, each with a recommendation |
 | `docs/DATA_DICTIONARY.md`, `UI_SPEC.md`, `WORKED_EXAMPLES.md` | Tables, screens and expected answers |
 | `CLAUDE.md`, `.claude/` | Safety rules for Claude Code |

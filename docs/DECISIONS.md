@@ -7,11 +7,13 @@ Each entry is a proposal until the owner approves it.
 | D1 | NSE's terms forbid automated collection and simulation use | Take nothing from NSE's website unless NSE agrees in writing | Waiting for owner |
 | D2 | May Kite price history be kept on the owner's computer for private research and fake trading? | Ask Zerodha in writing; build with made-up data until they answer | Waiting for owner |
 | D3 | Web app or Claude artifact? | Artifact first, with results kept in Supabase so a web app stays possible | Waiting for owner |
-| D4 | Where do company fundamentals come from? | CSV import; start the long-term desk last | Waiting for owner |
+| D4 | Where do company fundamentals come from? | Claude finds company reports by web search; start the long-term desk last | Owner asked for automation on 30 December |
 | D5 | How much fake money per desk? | Rs 5 lakh each | Waiting for owner |
 | D6 | The 10% position cap overrides the risk rule | Keep the cap | Waiting for owner |
 | D7 | Gaps in the written rules | The small definitions below | Waiting for owner |
-| D8 | Paid services | Use none: news tagging off, fundamentals by CSV | Owner asked for free on 30 December |
+| D8 | Paid services | Use none; news tagging runs in scheduled Claude tasks | Owner asked for free on 30 December |
+| D9 | Manual inputs, X and Reddit | Automate as in AUTOMATION.md; leave out X and Reddit | Waiting for owner |
+| D10 | Stock pool without Nifty member lists | The 500 (swing, long term) and 100 (intraday) most traded NSE stocks, by 6-month median value from Kite | Waiting for owner |
 
 ## D1. NSE website data
 
@@ -46,7 +48,7 @@ Message for the owner to send, from the email address on their Zerodha account:
 
 ## D4. Fundamentals
 
-Free automatic fundamentals were not found. The long-term rules need ROCE, debt, three years of growth, cash flow, pledge and five years of valuation. Screener's export needs a paid plan, so it is not used. The owner fills a CSV from company results for stocks that pass the other filters. Swing gives fundamentals only 5% weight and ownership 3%, so it can start without them.
+No free ready-made feed was found. Claude searches for each shortlisted company's own annual report and results, and the program calculates ROCE, debt, growth, cash flow and valuation. See AUTOMATION.md for the checks. Swing gives fundamentals 5% and ownership 3%, so it can start without them.
 
 ## D5. Starting fake money
 
@@ -69,4 +71,12 @@ Risk is 1% of the account per swing trade, but no position may exceed 10% of it.
 
 ## D8. Free only
 
-The owner asked for free APIs and data. Nothing paid is used. News tagging with the Claude API (Step 9) stays off: headlines are shown with links, and the News layer (7% of the swing score) is dropped and the other weights rescaled. A vetoed event, such as fraud or an auditor resigning, is then checked by simple keyword match and by the owner.
+Nothing paid is used. News tagging (Step 9) runs inside scheduled Claude tasks on the owner's plan instead of the paid API, so the News layer stays.
+
+## D9. Automation, X and Reddit
+
+Every manual input is replaced as far as possible; the daily Kite sign-in is not. X costs money and bans scraping, and Reddit is closing public access, so neither is used. Details in AUTOMATION.md.
+
+## D10. Stock pool
+
+Nifty Indices and NSE ban automated collection, and typing lists by hand is what the owner wants to avoid. A pool worked out from traded value needs no list. It differs from Nifty 500, so results are not directly comparable with that index's members. Nifty 50 remains the benchmark.

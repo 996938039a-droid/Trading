@@ -30,6 +30,8 @@ The owner wants free data and services, so anything paid is left out by default.
 
 If Kite CLI stops being free or refuses history, the project stops at that step and asks before anything is bought.
 
+Later update: AUTOMATION.md replaces the manual routes in this file, including news tagging through the paid API.
+
 ## Prices and account: Kite CLI
 
 | Item | Finding | Source | Status |

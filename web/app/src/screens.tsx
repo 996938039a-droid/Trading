@@ -57,9 +57,35 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
   };
   return (
     <>
-      <button className="approve" disabled={!!said} onClick={approve}>✓ Approve auto-buy at {price(entry)}</button>
+      <button className="approve" disabled={!!said} onClick={approve}>Auto-buy at {price(entry)}</button>
       {said && <p role="status" className="muted">{said}</p>}
     </>
+  );
+}
+
+/** Sell what your own account holds, at the live price. */
+function SellButton({ symbol }: { symbol: string }) {
+  const [said, say] = useState("");
+  const asked = useMine().requests.some((r) => r.symbol === symbol && r.side === "sell" && r.status === "waiting");
+  const sell = () => { say("Sending…"); fakeOrder({ symbol, side: "sell" }).then(() => say("Sell sent"), (e: Error) => say(e.message)); };
+  return <button className="sell" disabled={!!said || asked} onClick={sell}>{asked ? "Selling…" : said || "Sell"}</button>;
+}
+
+/** The bottom of an idea: its chart, then Sell if you hold it, Cancel if a buy is waiting, else approve. */
+function Actions({ chart, ...pick }: { chart?: boolean; symbol: string; entry?: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
+  const account = useMine();
+  const { live } = useLive();
+  const held = account.holdings.find((h) => h.symbol === pick.symbol);
+  const waiting = account.requests.find((r) => r.symbol === pick.symbol && r.side === "buy" && r.status === "waiting");
+  const last = live?.prices[pick.symbol]?.last ?? held?.last;
+  return (
+    <div className="actions">
+      {held && <p>You hold {held.qty} bought at {price(held.entry)}{last ? <> · <b className={tone(last - held.entry)}>{gain(held.qty * (last - held.entry))}</b></> : null}</p>}
+      {chart && <a className="button ghost" href={`#stock/${encodeURIComponent(pick.symbol)}`}>Chart and analysis</a>}
+      {held ? <SellButton symbol={pick.symbol} />
+        : waiting ? <button onClick={() => fakeOrder({ symbol: pick.symbol, side: "cancel" }).catch(() => undefined)}>Cancel buy{waiting.entry ? ` at ${price(waiting.entry)}` : ""}</button>
+          : pick.entry ? <AutoBuy {...pick} entry={pick.entry} /> : null}
+    </div>
   );
 }
 
@@ -146,11 +172,11 @@ export function Desks() {
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={i.spark ?? []} /></a>
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
               {i.levels ? <dl><div><dt>Buy above</dt><dd>{price(i.levels.entry)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.levels.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.levels.target)}</dd></div></dl> : i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
-              <div className="tabs"><a className="button" href={`#stock/${encodeURIComponent(i.symbol)}`}>Candle chart and analysis</a>{i.levels ? <AutoBuy symbol={i.symbol} entry={i.levels.entry} stop={i.levels.stop} target={i.levels.target} qty={i.qty} /> : i.plan?.stop && <AutoBuy symbol={i.symbol} entry={i.plan.entry_about} stop={i.plan.stop} target={i.plan.target} qty={i.qty} />}</div>
               {i.qty != null && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
               {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average {gain(i.ev)}. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}
               {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}
               {i.unchecked.length > 0 && <p className="muted">Not checked: {i.unchecked.join(", ")}</p>}
+              <Actions chart symbol={i.symbol} qty={i.qty} entry={i.levels?.entry ?? i.plan?.entry_about} stop={i.levels?.stop ?? i.plan?.stop} target={i.levels?.target ?? i.plan?.target} />
             </Card>
           ))}{!d.ideas.length && <p>No stock passed today.</p>}</div>
           <Card title={`Why not (${d.rejected.length})`}>
@@ -216,6 +242,20 @@ function AnyStock({ symbol, close, stop, target }: { symbol: string; close: numb
   );
 }
 
+function Holding() {
+  const { holdings } = useMine();
+  const { live } = useLive();
+  return (
+    <Card wide title="Your open fake trades">
+      {holdings.map((h: Any) => {
+        const last = live?.prices[h.symbol]?.last ?? h.last;
+        return <div className="row" key={h.symbol}><span><b>{stockLink(h.symbol)}</b><br /><span className="muted">{h.qty} at {price(h.entry)}, now {price(last)}</span></span><span className="end"><b className={tone(last - h.entry)}>{gain(h.qty * (last - h.entry))}</b><SellButton symbol={h.symbol} /></span></div>;
+      })}
+      {!holdings.length && <p className="muted">You hold nothing. A Sell button shows here after a fake buy.</p>}
+    </Card>
+  );
+}
+
 function IntradayIdeas() {
   const [data, set] = useState<Any>();
   useEffect(() => {
@@ -228,6 +268,7 @@ function IntradayIdeas() {
   const fresh = data && Date.now() - new Date(data.as_of).getTime() < 5 * 60_000;
   return (
     <>
+      <Holding />
       <p className="notice">These are not advice. All three intraday rules lost most of the money when tested on 2015 to 2026. Practise with fake money only.</p>
       {!data?.ideas?.length ? <Card title="Today's intraday ideas"><p className="muted">None yet. They appear after 9:30 on a market day while your computer is running and signed in to Kite.</p></Card> : (
         <>
@@ -237,7 +278,7 @@ function IntradayIdeas() {
               <dl><div><dt>Buy above</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={(i.bars5 ?? []).map((x: Any) => x[4])} /></a>
               <p className="muted">Now {price(i.price)}. Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p>
-              <div className="tabs"><a className="button" href={`#stock/${encodeURIComponent(i.symbol)}`}>Candle chart and analysis</a><AutoBuy symbol={i.symbol} entry={i.buy_above} stop={i.stop} target={i.target} now={i.price} intraday /></div>
+              <Actions chart symbol={i.symbol} entry={i.buy_above} stop={i.stop} target={i.target} now={i.price} intraday />
             </Card>
           ))}</div>
         </>
@@ -286,7 +327,7 @@ function IntradayChart({ symbol }: { symbol: string }) {
     <Card wide title={`${symbol} today, 5-minute candles (${data.date})`}>
       <p><b>Entry {price(idea.buy_above)} · Target {price(idea.target)} · Stop {price(idea.stop)}</b> <span className="tag">{idea.state}</span></p>
       <Candles bars={idea.bars5} levels={levels} days={idea.bars5.length} />
-      <AutoBuy symbol={symbol} entry={idea.buy_above} stop={idea.stop} target={idea.target} now={idea.price} intraday />
+      <Actions symbol={symbol} entry={idea.buy_above} stop={idea.stop} target={idea.target} now={idea.price} intraday />
     </Card>
   );
 }
@@ -406,7 +447,7 @@ function FakeBuy({ s, mine, live }: { s: Any; mine?: Plan; live?: number }) {
       {s.facts?.close && <p className="muted">About {rupees(qty * s.facts.close)} at the last close.</p>}
       {exit?.stop && <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sell automatically at {mine ? "my" : "the"} stop {price(exit.stop)} or target {price(exit.target)}</label>}
       {held && <p><b>You hold {held.qty}</b> bought at {price(held.entry)}{held.stop ? `, stop ${price(held.stop)}` : ""}.</p>}
-      <div className="tabs">
+      <div className="actions">
         {!held && <button className="primary" disabled={busy} onClick={() => send("buy")}>{live ? `Fake buy now at about ${price(live)}` : "Fake buy"}</button>}
         {held && <button className="primary" disabled={busy} onClick={() => send("sell")}>{live ? `Fake sell now at about ${price(live)}` : "Fake sell"}</button>}
         {held && exit?.stop && <button disabled={busy} onClick={() => send("update")}>Use these stop and target now</button>}
@@ -487,9 +528,9 @@ function LabBody({ s, cfg, saved }: { s: Any; cfg: Any; saved?: Plan }) {
           {field("target", "Target price", round(close + 0.25 * atr), round(close + 8 * atr), step)}
           {field("qty", "Shares", 1, Math.max(2, Math.floor((cfg.cash * cfg.risk.max_position_pct) / 100 / close)), 1)}
           {field("shock", "Try a sudden fall on day one, %", 0, 15, 1)}
-          <div className="tabs"><button disabled={!ok} onClick={keep}>Save as my plan</button><button onClick={() => set(system)}>Back to the system's numbers</button></div>
+          <div className="actions"><button disabled={!ok} onClick={keep}>Save as my plan</button><button onClick={() => set(system)}>Back to the system's numbers</button></div>
           {said && <p role="status">{said}</p>}
-          <a className="button" href={`#stock/${encodeURIComponent(s.symbol)}`}>Go to the Fake buy button</a>
+          <div className="actions"><a className="button" href={`#stock/${encodeURIComponent(s.symbol)}`}>Go to the Fake buy button</a></div>
         </Card>
         <Card wide title="What your numbers change">
           <div className="scroll"><table><thead><tr><th /><th>Yours</th><th>System's</th></tr></thead><tbody>{mine.map(([label, value], i) => <tr key={label}><th>{label}</th><td><b>{value}</b></td><td>{theirs[i][1]}</td></tr>)}</tbody></table></div>
@@ -532,8 +573,8 @@ export function Portfolio() {
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
           <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
-          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}</td><td>{h.qty}</td><td>{h.entry.toFixed(2)}</td><td>{h.last.toFixed(2)}</td><td>{h.stop.toFixed(2)}</td><td className={tone(h.pnl)}>{gain(h.pnl)}</td><td className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
-          {d.desk === "mine" && <Card wide title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
+          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}{d.desk === "mine" && <><br /><SellButton symbol={h.symbol} /></>}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop ? h.stop.toFixed(2) : "none"}</td><td data-label="Result" className={tone(h.pnl)}>{gain(h.pnl)}</td><td data-label="%" className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
+          {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
           {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
         </div>
       </>
@@ -548,9 +589,9 @@ function MyOrders({ processed }: { processed: Any[] }) {
   return (
     <>
       {error && <p className="notice">{error}</p>}
-      {pending.map((o, i) => <p key={i}>{o.side} {o.qty ?? ""} {stockLink(o.symbol)} · sent, not yet picked up by your computer</p>)}
-      {processed.map((r, i) => <p key={`p${i}`}>{r.side} {r.qty ?? ""} {stockLink(r.symbol)} · {r.status === "waiting" && r.entry ? `waiting for ${price(r.entry)}` : r.status}{r.note ? `: ${r.note}` : ""}
-        {r.status === "waiting" && <button className="small" onClick={() => fakeOrder({ symbol: r.symbol, side: "cancel" }).catch(() => undefined)}>Cancel</button>}</p>)}
+      {pending.filter((o) => o.side !== "chart").map((o, i) => <div className="row" key={i}><span>{o.side} {o.qty ?? ""} {stockLink(o.symbol)}<br /><span className="muted">sent, not yet picked up by your computer</span></span></div>)}
+      {processed.map((r, i) => <div className="row" key={`p${i}`}><span>{r.side} {r.qty ?? ""} {stockLink(r.symbol)}<br /><span className="muted">{r.status === "waiting" && r.entry ? `waiting for ${price(r.entry)}` : r.status}{r.note ? `: ${r.note}` : ""}</span></span>
+        {r.status === "waiting" && <button className="small" onClick={() => fakeOrder({ symbol: r.symbol, side: "cancel" }).catch(() => undefined)}>Cancel</button>}</div>)}
       {!pending.length && !processed.length && <p className="muted">None yet. Open a stock from Desks and press Fake buy.</p>}
     </>
   );
@@ -622,7 +663,7 @@ function Strategy({ r }: { r: Any }) {
         <Card title="Past test"><p>{verdict(r)}</p>{r.test?.halves?.map((h: Any) => <p key={h.from} className="muted">{h.from} to {h.to}: {signed(h.per_year, "%")} a year. Nifty {signed(h.nifty, "%")}, picking at random {signed(h.pool, "%")}.</p>)}{r.test?.worst_fall != null && <p className="muted">Worst fall {r.test.worst_fall.toFixed(0)}%. {r.test.trades} trades, {r.test.win_pct.toFixed(0)}% won.</p>}</Card>
         <Card title="Fake account now"><p>Worth {rupees(r.value)}. {r.trades} closed trades, {r.wins} won.{r.charges ? ` Charges ${rupees(r.charges)}.` : ""}</p></Card>
         <Card wide title="Value (₹)"><Lines labels={r.curve.length ? [r.curve[0].date, r.curve.at(-1).date] : undefined} series={[{ name: r.name, color: "var(--blue)", values: r.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: r.curve.map((c: Any) => c.nifty) }]} /></Card>
-        <Card wide title="Holdings">{r.holdings.length ? <div className="scroll"><table><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th></tr></thead><tbody>{r.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}</td><td>{h.qty}</td><td>{h.entry.toFixed(2)}</td><td>{h.last.toFixed(2)}</td><td>{h.stop.toFixed(2)}</td><td>{gain(h.pnl)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held.</p>}</Card>
+        <Card wide title="Holdings">{r.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th></tr></thead><tbody>{r.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop.toFixed(2)}</td><td data-label="Result">{gain(h.pnl)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held.</p>}</Card>
         <Card wide title="Closed trades">{r.closed.length ? <div className="scroll"><table><thead><tr><th>Stock</th><th>Sold</th><th>Why</th><th>Result</th></tr></thead><tbody>{[...r.closed].reverse().map((t: Any, i: number) => <tr key={i}><td>{stockLink(t.symbol)}</td><td>{t.exit_day}</td><td>{t.why}</td><td>{gain(t.pnl)}</td></tr>)}</tbody></table></div> : <p className="muted">None yet.</p>}</Card>
       </div>
     </>
@@ -636,7 +677,7 @@ export function Journal() {
     <>
       <h1>{data ? `${data.length} decisions recorded.` : "Your decisions."}</h1>
       <Card title="New note"><input placeholder="Stock symbol" value={symbol} onChange={(e) => set(e.target.value.toUpperCase())} maxLength={40} />{symbol ? <Decide symbol={symbol} after={reload} /> : <p className="muted">Type a symbol first.</p>}</Card>
-      <Card>{error && <p className="notice">{error}</p>}{data?.map((n, i) => <p key={i}><span className="muted">{n.created_at?.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.decision === "note" ? "note" : `would ${n.decision}`} {n.note}</p>)}</Card>
+      {(error || !!data?.length) && <Card>{error && <p className="notice">{error}</p>}{data?.map((n, i) => <p key={i}><span className="muted">{n.created_at?.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.decision === "note" ? "note" : `would ${n.decision}`} {n.note}</p>)}</Card>}
     </>
   );
 }

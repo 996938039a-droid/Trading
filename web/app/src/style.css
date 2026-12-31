@@ -95,3 +95,43 @@ nav a.on { position:relative; }
 @media (max-width: 480px) { .hero .amount { font-size:2.2rem; } }
 .top { display:flex; justify-content:flex-end; align-items:center; gap:8px; } .top .fake, .top .theme { float:none; margin:0; }
 input[type=checkbox] { width:18px !important; min-height:18px; height:18px; margin:0 8px 0 0; padding:0; vertical-align:middle; accent-color:var(--blue); }
+
+/* slimmer controls, lined-up cards */
+button, .button, select, input, textarea { min-height:34px; padding:5px 12px; border-radius:8px; font-size:.86rem; }
+.tabs button { min-height:32px; padding:3px 14px; }
+input:not([type=range]):not([type=checkbox]), textarea, select { min-height:38px; }
+button.small, .theme { min-height:26px; }
+.grid > .card { display:flex; flex-direction:column; }
+.card > h2 { min-height:26px; }
+.card dl { margin:.25rem 0 .6rem; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:10px; }
+.actions > * { flex:1 1 0; min-width:130px; text-align:center; }
+.actions > p { flex:1 0 100%; margin:0; text-align:left; white-space:normal; }
+button.sell { background:transparent; border-color:var(--down); color:var(--down); }
+.row .end { display:flex; align-items:center; gap:12px; white-space:nowrap; }
+td .sell { min-height:26px; padding:1px 12px; margin-top:4px; }
+
+/* one rhythm inside every card */
+.card p { margin:.45rem 0; line-height:1.5; }
+.card > :first-child { margin-top:0; } .card > :last-child { margin-bottom:0; }
+.card h2 { margin:0 0 .7rem; font-size:1.02rem; line-height:26px; }
+.term button { min-height:0; padding:0; border-radius:0; font-size:inherit; line-height:inherit; vertical-align:baseline; }
+.grid { grid-auto-flow:row dense; }
+.full, .grid > .wide:only-child { grid-column:1 / -1; }
+label.button { white-space:nowrap; margin:0; }
+.row > span:first-child { min-width:0; }
+th { white-space:nowrap; } td { vertical-align:middle; }
+th:not(:first-child), td:not(:first-child) { text-align:right; }
+.heat th, .heat td { text-align:center; }
+.actions { align-items:stretch; }
+.actions > button, .actions > .button { display:flex; align-items:center; justify-content:center; }
+@media (min-width: 760px) { .card.wide > .actions > *, .card.full > .actions > * { flex:0 1 220px; } .card.wide > .actions > p { flex:1 0 100%; } }
+@media (max-width: 600px) {
+  .holdings thead { display:none; }
+  .holdings, .holdings tbody { display:block; }
+  .holdings tr { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:10px 0; border-top:1px solid var(--grid); }
+  .holdings td { display:block; border:0; padding:0; text-align:left !important; }
+  .holdings td:first-child { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:700; }
+  .holdings td:first-child br { display:none; } .holdings td:first-child .sell { margin:0; }
+  .holdings td[data-label]::before { content:attr(data-label); display:block; font-size:.72rem; color:var(--muted); }
+}

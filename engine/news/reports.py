@@ -4,6 +4,7 @@ Indian financial years end on 31 March, and companies must hold their annual mee
 report) within six months, so a year's report is expected by 30 September.
 """
 
+import re
 from datetime import date
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from engine.ingest.store import Store
 
 FOLDER = Path(__file__).resolve().parents[2] / "data" / "reports"
 MOST = 15
+NAME = re.compile(r"[A-Z0-9&-]{1,20}-FY\d{4}\.pdf")
 
 
 def latest_year(today: date) -> int:
@@ -51,6 +53,30 @@ def needed(store: Store, today: date, folder: Path | None = None) -> list[dict]:
                     "status": "downloaded, waiting to be read" if (folder / file).is_file() else
                               "a newer report is out" if have else "not downloaded"})
     return out
+
+
+def extract(folder: Path | None = None, say=print) -> list[str]:
+    """Turn each saved PDF into a text file with page numbers, so it can be searched and read."""
+    from pypdf import PdfReader
+
+    folder = folder or FOLDER
+    done = []
+    for pdf in sorted(folder.glob("*.pdf")) if folder.is_dir() else []:
+        if not NAME.fullmatch(pdf.name):
+            continue
+        target = folder / "text" / f"{pdf.stem}.txt"
+        if not target.is_file() or target.stat().st_mtime < pdf.stat().st_mtime:
+            try:
+                pages = [page.extract_text() or "" for page in PdfReader(pdf).pages]
+            except Exception as error:  # a damaged file must not stop the others
+                say(f"  could not read {pdf.name}: {type(error).__name__}")
+                continue
+            if not any(p.strip() for p in pages):
+                say(f"  {pdf.name} has no text in it (it is probably scanned pictures)")
+            target.parent.mkdir(exist_ok=True)
+            target.write_text("".join(f"\n=== page {n} ===\n{text}" for n, text in enumerate(pages, 1)), encoding="utf-8")
+        done.append(target.name)
+    return done
 
 
 def lines(found: list[dict]) -> list[str]:

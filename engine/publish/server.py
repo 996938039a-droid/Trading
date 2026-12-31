@@ -1,16 +1,20 @@
 """Serves the web app on this computer only, with the published documents and a local journal."""
 
 import json
+import uuid
 from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 from engine import control
 from engine.ingest.candles import IST
+from engine.news import reports
 
 ROOT = Path(__file__).resolve().parents[2]
 DECISIONS = {"take", "skip", "note"}
+MAX_UPLOAD = 50 * 1024 * 1024
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -33,12 +37,28 @@ class Handler(SimpleHTTPRequestHandler):
     def local(self) -> bool:
         return self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
 
+    def upload(self, name: str) -> None:
+        size = int(self.headers.get("Content-Length", 0))
+        if not reports.NAME.fullmatch(name) or not 0 < size <= MAX_UPLOAD:
+            return self.reply(400, {"error": "not a report name, or too large"})
+        body = self.rfile.read(size)
+        if not body.startswith(b"%PDF"):
+            return self.reply(400, {"error": "that file is not a PDF"})
+        folder = self.data / "reports"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(body)
+        return self.reply(200, {"saved": name})
+
     def do_GET(self):
         if not self.local():
             return self.reply(403, {"error": "local only"})
         path = self.path.split("?")[0]
         if path == "/api/journal":
             return self.reply(200, read_journal(self.data))
+        if path == "/api/orders":
+            return self.reply(200, read_list(self.data / "fake_orders.json"))
+        if path == "/api/reports":
+            return self.reply(200, sorted(p.name for p in (self.data / "reports").glob("*.pdf")))
         if path == "/api/paused":
             return self.reply(200, {"paused": control.paused(self.data / "state.json")})
         if path.startswith("/api/doc/"):
@@ -51,6 +71,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         # only this app's own pages may change anything
+        if self.local() and self.path.startswith("/api/report?name=") and self.headers.get("Content-Type") == "application/pdf":
+            return self.upload(unquote(self.path.split("=", 1)[1]))
         if not self.local() or self.headers.get("Content-Type") != "application/json":
             return self.reply(403, {"error": "refused"})
         try:
@@ -58,6 +80,15 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path == "/api/paused":
                 control.set_paused(bool(body["paused"]), self.data / "state.json")
                 return self.reply(200, {"paused": bool(body["paused"])})
+            if self.path == "/api/orders" and body["side"] in ("buy", "sell", "cancel"):
+                rows = read_list(self.data / "fake_orders.json")
+                row = {"id": str(uuid.uuid4()), "symbol": str(body["symbol"]).upper()[:20], "side": body["side"],
+                       "qty": int(body["qty"]) if body.get("qty") else None,
+                       "stop": float(body["stop"]) if body.get("stop") else None,
+                       "target": float(body["target"]) if body.get("target") else None,
+                       "created_at": datetime.now(IST).isoformat()}   # set here, so it cannot be backdated
+                (self.data / "fake_orders.json").write_text(json.dumps([row, *rows]), encoding="utf-8")
+                return self.reply(200, row)
             if self.path == "/api/journal" and body["decision"] in DECISIONS:
                 rows = read_journal(self.data)
                 rows.insert(0, {"symbol": str(body["symbol"])[:40], "decision": body["decision"],
@@ -70,8 +101,12 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def read_journal(data: Path) -> list:
+    return read_list(data / "journal.json")
+
+
+def read_list(path: Path) -> list:
     try:
-        return json.loads((data / "journal.json").read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         return []
 

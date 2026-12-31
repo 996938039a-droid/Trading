@@ -17,7 +17,7 @@ from engine import control, jobs
 from engine.alerts import telegram
 from engine.intraday import runner as intraday
 from engine.publish import cloud, server
-from engine.paper import broker, morning
+from engine.paper import broker, manual, morning
 from engine.simulate import calibration, engine as simulator
 from engine.kite import KiteClient, KiteError, RefusedCommand
 from engine.screeners import report, screen
@@ -89,6 +89,8 @@ def run_collect(store: Store, loaded: dict, step: str, now: datetime) -> int:
     inbox = DATA_DIR / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
     if step == "plan":
+        cloud.pull_reports()
+        reports.extract()
         plan = worklist.build(store, loaded, now)
         plan["names"] = {s: plan["names"].get(s) for s in plan["companies"]}
         (inbox / "worklist.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
@@ -121,6 +123,13 @@ def simulated(store: Store, loaded: dict, market, results: list, now: datetime) 
         shown = simulator.text(found, qty)
         lines += [f"{r.symbol}: {shown[0]}"] + shown[1:]
     return lines
+
+
+def take_from_app(store: Store, say) -> None:
+    """Fake orders and report uploads made in the app, online or on this computer."""
+    manual.from_file(store, DATA_DIR)
+    cloud.pull_orders(store, say=say)
+    cloud.pull_reports(say=say)
 
 
 def alert_fills(store: Store, now: datetime) -> None:
@@ -252,7 +261,9 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             run.report_health(store, loaded, now, say=say)
             telegram.commands(say=say)
             cloud.pull_pause(say=say)
+            take_from_app(store, say)
             print("\n".join(broker.run(store, loaded, now, say=say)))
+            manual.settle(store, loaded, now, say=say)
             problems = broker.reconcile(store, loaded)
             for line in problems:
                 say(f"LEDGER: {line}")
@@ -265,9 +276,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0
         if args.command == "reports":
             reports.FOLDER.mkdir(parents=True, exist_ok=True)
+            cloud.pull_reports(say=say)
+            reports.extract(say=say)
             print("\n".join(reports.lines(reports.needed(store, now.date()))))
             return 0
         if args.command == "publish":
+            take_from_app(store, say)
             jobs.publish(store, loaded, now, DATA_DIR, say=say)
             return 0
         if args.command == "weekly":

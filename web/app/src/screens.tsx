@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { addNote, isPaused, journal, setPaused, type Note } from "./data.ts";
+import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, type Note } from "./data.ts";
 import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, type Level } from "./charts.tsx";
 import { walk } from "./sim.ts";
 import { GLOSSARY } from "./glossary.ts";
 import { Card, Page, Term, Updated, useLoad } from "./ui.tsx";
 
 type Any = any; // published documents are checked by the engine's tests
-const DESKS: Record<string, string> = { current: "Swing (current rules)", patient: "Swing (patient rules)" };
+const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (current rules)", patient: "Swing (patient rules)" };
 const price = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const stockLink = (s: string) => <a href={`#stock/${encodeURIComponent(s)}`}>{s}</a>;
 
@@ -149,8 +149,33 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
         <Card title="Score by layer"><Radar rows={s.layers} /><Bars max={100} rows={s.layers.map((l: Any) => ({ label: l.name.replace("_", " "), value: l.score, note: l.note }))} /></Card>
         <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
         <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
+        <Card title="Fake buy"><FakeBuy s={s} /></Card>
         <Card title="Your decision"><Decide symbol={s.symbol} /></Card>
       </div>
+    </>
+  );
+}
+
+function FakeBuy({ s }: { s: Any }) {
+  const [qty, setQty] = useState<number>(s.qty || 1);
+  const [auto, setAuto] = useState(true);
+  const [said, say] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = (side: "buy" | "sell" | "cancel") => {
+    setBusy(true);
+    const exits = side === "buy" && auto && s.plan?.stop ? { stop: s.plan.stop, target: s.plan.target } : {};
+    fakeOrder({ symbol: s.symbol, side, ...(side === "buy" ? { qty } : {}), ...exits })
+      .then(() => say(side === "cancel" ? "Waiting orders for this stock will be cancelled." : `Fake ${side} recorded. It fills at the next market open and shows in Portfolio after the morning run that follows.`),
+        (e: Error) => say(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <label>Shares <input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value))))} /></label>
+      {s.facts?.close && <p className="muted">About {rupees(qty * s.facts.close)} at the last close.</p>}
+      {s.plan?.stop && <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sell automatically at the stop or target</label>}
+      <div className="tabs"><button disabled={busy} onClick={() => send("buy")}>Fake buy</button><button disabled={busy} onClick={() => send("sell")}>Fake sell</button><button disabled={busy} onClick={() => send("cancel")}>Cancel waiting</button></div>
+      <p className="muted">{said || "Pretend money only. Nothing is sent to Zerodha."}</p>
     </>
   );
 }
@@ -229,11 +254,48 @@ export function Portfolio() {
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
           <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
           <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}</td><td>{h.qty}</td><td>{h.entry.toFixed(2)}</td><td>{h.last.toFixed(2)}</td><td>{h.stop.toFixed(2)}</td><td>{gain(h.pnl)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
+          {d.desk === "mine" && <Card wide title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
           {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
         </div>
       </>
     );
   }}</Page>;
+}
+
+function MyOrders({ processed }: { processed: Any[] }) {
+  const { data, error } = useLoad(fakeOrders, "fake-orders");
+  const seen = processed.map((r) => new Date(`${r.created_at}Z`).getTime());
+  const pending = (data ?? []).filter((o) => !seen.some((t) => Math.abs(t - new Date(o.created_at!).getTime()) < 1500));
+  return (
+    <>
+      {error && <p className="notice">{error}</p>}
+      {pending.map((o, i) => <p key={i}>{o.side} {o.qty ?? ""} {stockLink(o.symbol)} · waiting for the next morning run</p>)}
+      {processed.map((r, i) => <p key={`p${i}`}>{r.side} {r.qty ?? ""} {stockLink(r.symbol)} · {r.status}{r.note ? `: ${r.note}` : ""}</p>)}
+      {!pending.length && !processed.length && <p className="muted">None yet. Open a stock from Desks and press Fake buy.</p>}
+    </>
+  );
+}
+
+function ReportUploads({ rows }: { rows: Any[] }) {
+  const { data, error, reload } = useLoad(uploadedReports, "reports");
+  const [said, say] = useState<Record<string, string>>({});
+  const send = (name: string, file?: File) => {
+    if (!file) return;
+    say((x) => ({ ...x, [name]: "Uploading…" }));
+    uploadReport(name, file).then(() => { say((x) => ({ ...x, [name]: "Uploaded." })); reload(); }, (e: Error) => say((x) => ({ ...x, [name]: e.message })));
+  };
+  return (
+    <Card title={`Annual reports needed (${rows.length})`}>
+      <p className="muted">Get each PDF from the company's investor page or bseindia.com, then upload it here. The name is set for you. Up to 50 MB.</p>
+      {error && <p className="notice">{error}</p>}
+      {rows.map((r) => (
+        <div className="row" key={r.symbol}>
+          <span><b>{r.name}</b><br /><span className="muted">{r.symbol}, year ending March {r.year}: {said[r.file] ?? (data?.includes(r.file) ? "uploaded, waiting to be read" : r.status)}</span></span>
+          <label className="button">{data?.includes(r.file) ? "Replace PDF" : "Upload PDF"}<input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { send(r.file, e.target.files?.[0]); e.target.value = ""; }} /></label>
+        </div>
+      ))}
+    </Card>
+  );
 }
 
 export function Journal() {
@@ -276,7 +338,7 @@ export function Health() {
     return (
       <>
         <h1>{bad.length ? `All sources are fresh except ${bad.map((s: Any) => s.name).join(", ")}.` : "All sources are fresh."}</h1>
-        {h.reports?.length > 0 && <Card title={`Annual reports needed (${h.reports.length})`}><p className="muted">Download from the company's investor page or bseindia.com and save in data\reports on your computer with this exact name.</p><ul className="facts">{h.reports.map((r: Any) => <li key={r.symbol}><b>{r.file}</b><br /><span className="muted">{r.name}: {r.status}</span></li>)}</ul></Card>}
+        {h.reports?.length > 0 && <ReportUploads rows={h.reports} />}
         <Card>{h.sources.map((s: Any) => <div className="row" key={s.name}><span><b>{s.name}</b><br /><span className="muted">{s.message}</span></span><span className="right">{s.status === "ok" ? "✓ ok" : `⚠ ${s.status}`}<br /><span className="muted">{s.updated?.slice(0, 10) ?? "never"}</span></span></div>)}</Card>
       </>
     );

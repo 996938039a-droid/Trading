@@ -196,10 +196,15 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
     return summary(store, config, mood, latest)
 
 
+def accounts(config: dict) -> list[str]:
+    """The automatic desks and the owner's own."""
+    return [*config["paper"]["desks"], config["paper"]["my_desk"]]
+
+
 def reconcile(store: Store, config: dict) -> list[str]:
     """Cash must equal the starting money less every fake buy, plus every fake sale, charges included."""
     problems = []
-    for desk in config["paper"]["desks"]:
+    for desk in accounts(config):
         flow = store.query("select coalesce(sum(case when side = 'buy' then -(qty * price + charges) "
                            "else qty * price - charges end), 0) from paper_fills where desk = ?", desk)[0][0]
         expected = config["rules"]["risk"]["starting_cash_per_desk"] + flow

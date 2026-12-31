@@ -5,7 +5,7 @@ import { Desks, Health, Journal, Macro, Performance, Portfolio, Scenario, Settin
 import "./style.css";
 
 const MENU = [["today", "Today"], ["desks", "Desks"], ["portfolio", "Portfolio"], ["journal", "Journal"],
-  ["macro", "Macro and news"], ["scenario", "Scenario lab"], ["performance", "Performance"], ["health", "Data health"], ["settings", "Settings"]];
+  ["macro", "Macro and news"], ["scenario", "Scenario lab"], ["performance", "Performance"], ["health", "Reports and data"], ["settings", "Settings"]];
 
 function route() {
   const [page = "today", arg] = location.hash.slice(1).split("/");

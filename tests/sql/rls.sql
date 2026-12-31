@@ -4,6 +4,7 @@ create schema auth;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
 grant usage on schema auth, public to anon, authenticated;
 \i supabase/migrations/20261231000000_init.sql
+\i supabase/migrations/20261231010000_fake_orders_and_reports.sql
 insert into public.app_owner values ('00000000-0000-0000-0000-000000000001');
 insert into public.documents (name, data) values ('today', '{}');
 
@@ -25,3 +26,13 @@ select count(*) from public.documents;
 insert into public.journal (symbol, decision) values ('X', 'note');
 update public.settings set kill_switch = true;
 delete from public.documents;
+\echo '--- owner fake order (expect ok, then backdating refused)'
+insert into public.fake_orders (symbol, side, qty) values ('INFY', 'buy', 1);
+insert into public.fake_orders (symbol, side, qty, created_at) values ('INFY', 'buy', 1, '2020-01-01');
+set test.uid = '00000000-0000-0000-0000-000000000002';
+\echo '--- another user (expect refused, 0)'
+insert into public.fake_orders (symbol, side, qty) values ('INFY', 'buy', 1);
+select count(*) from public.fake_orders;
+reset role; set role anon;
+\echo '--- logged out (expect permission denied)'
+select count(*) from public.fake_orders;

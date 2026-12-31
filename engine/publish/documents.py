@@ -114,7 +114,7 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
     nifty = dict((r[0], r[4]) for r in bars(store, market.benchmark, cutoff, 400))
     sector_of = market.shared()["sector_of"]
     desks = []
-    for desk in config["paper"]["desks"]:
+    for desk in broker.accounts(config):
         state, held = broker.account(store, desk, config), broker.positions(store, desk)
         curve = store.query("select date, value from paper_equity where desk = ? order by date", desk)
         base = next((nifty[d] for d, _ in curve if d in nifty), None)
@@ -128,12 +128,16 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
             "curve": [{"date": d, "value": v, "nifty": start * nifty[d] / base if base and d in nifty else None}
                       for d, v in curve],
             "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
-                          "target": p["target"], "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"])}
+                          "target": p["target"] if math.isfinite(p["target"]) else None, "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"])}
                          for s, p in held.items()],
             "waiting": records(store, "select symbol, signal_day, score from paper_orders where desk = ? and "
                                "status = 'waiting' order by score desc", "symbol signal_day score", desk),
             "sectors": by_sector,
         })
+    mine = desks[-1]
+    mine["requests"] = records(store, "select symbol, side, qty, status, note, created_at from paper_requests "
+                               "order by created_at desc limit 30", "symbol side qty status note created_at")
+    mine["waiting"] = [r for r in mine["requests"] if r["status"] == "waiting"]
     held = sorted({h["symbol"] for d in desks for h in d["holdings"]})
     matrix = []
     if len(held) > 1:
@@ -201,6 +205,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
     ideas = [r for r in results if r.status in ("signal", "watch")]
     ideas = [r for r in ideas if r.status == "signal"] + [r for r in ideas if r.status == "watch"][:10]
     held = {h["symbol"] for d in book["desks"] for h in d["holdings"]} | {w["symbol"] for d in book["desks"] for w in d["waiting"]}
+    held &= set(market.bars)
     extra = [r for r in results if r.symbol in held and r not in ideas]
     documents, cards = {}, []
     say(f"Publishing: {len(ideas) + len(extra)} stock pages")

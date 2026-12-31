@@ -5,9 +5,13 @@ The secret key stays in .env on this computer. It is never printed or put in web
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from engine import control, env
+from engine.news import reports
+from engine.paper import manual
 
 
 class CloudError(OSError):
@@ -49,6 +53,71 @@ def push(documents: dict, stamp: str, request=call, say=print) -> None:
         request("POST", "documents?on_conflict=name", rows[start:start + 10], "resolution=merge-duplicates,return=minimal")
     request("DELETE", f"documents?name=like.stock_*&updated_at=lt.{stamp.replace('+', '%2B')}")
     say(f"Published {len(rows)} documents to the online dashboard")
+
+
+def download(name: str, opener=urllib.request.urlopen) -> bytes:
+    url, key = settings()
+    headers = {"apikey": key, "User-Agent": "trading-research"}
+    if not key.startswith("sb_"):
+        headers["Authorization"] = f"Bearer {key}"
+    request = urllib.request.Request(f"{url}/storage/v1/object/reports/{urllib.parse.quote(name)}", headers=headers)
+    try:
+        with opener(request, timeout=120) as reply:
+            return reply.read()
+    except (urllib.error.URLError, TimeoutError):
+        raise CloudError(f"could not download {name}") from None
+
+
+def uploaded(opener=urllib.request.urlopen) -> list[dict]:
+    """The report files uploaded from the app."""
+    url, key = settings()
+    headers = {"apikey": key, "Content-Type": "application/json", "User-Agent": "trading-research"}
+    if not key.startswith("sb_"):
+        headers["Authorization"] = f"Bearer {key}"
+    request = urllib.request.Request(f"{url}/storage/v1/object/list/reports", method="POST", headers=headers,
+                                     data=json.dumps({"prefix": "", "limit": 1000}).encode())
+    try:
+        with opener(request, timeout=30) as reply:
+            return json.loads(reply.read())
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        raise CloudError("could not list the uploaded reports") from None
+
+
+def pull_orders(store, request=call, say=print) -> None:
+    """Fake buys and sells asked for in the online app."""
+    if not settings():
+        return
+    try:
+        rows = request("GET", "fake_orders?select=*&order=created_at.desc&limit=500") or []
+        if count := manual.add(store, rows):
+            say(f"  {count} new fake order(s) from the app")
+    except (CloudError, KeyError, ValueError) as error:
+        say(f"  could not read fake orders: {error}")
+
+
+def pull_reports(folder: Path | None = None, listing=None, fetch=None, say=print) -> None:
+    """Save uploaded PDFs that are new or replaced."""
+    if not settings():
+        return
+    folder = folder or reports.FOLDER
+    try:
+        for item in (listing or uploaded)():
+            name, stamp = item.get("name", ""), str(item.get("updated_at", ""))
+            if not reports.NAME.fullmatch(name):
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
+            marker = folder / f".{name}.stamp"
+            if (folder / name).is_file() and marker.is_file() and marker.read_text(encoding="utf-8") == stamp:
+                continue
+            data = (fetch or download)(name)
+            if not data.startswith(b"%PDF"):
+                say(f"  {name} is not a PDF; skipped")
+                continue
+            (folder / name).write_bytes(data)
+            marker.write_text(stamp, encoding="utf-8")
+            say(f"  saved the uploaded report {name}")
+    except CloudError as error:
+        say(f"  {error}")
 
 
 def pull_pause(request=call, say=print) -> None:

@@ -207,3 +207,12 @@ Later on 30 December the owner confirmed they have a Kite account, so Kite CLI s
   and say when a newer year is out (expected by 30 September). `/collect` reads them; each figure records its pages.
 - Figures from a report count from the day they are read, and stay current for 450 days (was 200, which would
   have dropped an annual figure before the next report existed). pe and valuation history are not in a report.
+
+## D27. The owner's own fake buys, and report uploads
+
+- The app has Fake buy, sell and cancel. A request goes to the database (never to a broker) and the computer fills
+  it at the first market open after it was made, so it shows after the next morning run. It has its own Rs 5 lakh
+  account ("mine"), with the same 10% a stock, 8 holdings and kill switch. With "sell automatically" it follows the
+  plan's stop and target and the swing exits; without it, it is held until sold. The 25% sector limit is not applied.
+- Each needed annual report has an Upload button. Files go to a private bucket (owner only, PDF, 50 MB), the
+  computer saves them to data/reports and pypdf turns them into page-numbered text for `/collect`.

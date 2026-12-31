@@ -51,3 +51,38 @@ export async function setPaused(paused: boolean): Promise<void> {
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error("Not saved: this account is not the owner.");
 }
+
+export type FakeOrder = { symbol: string; side: "buy" | "sell" | "cancel"; qty?: number; stop?: number; target?: number; created_at?: string };
+
+/** Asks the computer to fill a fake order at the next market open. It never reaches a broker. */
+export async function fakeOrder(order: FakeOrder): Promise<void> {
+  if (!cloud) { await local("/api/orders", order); return; }
+  const { error } = await cloud.from("fake_orders").insert(order);
+  if (error) throw new Error(error.message);
+}
+
+export async function fakeOrders(): Promise<FakeOrder[]> {
+  if (!cloud) return local<FakeOrder[]>("/api/orders");
+  const { data, error } = await cloud.from("fake_orders").select("*").order("created_at", { ascending: false }).limit(50);
+  if (error) throw new Error(error.message);
+  return data as FakeOrder[];
+}
+
+export async function uploadedReports(): Promise<string[]> {
+  if (!cloud) return local<string[]>("/api/reports");
+  const { data, error } = await cloud.storage.from("reports").list("", { limit: 1000 });
+  if (error) throw new Error(error.message);
+  return data.map((f) => f.name);
+}
+
+export async function uploadReport(name: string, file: File): Promise<void> {
+  if (file.size > 50 * 1024 * 1024) throw new Error("The file is larger than 50 MB.");
+  if ((await file.slice(0, 4).text()) !== "%PDF") throw new Error("That file is not a PDF.");
+  if (!cloud) {
+    const reply = await fetch(`/api/report?name=${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: file });
+    if (!reply.ok) throw new Error(`Upload failed (${reply.status})`);
+    return;
+  }
+  const { error } = await cloud.storage.from("reports").upload(name, file, { upsert: true, contentType: "application/pdf" });
+  if (error) throw new Error(error.message);
+}

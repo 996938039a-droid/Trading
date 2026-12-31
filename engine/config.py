@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
-FILES = ("rules", "costs", "universe", "data", "collect", "search_terms", "backtest")
+FILES = ("rules", "costs", "universe", "data", "collect", "search_terms", "backtest", "experiments")
 
 
 def load(directory: Path = CONFIG_DIR) -> dict:

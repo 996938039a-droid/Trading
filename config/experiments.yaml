@@ -1,0 +1,21 @@
+# Rule changes to try on the swing backtest. Written down before any of them was run.
+# The best is picked on the "choose" years only, then run once on the "judge" years.
+# A change is adopted only if, on the judge years, it makes money after costs and beats Nifty 50.
+choose: {from: "2011-01-01", to: "2018-12-31"}
+judge: {from: "2019-01-01"}
+min_trades_to_pick: 100
+variants:
+  current_rules: {}
+  no_trailing_stop: {trailing_stop_atr_multiple: 0}
+  wider_stop: {stop_atr_multiple: 3, trailing_stop_atr_multiple: 3}
+  let_winners_run: {stop_atr_multiple: 3, trailing_stop_atr_multiple: 3, target_r: 0, max_sessions: 60}
+  hold_longer: {trailing_stop_atr_multiple: 0, target_r: 3, max_sessions: 60}
+  breakouts_only: {kinds: [breakout]}
+  pullbacks_only: {kinds: [pullback]}
+  rising_market_only: {moods: [up]}
+  strongest_tenth: {strength_at_least: 90}
+  very_liquid: {median_value_at_least_rs: 500000000}
+  patient: {stop_atr_multiple: 3, target_r: 3, max_sessions: 60, trailing_stop_atr_multiple: 0}
+  patient_rising: {stop_atr_multiple: 3, target_r: 3, max_sessions: 60, trailing_stop_atr_multiple: 0, moods: [up]}
+  patient_rising_strongest: {stop_atr_multiple: 3, target_r: 3, max_sessions: 60, trailing_stop_atr_multiple: 0, moods: [up], strength_at_least: 90}
+  winners_run_rising: {stop_atr_multiple: 3, trailing_stop_atr_multiple: 3, target_r: 0, max_sessions: 60, moods: [up]}

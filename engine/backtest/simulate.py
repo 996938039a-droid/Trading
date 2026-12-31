@@ -13,7 +13,8 @@ def run(data: dict, days: list, picks: dict, moods: dict, config: dict, params: 
     params = params or {}
     stop_atr = params.get("stop_atr_multiple", swing["stop_atr_multiple"])
     target_r = params.get("target_r", swing["target_r"])
-    trail_atr = test["trailing_stop_atr_multiple"]
+    trail_atr = params.get("trailing_stop_atr_multiple", test["trailing_stop_atr_multiple"])  # 0: no trailing
+    max_sessions = params.get("max_sessions", swing["max_sessions"])
     slip = test["slippage_pct"] / 100
     start_cash = rules["risk"]["starting_cash_per_desk"]
     cash, peak, halted_on = float(start_cash), float(start_cash), None
@@ -65,7 +66,7 @@ def run(data: dict, days: list, picks: dict, moods: dict, config: dict, params: 
                     continue
                 cash -= qty * entry + charges
                 positions[symbol] = {"qty": qty, "entry": entry, "day": day, "stop": stop, "first_stop": stop,
-                                     "target": entry + target_r * (entry - stop), "atr": pick["atr"],
+                                     "target": entry + target_r * (entry - stop) if target_r else float("inf"), "atr": pick["atr"],
                                      "sessions": 0, "charges": charges, "last": entry, "high": entry}
         # 2. exits, including for today's entries (stop counts before target)
         for symbol in list(positions):
@@ -87,11 +88,12 @@ def run(data: dict, days: list, picks: dict, moods: dict, config: dict, params: 
                 close_position(symbol, day, open_, "target")
             elif high >= p["target"]:
                 close_position(symbol, day, p["target"], "target")
-            elif p["sessions"] >= swing["max_sessions"]:
+            elif p["sessions"] >= max_sessions:
                 close_position(symbol, day, close, "time")
             else:
                 p["last"], p["high"] = close, max(p["high"], close)
-                p["stop"] = max(p["stop"], p["high"] - trail_atr * p["atr"])
+                if trail_atr:
+                    p["stop"] = max(p["stop"], p["high"] - trail_atr * p["atr"])
         total = value()
         peak = max(peak, total)
         if not halted_on and 100 * (1 - total / peak) >= swing["halt"]["drawdown_pct"]:

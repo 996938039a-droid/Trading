@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 import pytest
 
 from engine import config
-from engine.backtest import charges, costs, signals, simulate
+from engine.backtest import charges, costs, experiments, signals, simulate
 from engine.features import indicators as ind
 from engine.ingest.candles import IST
 from engine.ingest.store import Store
@@ -140,3 +140,23 @@ def test_backtest_and_live_screen_pick_the_same_stocks():
         assert live == {p["symbol"] for p in picks[day]}, day
         compared += 1
     assert compared >= 3
+
+
+def test_experiment_choice_ignores_the_judge_years():
+    config_ = dict(CONFIG, experiments={"min_trades_to_pick": 1, "variants": {
+        "a": {}, "b": {"trailing_stop_atr_multiple": 0}, "c": {"target_r": 0}, "d": {"kinds": ["breakout"]}}})
+    picks, moods, _ = signals.candidates(DATA, NIFTY, VIX, {}, CONFIG, DAYS[300])
+    choose = [d for d in DAYS[300:600]]
+    _, scores = experiments.pick(DATA, choose, picks, moods, config_)
+    changed = {s: {k: (v if k == "date" else [x if d <= choose[-1] else x * 3 for x, d in zip(v, b["date"])])
+                   for k, v in b.items()} for s, b in DATA.items()}
+    assert experiments.pick(changed, choose, picks, moods, config_)[1] == scores
+
+
+def test_variant_filters_only_narrow_the_picks():
+    day = DAYS[0]
+    picks = {day: [{"kind": "breakout", "strength": 95, "median_value": 1e9}, {"kind": "pullback", "strength": 75, "median_value": 1e8}]}
+    assert len(experiments.keep(picks, {day: "up"}, {})[day]) == 2
+    assert len(experiments.keep(picks, {day: "up"}, {"kinds": ["pullback"]})[day]) == 1
+    assert len(experiments.keep(picks, {day: "up"}, {"strength_at_least": 90})[day]) == 1
+    assert experiments.keep(picks, {day: "sideways"}, {"moods": ["up"]}) == {}

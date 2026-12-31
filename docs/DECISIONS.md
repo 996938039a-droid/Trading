@@ -132,6 +132,10 @@ The documents leave these open. All are untested starting points.
 - Walk-forward picks stop and target from the three years before each year. Settings are in `config/backtest.yaml`.
 - No approved history exists for the long-term desk, so it is not backtested.
 
+## D18. Changing the swing rules (owner chose "improve the rules first" on 31 December)
+
+The list in `config/experiments.yaml` was written before running it. The best on 2011 to 2018 is run once on 2019 to 2026 and adopted only if it makes money after costs and beats Nifty 50. The first backtest had already shown those later years, including that the trailing stop hurt, so the judge step is not fully unseen.
+
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

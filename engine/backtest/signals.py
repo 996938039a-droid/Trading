@@ -170,7 +170,9 @@ def candidates(data: dict, benchmark: dict, vix: dict, world_rows: dict, config:
             volume = ly.volume(b["volume"][i] / usual if usual else None, None, up_share, layer_rules["volume"])
             score, _ = ly.total(shared | {"chart": chart, "volume": volume}, weights)
             picks.setdefault(day, []).append({"symbol": symbol, "score": score, "strength": strength,
-                                              "atr": s["atr"][i], "close": close})
+                                              "atr": s["atr"][i], "close": close, "median_value": x["median_value"],
+                                              "kind": "breakout" if x["close"] > x["prior_high"] and
+                                              x["volume"] >= swing["breakout"]["volume_multiple"] * x["prior_volume"] else "pullback"})
     for chosen in picks.values():
         chosen.sort(key=lambda p: (-(p["score"] or 0), -p["strength"], p["symbol"]))
     return picks, moods, pools

@@ -381,7 +381,7 @@ function IntradayIdeas() {
   return (
     <>
       <Holding />
-      <p className="notice">These are not advice. All three intraday rules lost most of the money when tested on 2015 to 2026. Practise with fake money only.</p>
+      <p className="notice">These are not advice. All three intraday rules lost most of the money when tested on 2015 to 2026, and so did the chart levels shown here (down 92%). Practise with fake money only.</p>
       {!data?.ideas?.length ? <Card title="Today's intraday ideas"><p className="muted">None yet. They appear after 9:30 on a market day while your computer is running and signed in to Kite.</p></Card> : (
         <>
           <p className="muted">{fresh ? "Updating" : "Last updated"} {data.date} at {data.as_of.slice(11, 16)}. No new buys after {data.no_entry_after}. An approved auto-buy is sold by {data.exit_at}; an ordinary fake buy is not. Entry, stop and target are read from the chart. The automatic intraday account still uses the first 15 minutes' high and low.</p>
@@ -547,7 +547,10 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
 
 function LevelsTest() {
   const { data } = useLoad<Any>(() => doc("settings"), "settings");
-  return <>{data?.levels_test ? data.levels_test.split("\n").at(-1) : "These levels have not been tested on past prices yet."}</>;
+  const text: string = data?.levels_test ?? "";
+  if (!text) return <>These levels have not been tested on past prices yet.</>;
+  const lost = /Chart levels: -/.test(text.split("Swing")[1] ?? "");
+  return <>For swing trades, past test: {text.split("\n").at(-1)!.replace("Result: ", "")}{lost ? " They still lost money." : ""}</>;
 }
 
 function PriceHead({ s, live, fresh, levels }: { s: Any; live?: Live; fresh: boolean; levels: Level[] }) {

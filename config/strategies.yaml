@@ -88,3 +88,16 @@ test:
   significance: 0.01             # 0.05 shared over the 5 daily strategies
   block_months: 6
   resamples: 5000
+levels:                          # entry, stop and target read from the chart (D31). Written before testing.
+  pivot: 5                       # a swing high or low is the extreme of this many candles on each side
+  lookback: 120
+  resistance_within_pct: 10
+  breakout_days: 20
+  support_buffer_pct: 0.5
+  max_stop_pct: 8
+  min_stop_atr: 0.5
+  reward_r_at_least: 1.5
+  fallback_target_r: 2
+  height_days: 60
+  valid_sessions: 5              # the buy waits this long for the price to reach the entry
+  max_sessions: 20

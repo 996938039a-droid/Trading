@@ -265,3 +265,20 @@ Later on 30 December the owner confirmed they have a Kite account, so Kite CLI s
 - On the day of a live buy the daily candle cannot stop it out, because its low may be from before the buy.
 - Requests made outside market hours, or while the computer is off, still fill at the next open. The automatic
   strategies are unchanged: they only act at opens, as they were tested.
+
+## D31. Entry, stop and target from the chart
+
+The owner asked for levels that come from the chart, not from the last close. Rules, written before any test
+(numbers in `config/strategies.yaml` under `levels`):
+
+- Entry: the lowest swing high above the close within 10% (buy when the price rises through this resistance).
+  With none, the highest price of the last 20 days.
+- Stop: 0.5% under the nearest swing low below the entry that is at least half a usual daily move away; never more
+  than 8% below the entry.
+- Target: the lowest swing high of the last year that pays at least 1.5 times the risk. With none, the height of the
+  last 60 days added to the entry, if that pays 1.5 times; otherwise twice the risk.
+- The buy waits 5 sessions for the entry. Sold at the stop, the target or after 20 sessions.
+
+Test: the same swing signals and costs as the current method, 2011-2018 and 2019 onwards. The automatic accounts
+switch only if the chart levels earn more a year in both periods with no larger worst fall. Until then they are shown
+for the owner to use, labelled with the result.

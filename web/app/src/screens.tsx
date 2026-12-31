@@ -1,0 +1,296 @@
+import { useMemo, useState } from "react";
+import { addNote, isPaused, journal, setPaused, type Note } from "./data.ts";
+import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, type Level } from "./charts.tsx";
+import { walk } from "./sim.ts";
+import { GLOSSARY } from "./glossary.ts";
+import { Card, Page, Term, Updated, useLoad } from "./ui.tsx";
+
+type Any = any; // published documents are checked by the engine's tests
+const DESKS: Record<string, string> = { current: "Swing (current rules)", patient: "Swing (patient rules)" };
+const price = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const stockLink = (s: string) => <a href={`#stock/${encodeURIComponent(s)}`}>{s}</a>;
+
+export function Today() {
+  return <Page<Any> name="today">{(t) => (
+    <>
+      <h1>{t.headline}</h1>
+      <Updated at={t.as_of} />
+      {t.paused && <p className="notice">New signals are paused (kill switch).</p>}
+      <div className="grid">
+        <Card title={<Term word="market mood">Market mood</Term>}>
+          <Dial mood={t.mood} />
+          <ul className="facts">
+            <li>Nifty {t.inputs.nifty?.toLocaleString("en-IN")}, 5 days {signed(t.inputs.nifty_change_5d, "%")}</li>
+            <li><Term word="breadth">Breadth</Term>: {t.inputs.breadth_above_200?.toFixed(0)}% above 200-day</li>
+            <li><Term word="India VIX" />: higher than {t.inputs.vix_percentile?.toFixed(0)}% of past readings</li>
+          </ul>
+        </Card>
+        <Card title="Fake money accounts">
+          {t.desks.map((d: Any) => (
+            <a className="row" href="#portfolio" key={d.desk}>
+              <span><b>{DESKS[d.desk] ?? d.desk}</b><br /><span className="muted">{d.holdings} held, {d.waiting} waiting{d.halted ? ", HALTED" : ""}</span></span>
+              <span className="right">{rupees(d.value)}<br />{signed(100 * (d.value / d.start - 1), "%")}</span>
+            </a>
+          ))}
+        </Card>
+        <Card title="Coming up">
+          {t.near_stop.map((h: Any) => <p key={h.symbol}>⚠ {stockLink(h.symbol)} is near its stop.</p>)}
+          {t.events.length ? <ul className="facts">{t.events.map((e: Any, i: number) => <li key={i}>{e.date}: {e.symbol} {e.type.replaceAll("_", " ")}</li>)}</ul> : <p className="muted">No events found.</p>}
+        </Card>
+        <Card title="World markets, last 5 days">
+          <div className="tiles">{t.world.map((w: Any) => (
+            <div key={w.name} className="tile" style={{ background: `color-mix(in srgb, ${w.change_5d < 0 ? "var(--red)" : "var(--blue)"} ${Math.min(45, Math.abs(w.change_5d ?? 0) * 12)}%, transparent)` }}>
+              <span>{w.name.replaceAll("_", " ")}</span><b>{signed(w.change_5d, "%")}</b>
+            </div>))}</div>
+        </Card>
+        <Card title="Big investors' net buying (₹ crore)">
+          {t.flows.length ? <Bars rows={t.flows.slice(-12).map((f: Any) => ({ label: `${f.date.slice(5)} ${f.category}`, value: f.net }))} format={(v) => signed(v, "", 0)} /> : <p className="muted">No figures stored.</p>}
+        </Card>
+        <Card title="Sectors: strength across, momentum up"><Quadrant rows={t.sectors} /></Card>
+      </div>
+    </>
+  )}</Page>;
+}
+
+export function Macro() {
+  return <Page<Any> name="macro">{(m) => {
+    const groups: Record<string, Any[]> = {};
+    m.releases.forEach((r: Any) => (groups[r.indicator] ??= []).push(r));
+    return (
+      <>
+        <h1>{m.events.length ? `Next event: ${m.events[0].symbol} ${m.events[0].type.replaceAll("_", " ")} on ${m.events[0].date}.` : "No coming events are stored."}</h1>
+        <div className="grid">
+          {Object.entries(groups).map(([name, rows]) => (
+            <Card key={name} title={name.replaceAll("_", " ")}>
+              <p className="big">{rows.at(-1).value} <span className="muted">for {rows.at(-1).period}</span></p>
+              <Lines height={60} series={[{ name, color: "var(--blue)", values: rows.map((r) => r.value) }]} />
+            </Card>
+          ))}
+          <Card title="News" wide>
+            {m.news.length ? m.news.map((n: Any, i: number) => (
+              <p key={i} className="news"><span className="muted">{n.date.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]} · <a href={n.url} rel="noreferrer noopener" target="_blank">{n.title}</a></p>
+            )) : <p className="muted">No news stored.</p>}
+          </Card>
+        </div>
+      </>
+    );
+  }}</Page>;
+}
+
+export function Desks() {
+  const [tab, set] = useState("swing");
+  const [find, setFind] = useState("");
+  return (
+    <>
+      <div className="tabs">{[["swing", "Swing"], ["long", "Long term"], ["intraday", "Intraday"]].map(([k, n]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => set(k)}>{n}</button>)}</div>
+      <Page<Any> name="ideas">{(d) => tab === "swing" ? (
+        <>
+          <h1>{d.ideas.filter((i: Any) => i.status === "signal").length} swing idea(s) passed today. All fake money.</h1>
+          <div className="grid">{d.ideas.map((i: Any) => (
+            <Card key={i.symbol} title={<>{stockLink(i.symbol)} <span className="tag">{i.status === "signal" ? "passed" : "watch only"}</span></>}>
+              <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
+              {i.plan?.stop && <dl><div><dt>Buy near</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
+              {i.qty != null && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
+              {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average {gain(i.ev)}. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}
+              {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}
+              {i.unchecked.length > 0 && <p className="muted">Not checked: {i.unchecked.join(", ")}</p>}
+            </Card>
+          ))}{!d.ideas.length && <p>No stock passed today.</p>}</div>
+          <Card title={`Why not (${d.rejected.length})`}>
+            <input placeholder="Search a stock" value={find} onChange={(e) => setFind(e.target.value.toUpperCase())} />
+            <ul className="facts">{d.rejected.filter((r: Any) => r.symbol.includes(find)).slice(0, 40).map((r: Any) => <li key={r.symbol}><b>{r.symbol}</b> {r.why}</li>)}</ul>
+          </Card>
+        </>
+      ) : tab === "long" ? (
+        <>
+          <h1>{d.long_term.length ? `${d.long_term.length} long-term ideas to review.` : "No long-term idea: company figures are mostly missing."}</h1>
+          <Card>{d.long_term.map((i: Any) => <p key={i.symbol}>{stockLink(i.symbol)} · {i.status}, score {i.score?.toFixed(0)}</p>)}<p className="muted">The long-term desk shows no target chance. It is reviewed monthly.</p></Card>
+        </>
+      ) : <Intraday />}</Page>
+    </>
+  );
+}
+
+function Intraday() {
+  return <Page<Any> name="performance">{(p) => (
+    <>
+      <h1>{p.intraday.length} fake intraday trades so far, {gain(p.intraday.reduce((a: number, t: Any) => a + t.pnl, 0))} after charges.</h1>
+      <Card>{p.intraday.slice(-30).reverse().map((t: Any, i: number) => <p key={i}>{t.day} {t.symbol}: {t.qty} at {t.entry.toFixed(2)}, {t.why} at {t.exit.toFixed(2)}, {gain(t.pnl)}</p>)}{!p.intraday.length && <p className="muted">Nothing yet.</p>}</Card>
+      {p.reports.intraday && <Card title="Last replay on recorded days"><pre>{p.reports.intraday}</pre></Card>}
+    </>
+  )}</Page>;
+}
+
+export function Stock({ symbol }: { symbol: string }) {
+  const [days, setDays] = useState(65);
+  return <Page<Any> name={`stock_${symbol}`}>{(s) => <StockView s={s} days={days} setDays={setDays} />}</Page>;
+}
+
+function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: number) => void }) {
+  const levels = useMemo<Level[]>(() => s.plan?.stop ? [
+    { price: s.plan.entry_about, title: "entry", color: "--muted" }, { price: s.plan.stop, title: "stop", color: "--red" },
+    { price: s.plan.target, title: "target", color: "--aqua" }] : [], [s]);
+  return (
+    <>
+      <h1>{s.symbol}: {s.status === "signal" ? "passed the screen." : s.status === "watch" ? "watch only." : "not an idea today."}</h1>
+      <p className="muted">{s.name} · score {s.score?.toFixed(0) ?? "none"}, {s.missing?.toFixed(0)}% of it missing · fake money</p>
+      <div className="grid">
+        <Card wide title="Price">
+          <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
+          <Candles bars={s.bars} levels={levels} days={days} />
+        </Card>
+        <Card title="Plan">
+          {s.plan?.stop ? <><p>Buy near {price(s.plan.entry_about)}, stop {price(s.plan.stop)}, target {price(s.plan.target)}. {s.qty} shares, {rupees(s.risk_rs)} at risk.</p><p><b>Cancel if</b> {s.cancel}.</p><a className="button" href={`#scenario/${s.symbol}`}>Try what-ifs</a></> : <p className="muted">No trade plan.</p>}
+        </Card>
+        <Card title="Reasons for"><ul className="facts">{s.for.map((r: string) => <li key={r}>✓ {r}</li>)}</ul></Card>
+        <Card title="Reasons against"><ul className="facts">{s.against.map((r: string) => <li key={r}>✗ {r}</li>)}{s.unchecked.map((r: string) => <li key={r}>? not checked: {r}</li>)}</ul></Card>
+        <Card title="Score by layer"><Radar rows={s.layers} /><Bars max={100} rows={s.layers.map((l: Any) => ({ label: l.name.replace("_", " "), value: l.score, note: l.note }))} /></Card>
+        <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
+        <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
+        <Card title="Your decision"><Decide symbol={s.symbol} /></Card>
+      </div>
+    </>
+  );
+}
+
+function Decide({ symbol, after }: { symbol: string; after?: () => void }) {
+  const [note, set] = useState("");
+  const [said, say] = useState("");
+  const save = (decision: Note["decision"]) => addNote({ symbol, decision, note }).then(() => { say("Saved."); set(""); after?.(); }, (e: Error) => say(e.message));
+  return (
+    <>
+      <textarea placeholder="Why? (optional)" value={note} onChange={(e) => set(e.target.value)} maxLength={4000} />
+      <div className="tabs"><button onClick={() => save("take")}>I would take it</button><button onClick={() => save("skip")}>I would skip it</button><button onClick={() => save("note")}>Just a note</button></div>
+      <p className="muted">{said || "This only records your view. It places no order."}</p>
+    </>
+  );
+}
+
+export function Scenario({ symbol }: { symbol?: string }) {
+  return <Page<Any> name="ideas">{(d) => {
+    const chosen = symbol ?? d.ideas.find((i: Any) => i.qty)?.symbol;
+    if (!chosen) return <p>No idea to try today.</p>;
+    return (
+      <>
+        <select value={chosen} onChange={(e) => (location.hash = `scenario/${e.target.value}`)}>{[...new Set([chosen, ...d.ideas.filter((i: Any) => i.qty).map((i: Any) => i.symbol)])].map((s) => <option key={s as string}>{s as string}</option>)}</select>
+        <Page<Any> name="settings">{(cfg) => <Page<Any> name={`stock_${chosen}`}>{(s) => s.paths?.length ? <Lab key={chosen} s={s} cfg={cfg} /> : <p>No simulation for {chosen}.</p>}</Page>}</Page>
+      </>
+    );
+  }}</Page>;
+}
+
+function Lab({ s, cfg }: { s: Any; cfg: Any }) {
+  const close = s.facts.close, atr = s.facts.atr;
+  const rules = cfg.desks.swing;
+  const start = { stop: rules.stop_atr_multiple, r: rules.target_r, qty: s.qty, shock: 0 };
+  const [v, set] = useState(start);
+  const stop = close - v.stop * atr, target = close + v.r * v.stop * atr;
+  const out = useMemo(() => walk(s.paths, { close, stop, targetR: v.r, trail: s.trail_atr * atr, qty: v.qty, sessions: s.max_sessions, slip: cfg.slippage_pct / 100, shock: v.shock, costs: cfg.costs }), [v, s]);
+  const slider = (key: keyof typeof start, label: string, min: number, max: number, step: number) => (
+    <label key={key}>{label}: <b>{v[key]}</b><input type="range" min={min} max={max} step={step} value={v[key]} onChange={(e) => set({ ...v, [key]: Number(e.target.value) })} /></label>
+  );
+  return (
+    <>
+      <h1>About {Math.round(100 * out.pTarget)} in 100 paths reach the target first.</h1>
+      <div className="grid">
+        <Card title="Change the trade">
+          {slider("stop", "Stop, in ATRs below the close", 0.5, 4, 0.25)}
+          {slider("r", "Target, as a multiple of the risk", 0.5, 4, 0.25)}
+          {slider("qty", "Shares", 1, Math.max(2, s.qty * 2), 1)}
+          {slider("shock", "Sudden fall on day one, %", 0, 15, 1)}
+          <button onClick={() => set(start)}>Reset</button>
+          <p>Stop {stop.toFixed(2)}. If it is hit cleanly you lose about {rupees(v.qty * (close - stop))}; a gap can lose more.</p>
+        </Card>
+        <Card wide title="Where the price could go"><Fan paths={s.paths} close={close * (1 - v.shock / 100)} stop={stop} target={target} /></Card>
+        <Card title="How it ends"><Bars max={1} rows={[{ label: "target", value: out.pTarget }, { label: "stop", value: out.pStop }, { label: "time up", value: out.pTime }]} format={(x) => `${(100 * x).toFixed(0)}%`} />
+          <p><Term word="expected value">Average</Term> {gain(out.average)}, <Term word="worst 5%" /> {gain(out.worst)}. From {s.paths.length} paths.</p></Card>
+        <Card title="Spread of results"><Histogram values={out.results} /></Card>
+        <Card title="Past crashes (losses, not chances)"><Bars rows={Object.entries(s.sim.crashes).map(([name, c]: Any) => ({ label: name, value: c.result }))} format={gain} /></Card>
+      </div>
+      <p className="muted">These chances failed the calibration test: they cannot tell good ideas from bad ones.</p>
+    </>
+  );
+}
+
+export function Portfolio() {
+  const [desk, set] = useState(0);
+  return <Page<Any> name="portfolio">{(p) => {
+    const d = p.desks[desk];
+    const last = d.curve.at(-1);
+    const peak = d.curve.reduce((acc: number[], c: Any) => [...acc, Math.max(acc.at(-1) ?? d.start, c.value)], []);
+    return (
+      <>
+        <div className="tabs">{p.desks.map((x: Any, i: number) => <button key={x.desk} className={desk === i ? "on" : ""} onClick={() => set(i)}>{DESKS[x.desk] ?? x.desk}</button>)}</div>
+        <h1>{d.value >= d.start ? "Up" : "Down"} {Math.abs(100 * (d.value / d.start - 1)).toFixed(1)}% since the start{last?.nifty ? `; Nifty is ${signed(100 * (last.nifty / d.start - 1), "%")}` : ""}.</h1>
+        <div className="grid">
+          <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
+          <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
+          <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
+          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}</td><td>{h.qty}</td><td>{h.entry.toFixed(2)}</td><td>{h.last.toFixed(2)}</td><td>{h.stop.toFixed(2)}</td><td>{gain(h.pnl)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
+          {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
+        </div>
+      </>
+    );
+  }}</Page>;
+}
+
+export function Journal() {
+  const { data, error, reload } = useLoad(journal, "journal");
+  const [symbol, set] = useState("");
+  return (
+    <>
+      <h1>{data ? `${data.length} decisions recorded.` : "Your decisions."}</h1>
+      <Card title="New note"><input placeholder="Stock symbol" value={symbol} onChange={(e) => set(e.target.value.toUpperCase())} maxLength={40} />{symbol ? <Decide symbol={symbol} after={reload} /> : <p className="muted">Type a symbol first.</p>}</Card>
+      <Card>{error && <p className="notice">{error}</p>}{data?.map((n, i) => <p key={i}><span className="muted">{n.created_at?.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.decision === "note" ? "note" : `would ${n.decision}`} {n.note}</p>)}</Card>
+    </>
+  );
+}
+
+export function Performance() {
+  return <Page<Any> name="performance">{(p) => {
+    const done = p.trades.length;
+    const bins = [0, 0.1, 0.2, 0.3, 0.4, 0.5].map((low) => {
+      const inside = p.forecasts.filter((f: Any) => f.p_target >= low && f.p_target < (low === 0.5 ? 1.01 : low + 0.1));
+      return { low, n: inside.length, happened: inside.filter((f: Any) => f.why === "target").length };
+    }).filter((b) => b.n);
+    return (
+      <>
+        <h1>{done < 100 ? `Too few trades to judge: ${done} of 100.` : `${done} closed trades, ${gain(p.trades.reduce((a: number, t: Any) => a + t.pnl, 0))} in all.`}</h1>
+        <div className="grid">
+          <Card title="Predicted against actual (target reached)">{bins.length ? <Bars max={1} rows={bins.map((b) => ({ label: `said ${100 * b.low}–${100 * b.low + 10}% (${b.n})`, value: b.happened / b.n }))} format={(v) => `${(100 * v).toFixed(0)}% happened`} /> : <p className="muted">No closed trade with a forecast yet.</p>}</Card>
+          <Card title="Result by desk"><Bars rows={[...new Set(p.trades.map((t: Any) => t.desk))].map((d: Any) => ({ label: d, value: p.trades.filter((t: Any) => t.desk === d).reduce((a: number, t: Any) => a + t.pnl, 0) }))} format={gain} /></Card>
+          <Card title="Spread of trade results"><Histogram values={p.trades.map((t: Any) => t.pnl)} />{done < 2 && <p className="muted">Needs two trades.</p>}</Card>
+          {p.reports.calibration && <Card wide title={<Term word="calibration">Calibration on past signals</Term>}><pre>{p.reports.calibration}</pre></Card>}
+          {p.reports.backtest && <Card wide title="Back-test of the swing rules"><pre>{p.reports.backtest}</pre></Card>}
+        </div>
+      </>
+    );
+  }}</Page>;
+}
+
+export function Health() {
+  return <Page<Any> name="health">{(h) => {
+    const bad = h.sources.filter((s: Any) => s.status !== "ok");
+    return (
+      <>
+        <h1>{bad.length ? `All sources are fresh except ${bad.map((s: Any) => s.name).join(", ")}.` : "All sources are fresh."}</h1>
+        <Card>{h.sources.map((s: Any) => <div className="row" key={s.name}><span><b>{s.name}</b><br /><span className="muted">{s.message}</span></span><span className="right">{s.status === "ok" ? "✓ ok" : `⚠ ${s.status}`}<br /><span className="muted">{s.updated?.slice(0, 10) ?? "never"}</span></span></div>)}</Card>
+      </>
+    );
+  }}</Page>;
+}
+
+export function Settings() {
+  const { data: paused, error, reload } = useLoad(isPaused, "paused");
+  const [said, say] = useState("");
+  const flip = () => setPaused(!paused).then(() => { say(""); reload(); }, (e: Error) => say(e.message));
+  return (
+    <>
+      <h1>{paused === undefined ? "Settings" : paused ? "New signals are paused." : "New signals are on."}</h1>
+      <Card title={<Term word="kill switch">Kill switch</Term>}>{paused !== undefined && <button className={paused ? "" : "danger"} onClick={flip}>{paused ? "Turn new signals back on" : "Pause all new signals"}</button>}<p className="muted">{error || said || "Takes effect at the next run. Holdings keep their stops and targets."}</p></Card>
+      <Page<Any> name="settings">{(s) => <Card title="Limits (change them in config/rules.yaml)"><ul className="facts"><li>Fake money per desk: {rupees(s.risk.starting_cash_per_desk)}</li><li>At most {s.risk.max_position_pct}% in one stock, {s.risk.max_sector_pct}% in one sector</li><li>Swing: {s.desks.swing.risk_per_trade_pct}% risk a trade, {s.desks.swing.max_open_positions} holdings</li><li>Intraday: {s.desks.intraday.risk_per_trade_pct}% risk, {s.desks.intraday.max_open_positions} at once, out by {s.desks.intraday.exit_at}</li><li>Rules version {s.version}</li></ul></Card>}</Page>
+      <Card title="Glossary">{Object.entries(GLOSSARY).map(([word, text]) => <details key={word}><summary>{word}</summary><p>{text}</p></details>)}</Card>
+      <p className="muted">Data is for personal use. This system never places real orders and is not advice.</p>
+    </>
+  );
+}

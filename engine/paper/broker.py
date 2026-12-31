@@ -7,6 +7,7 @@ that comes after it was written. Nothing is filled with hindsight.
 from datetime import date, datetime, time, timedelta
 
 from engine.backtest import experiments, simulate
+from engine import control
 from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
@@ -95,6 +96,8 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
                     state["cash"] -= new["qty"] * new["entry"] + new["charges"]
                     held[symbol] = new | {"day": day, "ref_day": signal_day, "ref_close": close}
                     finish("filled", f"{new['qty']} at {new['entry']:.2f}")
+                    store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": day, "side": "buy",
+                                               "qty": new["qty"], "price": new["entry"], "charges": new["charges"]}])
                     say(f"  {desk}: fake bought {new['qty']} {symbol} at {new['entry']:,.2f}")
         for symbol in list(held):
             p, found = held[symbol], bar(store, symbol, day, cutoff)
@@ -108,6 +111,8 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
                 pnl = p["qty"] * (price - p["entry"]) - charges - p["charges"]
                 store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": day,
                                             "qty": p["qty"], "entry": p["entry"], "exit": price, "why": done[1], "pnl": pnl}])
+                store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": day, "side": "sell",
+                                           "qty": p["qty"], "price": price, "charges": charges}])
                 del held[symbol]
                 say(f"  {desk}: fake sold {symbol} at {price:,.2f} ({done[1]}), result Rs {pnl:+,.0f}")
         total = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
@@ -172,7 +177,7 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
         state["started"] = state["started"] or now.astimezone(IST).date()
         store.put("paper_accounts", [{"desk": desk} | state])
         chosen = experiments.keep({latest: picks}, {latest: mood}, variant).get(latest, [])
-        if state["halted_on"]:
+        if state["halted_on"] or control.paused():
             chosen = []
         if latest < previous_session(now.astimezone(IST).date(), set(config["data"]["holidays"])):
             chosen = []  # old prices: yesterday's session is not stored, so no new orders
@@ -189,6 +194,24 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
     if today.date() > latest and today.time() >= opens_at and today.weekday() < 5:
         say("  note: written after today's open, so these orders cannot fill today")
     return summary(store, config, mood, latest)
+
+
+def reconcile(store: Store, config: dict) -> list[str]:
+    """Cash must equal the starting money less every fake buy, plus every fake sale, charges included."""
+    problems = []
+    for desk in config["paper"]["desks"]:
+        flow = store.query("select coalesce(sum(case when side = 'buy' then -(qty * price + charges) "
+                           "else qty * price - charges end), 0) from paper_fills where desk = ?", desk)[0][0]
+        expected = config["rules"]["risk"]["starting_cash_per_desk"] + flow
+        cash = account(store, desk, config)["cash"]
+        if abs(cash - expected) > 0.01:
+            problems.append(f"{desk}: cash is Rs {cash:,.2f} but the ledger says Rs {expected:,.2f}")
+        bought = {r[0] for r in store.query("select symbol from paper_fills where desk = ? group by symbol "
+                                            "having count(*) filter (side = 'buy') > count(*) filter (side = 'sell')", desk)}
+        held = set(positions(store, desk))
+        if bought != held:
+            problems.append(f"{desk}: holdings {sorted(held)} do not match the ledger {sorted(bought)}")
+    return problems
 
 
 def summary(store: Store, config: dict, mood, latest) -> list[str]:

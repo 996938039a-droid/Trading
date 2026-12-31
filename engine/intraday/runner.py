@@ -1,0 +1,191 @@
+"""Replays recorded days, and watches the market live with fake money.
+
+Live bars are Kite's one-minute candles, asked for again each minute, so a dropped connection
+or a missed minute repairs itself on the next round. No order is ever sent.
+"""
+
+import time as timer
+from datetime import date, datetime, timedelta, timezone
+
+from engine import control
+from engine.alerts import telegram
+from engine.ingest import candles, instruments
+from engine.ingest.candles import IST
+from engine.ingest.store import Store, utc
+from engine.kite import KiteError, SessionExpired
+from engine.paper.broker import previous_session
+from engine.regime import history as regime_history
+from engine.screeners.market import Market
+from engine.screeners.screen import vetoes
+
+from .desk import MINUTE, clock, run_day
+
+BAR = ("ts", "open", "high", "low", "close", "volume")
+
+
+def india(stored: datetime) -> datetime:
+    return stored.replace(tzinfo=timezone.utc).astimezone(IST)
+
+
+def day_bars(store: Store, symbols: list[str], day: date) -> dict[str, list[dict]]:
+    """One day's minute bars, with India times. Stored times are UTC."""
+    if not symbols:
+        return {}
+    start = utc(datetime.combine(day, clock("00:00"), IST))
+    rows = store.query(f"select symbol, {', '.join(BAR)} from candles_minute where ts >= ? and ts < ? "
+                       f"and symbol in ({', '.join('?' * len(symbols))}) order by symbol, ts",
+                       start, start + timedelta(days=1), *symbols)
+    out = {}
+    for symbol, ts, *rest in rows:
+        out.setdefault(symbol, []).append(dict(zip(BAR, [india(ts), *rest])))
+    return out
+
+
+def earlier(store: Store, symbols: list[str], day: date, config: dict) -> dict[str, dict]:
+    """Yesterday's close and the usual volume in the opening range, from days before `day` only."""
+    settings, rules = config["intraday"], config["rules"]["desks"]["intraday"]
+    if not symbols:
+        return {}
+    marks = ", ".join("?" * len(symbols))
+    # only yesterday's close will do: an older one would invent a gap
+    previous = previous_session(day, set(config["data"]["holidays"]))
+    closes = dict(store.query(f"select symbol, arg_max(close, date) from candles_day where date < ? and date >= ? "
+                              f"and symbol in ({marks}) group by symbol", day, previous, *symbols))
+    opens = clock(settings["market_open"])
+    first = opens.hour * 60 + opens.minute - 330   # stored in UTC, India is 5:30 ahead
+    since = utc(datetime.combine(day - timedelta(days=settings["volume_days"] * 2), opens, IST))
+    until = utc(datetime.combine(day, clock("00:00"), IST))
+    rows = store.query(f"""select symbol, cast(ts as date) d, sum(volume) from candles_minute
+        where ts >= ? and ts < ? and symbol in ({marks})
+        and hour(ts) * 60 + minute(ts) >= ? and hour(ts) * 60 + minute(ts) < ?
+        group by symbol, d order by symbol, d desc""",
+                       since, until, *symbols, first, first + rules["opening_range_minutes"])
+    volumes = {}
+    for symbol, _, total in rows:
+        if len(volumes.setdefault(symbol, [])) < settings["volume_days"]:
+            volumes[symbol].append(total)
+    return {s: {"close": closes[s], "volume": sum(v) / len(v)} for s, v in volumes.items()
+            if s in closes and len(v) >= settings["min_volume_days"]}
+
+
+def pool(store: Store) -> list[str]:
+    return [r[0] for r in store.query("select symbol from pools where pool = 'intraday' order by rank")]
+
+
+def allowed(store: Store, config: dict, symbols: list[str], day: date) -> list[str]:
+    """Leave out stocks with a vetoing event or results close by, as known before that day's open."""
+    market = Market(store, config, datetime.combine(day, clock(config["intraday"]["market_open"]), IST))
+    return [s for s in symbols if not vetoes(market, s, "swing")[0]]
+
+
+def equity(store: Store, config: dict, day: date) -> float:
+    past = store.query("select coalesce(sum(pnl), 0) from intraday_trades where day < ?", day)[0][0]
+    return config["rules"]["risk"]["starting_cash_per_desk"] + past
+
+
+def replay(store: Store, config: dict, first: date, last: date, now: datetime, say=print) -> list[str]:
+    """Run recorded days one after another. Nothing is saved."""
+    moods = regime_history.build(store, config, utc(now))
+    symbols = pool(store)
+    since = utc(datetime.combine(first, clock("00:00"), IST))
+    until = utc(datetime.combine(last + timedelta(days=1), clock("00:00"), IST))
+    days = [r[0] for r in store.query("select distinct cast(ts as date) from candles_minute where ts >= ? and ts < ? "
+                                      "order by 1", since, until)]
+    if not days:
+        raise ValueError("no minute prices stored for those dates")
+    money = start = config["rules"]["risk"]["starting_cash_per_desk"]
+    trades, halted, peak, fall = [], 0, money, 0.0
+    for day in days:
+        known = sorted(d for d in moods if d < day)
+        result = run_day(day_bars(store, allowed(store, config, symbols, day), day),
+                         earlier(store, symbols, day, config), config, money, moods[known[-1]] if known else None)
+        money += result["pnl"]
+        peak, fall = max(peak, money), min(fall, money / max(peak, money) - 1)
+        halted += bool(result["halted"])
+        trades += [t | {"day": day} for t in result["trades"]]
+    wins = sum(t["pnl"] > 0 for t in trades)
+    fees = sum(t["charges"] for t in trades)
+    lines = [f"Intraday replay, {days[0]} to {days[-1]} ({len(days)} days). Fake money, nothing saved.",
+             f"Trades {len(trades)}, won {100 * wins / len(trades) if trades else 0:.0f}%, result Rs {money - start:+,.0f} "
+             f"({100 * (money / start - 1):+.1f}%), charges Rs {fees:,.0f}, largest fall {100 * fall:.1f}%, "
+             f"days halted {halted}."]
+    reasons = {}
+    for t in trades:
+        reasons[t["why"]] = reasons.get(t["why"], 0) + 1
+    lines.append("Exits: " + (", ".join(f"{k} {v}" for k, v in reasons.items()) or "none"))
+    lines += [f"  {t['day']} {t['symbol']}: {t['qty']} at {t['entry']:,.2f} ({t['entry_at']:%H:%M}), "
+              f"{t['why']} at {t['exit']:,.2f} ({t['exit_at']:%H:%M}), Rs {t['pnl']:+,.0f}" for t in trades[-15:]]
+    return lines
+
+
+def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST), sleep=timer.sleep, say=print) -> int:
+    """Watch today's session until the forced exit. Needs the owner's Kite sign-in."""
+    settings, rules = config["intraday"], config["rules"]["desks"]["intraday"]
+    today = clock_now().date()
+    if today.weekday() >= 5 or str(today) in config["data"]["holidays"]:
+        say("The market is closed today.")
+        return 0
+    symbols = allowed(store, config, pool(store), today)
+    before = earlier(store, symbols, today, config)
+    if not before:
+        raise ValueError("yesterday's prices are not stored; run: tr fetch daily and tr fetch minute")
+    moods = regime_history.build(store, config, utc(clock_now()))
+    mood = moods[max(moods)] if moods else None
+    listed = instruments.all_nse(client)
+    tokens = {symbol: listed[symbol]["instrument_token"] for symbol in before if symbol in listed}
+    start = datetime.combine(today, clock(settings["setup_ready"]), IST)
+    end = datetime.combine(today, clock(rules["exit_at"]), IST) + 2 * MINUTE
+    bars, watch, broken = {}, list(tokens), 0
+    say(f"Intraday desk: fake money, {len(watch)} stocks, market mood {mood or 'unknown'}.")
+    while True:
+        now = clock_now()
+        if now < start:
+            sleep((start - now).total_seconds())
+            continue
+        try:
+            for symbol in watch:
+                got = client.candles(tokens[symbol], "minute", f"{today} 09:00:00", f"{now:%Y-%m-%d %H:%M}:00")
+                bars[symbol] = candles.parse(got)
+            broken = 0
+        except SessionExpired:
+            broken += 1
+            telegram.once(store, f"intraday-session-{today}", "Intraday desk: please sign in: kite auth login", now, say=say)
+            say("Waiting for your Kite sign-in.")
+        except KiteError as error:
+            broken += 1
+            say(f"  connection problem ({broken}): {error}")
+            if broken == 5:
+                telegram.once(store, f"intraday-broken-{today}", "Intraday desk cannot get prices.", now, say=say)
+        telegram.commands(say=say)
+        if broken == 0 and bars and not control.paused():
+            # entries are taken only for minutes that were watched with signals on
+            store.put("intraday_watch", [{"day": today, "minute": utc(now.replace(second=0, microsecond=0))}])
+        seen = [india(r[0]) for r in store.query("select minute from intraday_watch where day = ?", today)]
+        limit = timedelta(minutes=settings["heartbeat_minutes"])
+        result = run_day(bars, before, config, equity(store, config, today), mood, now=now,
+                         watched=lambda m: any(timedelta(0) <= s - m <= limit for s in seen))
+        if len(watch) > settings["max_watched"] and result["candidates"]:
+            watch = sorted(result["candidates"], key=lambda s: -result["candidates"][s]["relative_volume"])
+            watch = watch[: settings["max_watched"]]
+            bars = {s: bars[s] for s in watch}
+        report(store, today, result, now, say)
+        if now >= end:
+            break
+        sleep(max(1, settings["poll_seconds"] - (clock_now() - now).total_seconds()))
+    say(f"Intraday done: {len(result['trades'])} fake trades, Rs {result['pnl']:+,.0f}.")
+    return 0
+
+
+def report(store: Store, today: date, result: dict, now: datetime, say) -> None:
+    for symbol, p in result["open"].items():
+        telegram.once(store, f"in-{today}-{symbol}", f"Fake buy {p['qty']} {symbol} at {p['entry']:,.2f}, "
+                      f"stop {p['stop']:,.2f}, target {p['target']:,.2f}", now, say=say)
+    for t in result["trades"]:
+        telegram.once(store, f"out-{today}-{t['symbol']}", f"Fake sell {t['symbol']} at {t['exit']:,.2f} ({t['why']}), "
+                      f"result Rs {t['pnl']:+,.0f}", now, say=say)
+    if result["halted"]:
+        telegram.once(store, f"halt-{today}", f"Intraday desk stopped for today: {result['halted']}.", now, say=say)
+    store.query("delete from intraday_trades where day = ?", today)
+    store.put("intraday_trades", [{k: v for k, v in t.items() if k not in ("stop", "target")} |
+                                  {"day": today, "entry_at": utc(t["entry_at"]), "exit_at": utc(t["exit_at"])}
+                                  for t in result["trades"]])

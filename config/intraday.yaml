@@ -1,0 +1,10 @@
+# The intraday desk (PRD.md). Entry, stop, target and size rules are in rules.yaml under desks.intraday.
+market_open: "09:15"
+setup_ready: "09:30"        # after the 15-minute opening range
+volume_days: 20             # relative volume: today's volume so far against this many earlier days at the same time
+min_volume_days: 10
+max_missing_minutes: 5      # more holes than this and the stock is left alone that day
+max_watched: 40             # candidates followed live, busiest first
+poll_seconds: 60
+heartbeat_minutes: 3        # an entry counts only if the program was watching when the signal bar closed
+market_close: "15:30"

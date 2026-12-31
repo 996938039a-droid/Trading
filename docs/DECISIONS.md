@@ -168,3 +168,34 @@ Later on 30 December the owner confirmed they have a Kite account, so Kite CLI s
   owner's choice after the calibration test (`tr calibrate`).
 - Risk limits (position, sector, holdings, 1% risk, 10% halt) were already enforced by the fake desk; now tested on
   thousands of random inputs.
+
+## D22. What goes online (Phase 6)
+
+- The database on this computer stays the record of everything. Online holds only the finished screens
+  (`documents`), the journal and the kill switch, not one table for each item in ARCHITECTURE.md. No price history
+  goes up beyond the chart window of shortlisted stocks.
+- Supabase project `trading` (Mumbai, free), approved by the owner on 31 December. Only the user listed in
+  `app_owner` can read; logged-out requests are refused (tests/sql/rls.sql, run against a local Postgres).
+- The ledger is `paper_fills`; `reconcile` checks cash and holdings against it every morning.
+
+## D23. Web app (Phase 7)
+
+- React and TypeScript in web/app. It works on this computer without any account (`tr web`, this computer only) and
+  online with a Supabase sign-in. Hosting it needs the owner's approval.
+- Chart patterns and VWAP on the stock chart are not drawn.
+
+## D24. Alerts and jobs (Phase 8)
+
+- Telegram through the owner's own bot; without a token alerts are only logged. /pause is obeyed only from the
+  owner's chat, at the next run.
+- Morning covers the end-of-day job (prices are final only after midnight). Saturday: backup of everything that
+  cannot be downloaded again, calibration, report; the first Saturday also the long-term scan.
+
+## D25. Intraday desk (Phase 10)
+
+- Live bars are Kite's one-minute candles, asked for again every minute, not the tick stream. A dropped connection
+  or a missed minute repairs itself, and replay and live then use identical input. Cost: fills are on bar opens, so
+  they are optimistic compared with real trading.
+- Long only. Relative volume is the first 15 minutes against the same window over the last 20 days. One trade a
+  stock a day. An entry counts only if the program was watching, with signals on, when the signal bar closed.
+- "Nifty 100" is the 100 most traded stocks (D10). Stocks with results or a red flag close by are left out.

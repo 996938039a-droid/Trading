@@ -1,0 +1,263 @@
+"""Builds what each screen shows, from the local database. Fake money only."""
+
+import json
+import math
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+
+from engine import control
+from engine.ingest.store import Store, utc
+from engine.paper import broker
+from engine.screeners import screen
+from engine.simulate import engine as simulator, paths
+
+BARS_SHOWN = 130
+PATHS_SHOWN = 300
+
+
+def clean(value):
+    """Make a value safe for JSON."""
+    if isinstance(value, dict):
+        return {str(k): clean(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [clean(v) for v in value]
+    if isinstance(value, (np.floating, float)):
+        return None if math.isnan(value) or math.isinf(value) else round(float(value), 4)
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    return value
+
+
+def records(store: Store, sql: str, names: str, *values) -> list[dict]:
+    return [dict(zip(names.split(), row)) for row in store.query(sql, *values)]
+
+
+def bars(store: Store, symbol: str, cutoff, count: int = BARS_SHOWN) -> list[list]:
+    rows = store.query("select date, open, high, low, close, volume from candles_day where symbol = ? and published_at <= ? "
+                       "order by date desc limit ?", symbol, cutoff, count)
+    return [list(r) for r in rows[::-1]]
+
+
+def change(rows: list, sessions: int) -> float | None:
+    return 100 * (rows[-1][1] / rows[-1 - sessions][1] - 1) if len(rows) > sessions and rows[-1 - sessions][1] else None
+
+
+def world(store: Store, cutoff) -> list[dict]:
+    out = {}
+    for series, day, value in store.query("select series, date, value from global_series where published_at <= ? "
+                                          "order by series, date", cutoff):
+        out.setdefault(series, []).append((day, value))
+    return [{"name": name, "value": rows[-1][1], "date": rows[-1][0], "change_5d": change(rows, 5),
+             "change_20d": change(rows, 20), "trend": [v for _, v in rows[-60:]]} for name, rows in out.items()]
+
+
+def sector_quadrant(market) -> list[dict]:
+    """Each sector's median 3-month return (strength) and how it changed in the last month."""
+    sector_of, found = market.shared()["sector_of"], {}
+    for symbol in market.pool:
+        b = market.bars.get(symbol)
+        if symbol in sector_of and b and len(b["close"]) > 84:
+            c = b["close"]
+            found.setdefault(sector_of[symbol], []).append((c[-1] / c[-64] - 1, c[-22] / c[-85] - 1))
+    return [{"name": name, "stocks": len(v), "strength": 100 * float(np.median([a for a, _ in v])),
+             "momentum": 100 * float(np.median([a - b for a, b in v]))}
+            for name, v in sorted(found.items()) if len(v) >= 3]
+
+
+def sample_paths(sim, symbol: str, mood: str, close: float, atr: float, config: dict) -> list:
+    """A few hundred possible paths as price ratios to the signal close, for what-if sliders."""
+    rules = simulator.exits(config)
+    history, _ = sim.history(symbol, mood)
+    block = config["simulator"]["block_days"]
+    if len(history) < block:
+        return []
+    rng = np.random.default_rng(config["simulator"]["seed"])
+    drawn = paths.draw(history, PATHS_SHOWN, rules["max_sessions"], block, rng)
+    return np.round(paths.prices(drawn, close) / close, 4).tolist()
+
+
+def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
+    """Everything about one stock: chart, plan, reasons, layers, simulation and news."""
+    mood = market.shared()["regime"]
+    out = {"symbol": result.symbol, "status": result.status, "score": result.total, "missing": result.missing_weight,
+           "for": result.passed, "against": result.reasons, "unchecked": result.unchecked, "plan": result.plan,
+           "facts": result.facts, "bars": bars(store, result.symbol, cutoff),
+           "layers": [{"name": name, "score": layer.get("score"), "weight": layer.get("weight"),
+                       "note": layer.get("reason") or ""} for name, layer in result.layers.items()],
+           "news": records(store, "select published_at, title, url, tone, importance from news_items where symbol = ? "
+                           "and published_at <= ? order by published_at desc limit 10",
+                           "date title url tone importance", result.symbol, cutoff)}
+    name = store.query("select name from companies where symbol = ?", result.symbol)
+    out["name"] = name[0][0] if name else result.symbol
+    if result.plan and mood and result.facts.get("atr"):
+        close, atr = result.facts["close"], result.facts["atr"]
+        qty = simulator.quantity(config, close, atr, mood)
+        found = sim.run(result.symbol, mood, close, atr, qty)
+        out |= {"qty": qty, "risk_rs": qty * (close - result.plan["stop"]), "sim": found,
+                "paths": sample_paths(sim, result.symbol, mood, close, atr, config),
+                "max_sessions": simulator.exits(config)["max_sessions"],
+                "trail_atr": simulator.exits(config)["trail_atr"]}
+        out["cancel"] = (f"it opens or closes below {result.plan['stop']:,.2f}, or results come within "
+                         f"{config['rules']['signals']['results_blackout_sessions']} sessions")
+    return out
+
+
+def portfolio(store: Store, config: dict, market, cutoff) -> dict:
+    start = config["rules"]["risk"]["starting_cash_per_desk"]
+    nifty = dict((r[0], r[4]) for r in bars(store, market.benchmark, cutoff, 400))
+    sector_of = market.shared()["sector_of"]
+    desks = []
+    for desk in config["paper"]["desks"]:
+        state, held = broker.account(store, desk, config), broker.positions(store, desk)
+        curve = store.query("select date, value from paper_equity where desk = ? order by date", desk)
+        base = next((nifty[d] for d, _ in curve if d in nifty), None)
+        total = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
+        by_sector = {}
+        for symbol, p in held.items():
+            key = sector_of.get(symbol, "unknown")
+            by_sector[key] = by_sector.get(key, 0) + p["qty"] * p["last"]
+        desks.append({
+            "desk": desk, "value": total, "start": start, "cash": state["cash"], "halted": bool(state["halted_on"]),
+            "curve": [{"date": d, "value": v, "nifty": start * nifty[d] / base if base and d in nifty else None}
+                      for d, v in curve],
+            "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
+                          "target": p["target"], "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"])}
+                         for s, p in held.items()],
+            "waiting": records(store, "select symbol, signal_day, score from paper_orders where desk = ? and "
+                               "status = 'waiting' order by score desc", "symbol signal_day score", desk),
+            "sectors": by_sector,
+        })
+    held = sorted({h["symbol"] for d in desks for h in d["holdings"]})
+    matrix = []
+    if len(held) > 1:
+        series = [dict((r[0], r[4]) for r in bars(store, s, cutoff, 61)) for s in held]
+        days = sorted(set.intersection(*(set(s) for s in series)))
+        if len(days) > 20:
+            moves = np.array([np.diff(np.log([s[d] for d in days])) for s in series])
+            matrix = np.nan_to_num(np.corrcoef(moves)).round(2).tolist()
+    return {"desks": desks, "correlation": {"symbols": held if matrix else [], "matrix": matrix}}
+
+
+def performance(store: Store, data_dir: Path) -> dict:
+    trades = records(store, "select desk, symbol, entry_day, exit_day, qty, entry, exit, why, pnl from paper_trades "
+                     "order by exit_day", "desk symbol entry_day exit_day qty entry exit why pnl")
+    forecasts = records(store, """select f.desk, f.symbol, f.p_target, t.why from paper_forecasts f
+        join paper_orders o on (o.desk, o.symbol, o.signal_day) = (f.desk, f.symbol, f.signal_day)
+        join paper_trades t on t.desk = f.desk and t.symbol = f.symbol and t.entry_day > f.signal_day
+        qualify row_number() over (partition by f.desk, f.symbol, f.signal_day order by t.entry_day) = 1""",
+                        "desk symbol p_target why")
+    reports = {}
+    for kind in ("calibration", "backtest", "intraday"):
+        if found := sorted(data_dir.glob(f"{kind}-*.txt")):
+            reports[kind] = found[-1].read_text(encoding="utf-8", errors="replace")[:20000]
+    intraday = records(store, "select day, symbol, qty, entry, exit, why, pnl from intraday_trades order by day, entry_at",
+                       "day symbol qty entry exit why pnl")
+    return {"trades": trades, "forecasts": forecasts, "intraday": intraday, "reports": reports}
+
+
+def health(store: Store, config: dict, now: datetime) -> list[dict]:
+    rows = []
+    for dataset, as_of, status, message in store.query("select dataset, as_of, status, message from data_health"):
+        rows.append({"name": dataset, "updated": as_of, "status": status, "message": message})
+    counts = {}
+    for row in rows:
+        kind = "daily prices" if row["name"].startswith("day:") else "minute prices" if row["name"].startswith("minute:") else None
+        if kind:
+            found = counts.setdefault(kind, {"ok": 0, "stale": 0, "broken": 0, "updated": row["updated"]})
+            found[row["status"]] = found.get(row["status"], 0) + 1
+    out = []
+    for kind, found in counts.items():
+        bad = found["stale"] + found["broken"]
+        out.append({"name": kind, "status": "ok" if not bad else "attention", "updated": found["updated"],
+                    "message": f"{found['ok']} fine, {found['stale']} old, {found['broken']} broken"})
+    for name, table, days, blocks in (("world series", "global_series", 5, "global score"),
+                                      ("fund flows", "flows", 5, "flows score"),
+                                      ("economic releases", "macro_releases", 60, "India macro score"),
+                                      ("news checks", "checks", 3, "news score and red flags"),
+                                      ("company figures", "fundamentals", 200, "fundamentals score, long-term screen"),
+                                      ("shareholding", "shareholding", 140, "ownership score")):
+        newest = store.query(f"select max(published_at) from {table}")[0][0]
+        status = "missing" if not newest else "ok" if utc(now) - newest <= timedelta(days=days) else "old"
+        out.append({"name": name, "status": status, "updated": newest, "message": f"used for: {blocks}"})
+    return out
+
+
+def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) -> dict:
+    cutoff = utc(now)
+    say("Publishing: running the screens")
+    market, results = screen.scan(store, config, "swing", now)
+    if market.benchmark not in market.bars:
+        raise ValueError("no Nifty prices stored")
+    mood = market.shared()["regime"]
+    sim = simulator.Simulator(store, config, cutoff)
+    book = portfolio(store, config, market, cutoff)
+    ideas = [r for r in results if r.status in ("signal", "watch")]
+    ideas = [r for r in ideas if r.status == "signal"] + [r for r in ideas if r.status == "watch"][:10]
+    held = {h["symbol"] for d in book["desks"] for h in d["holdings"]} | {w["symbol"] for d in book["desks"] for w in d["waiting"]}
+    extra = [r for r in results if r.symbol in held and r not in ideas]
+    documents, cards = {}, []
+    say(f"Publishing: {len(ideas) + len(extra)} stock pages")
+    for result in ideas + extra:
+        page = stock(store, config, market, sim, result, cutoff)
+        documents[f"stock_{result.symbol}"] = page
+        if result in ideas:
+            base = (page.get("sim") or {}).get("variants", {}).get("same_mood", {})
+            cards.append({k: page.get(k) for k in ("symbol", "name", "status", "score", "missing", "plan", "qty", "risk_rs",
+                                                    "unchecked", "against")} | base |
+                         {"passes": (page.get("sim") or {}).get("passes")})
+    try:
+        _, long_term = screen.scan(store, config, "long_term", now)
+        long_ideas = [{"symbol": r.symbol, "status": r.status, "score": r.total, "against": r.reasons}
+                      for r in long_term if r.status in ("signal", "watch")][:20]
+    except ValueError:
+        long_ideas = []
+    rejected = [{"symbol": r.symbol, "status": r.status, "why": (r.reasons or ["?"])[0]}
+                for r in results if r.status in ("rejected", "vetoed", "blocked")]
+    signals = sum(r.status == "signal" for r in results)
+    words = {"up": "Markets are rising", "down": "Markets are falling", "sideways": "Markets are moving sideways",
+             "panic": "Markets are in panic"}
+    headline = f"{words.get(mood, 'Market mood is unknown')}, and {signals} swing idea{'' if signals == 1 else 's'} passed."
+    flows = records(store, "select date, category, arg_max(net, published_at) from flows where published_at <= ? "
+                    "and category in ('FII', 'DII') and date >= ? group by date, category order by date",
+                    "date category net", cutoff, now.date() - timedelta(days=45))
+    events = records(store, "select date, symbol, type from events where date >= ? and published_at <= ? order by date limit 15",
+                     "date symbol type", now.date(), cutoff)
+    quadrant = sector_quadrant(market)
+    globe = world(store, cutoff)
+    documents |= {
+        "today": {"as_of": now, "prices_up_to": market.bars[market.benchmark]["date"][-1], "headline": headline,
+                  "mood": mood, "inputs": market.shared()["regime_inputs"], "paused": control.paused(),
+                  "desks": [{"desk": d["desk"], "value": d["value"], "start": d["start"], "holdings": len(d["holdings"]),
+                             "waiting": len(d["waiting"]), "halted": d["halted"]} for d in book["desks"]],
+                  "near_stop": [h for d in book["desks"] for h in d["holdings"] if h["last"] <= h["stop"] * 1.02],
+                  "events": events, "flows": flows, "world": globe, "sectors": quadrant},
+        "ideas": {"ideas": cards, "rejected": rejected, "long_term": long_ideas},
+        "portfolio": book,
+        "performance": performance(store, data_dir),
+        "macro": {"releases": records(store, "select indicator, period, arg_max(value, published_at) from macro_releases "
+                                      "where published_at <= ? group by indicator, period order by indicator, period",
+                                      "indicator period value", cutoff),
+                  "events": events,
+                  "news": records(store, "select published_at, symbol, title, url, tone, importance from news_items where "
+                                  "published_at <= ? order by published_at desc limit 60",
+                                  "date symbol title url tone importance", cutoff)},
+        "health": {"sources": health(store, config, now)},
+        "settings": {"paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
+                     "desks": config["rules"]["desks"],
+                     "costs": config["costs"], "slippage_pct": config["backtest"]["slippage_pct"]},
+    }
+    return clean(documents)
+
+
+def write(documents: dict, folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("stock_*.json"):
+        old.unlink()
+    for name, data in documents.items():
+        (folder / f"{name}.json").write_text(json.dumps(data, separators=(",", ":"), default=str), encoding="utf-8")

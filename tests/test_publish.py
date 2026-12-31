@@ -1,0 +1,144 @@
+"""Ledger, kill switch, alerts, publishing, backups and the local web server, on made-up data."""
+
+import json
+import threading
+import urllib.error
+import urllib.request
+import zipfile
+from functools import partial
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from engine import config, control, env, jobs
+from engine.alerts import telegram
+from engine.ingest.store import Store
+from engine.paper import broker
+from engine.publish import cloud, documents, server
+
+from test_paper import D1, D2, order, price, settle, SIGNAL
+from test_screens import NOW, prices
+
+CONFIG = config.load()
+
+
+def test_cash_plus_holdings_matches_the_ledger():
+    store = Store()
+    price(store, "A", SIGNAL, 100, 101, 99, 100)
+    price(store, "A", D1, 101, 102, 100, 101)
+    price(store, "A", D2, 95, 96, 80, 85)
+    order(store)
+    settle(store, [D1])
+    assert broker.reconcile(store, CONFIG) == []
+    settle(store, [D2])
+    assert broker.reconcile(store, CONFIG) == []
+    store.query("update paper_accounts set cash = cash + 1 where desk = 'current'")
+    assert "ledger says" in broker.reconcile(store, CONFIG)[0]
+
+
+def test_kill_switch_stops_new_orders(tmp_path):
+    assert not control.paused()
+    control.set_paused(True)
+    assert control.paused()
+    control.STATE.write_text("garbled")
+    assert control.paused()
+
+
+def test_alerts_go_once_and_only_the_owner_can_pause():
+    env.ENV.write_text("TELEGRAM_BOT_TOKEN=abc\nTELEGRAM_CHAT_ID=42\n")
+    sent, store = [], Store()
+
+    def api(token, method, fields):
+        sent.append((method, fields))
+        if method == "getUpdates" and "offset" not in fields:
+            return {"result": [{"update_id": 1, "message": {"chat": {"id": 7}, "text": "/pause"}}]}
+        return {"result": []}
+
+    assert telegram.once(store, "k", "hello", NOW, say=lambda s: None, api=api)
+    assert not telegram.once(store, "k", "hello", NOW, say=lambda s: None, api=api)
+    assert len(sent) == 1 and "30 Dec 08:15" in sent[0][1]["text"]
+    telegram.commands(say=lambda s: None, api=api)
+    assert not control.paused()           # a stranger's /pause is ignored
+
+
+def test_online_kill_switch_applies_only_when_changed_online():
+    env.ENV.write_text("SUPABASE_URL=https://x.supabase.co\nSUPABASE_SECRET_KEY=sb_secret_test\n")
+    row = {"kill_switch": True, "updated_at": "t1"}
+    cloud.pull_pause(request=lambda *a, **k: [row])
+    assert control.paused()
+    control.set_paused(False)             # resumed on the computer
+    cloud.pull_pause(request=lambda *a, **k: [row])
+    assert not control.paused()
+
+
+def test_cloud_requests_keep_the_key_in_the_header():
+    env.ENV.write_text("SUPABASE_URL=https://x.supabase.co/\nSUPABASE_SECRET_KEY=sb_secret_test\n")
+    seen = []
+
+    class Reply:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b""
+
+    def opener(request, timeout):
+        seen.append(request)
+        return Reply()
+
+    cloud.push({"today": {}}, "2027-01-01T06:00:00+05:30", request=partial(cloud.call, opener=opener), say=lambda s: None)
+    assert seen[0].full_url.startswith("https://x.supabase.co/rest/v1/documents")
+    assert seen[0].get_header("Apikey") == "sb_secret_test" and "secret" not in seen[0].full_url
+    assert seen[1].get_method() == "DELETE" and "%2B05:30" in seen[1].full_url
+
+
+def market(store):
+    prices(store, "NIFTY 50", 0.5, volume=0)
+    prices(store, "INDIA VIX", 0.0, start=15)
+    prices(store, "UP", 3.0, last_volume=5_000_000)
+    prices(store, "FLAT", 0.0)
+    prices(store, "DOWN", -1.0)
+    store.put("pools", [{"pool": p, "symbol": s, "rank": i, "median_value": 1e9, "as_of": NOW.date()}
+                        for p in ("swing", "long_term") for i, s in enumerate(("UP", "FLAT", "DOWN"))])
+
+
+def test_publish_builds_every_screen_and_backup_keeps_records(tmp_path):
+    store = Store()
+    market(store)
+    loaded = dict(CONFIG, rules=dict(CONFIG["rules"], signals=dict(CONFIG["rules"]["signals"],
+                  max_missing_weight_pct=100, min_total_score=0)))
+    broker.run(store, loaded, NOW, say=lambda s: None)
+    built = documents.build(store, loaded, NOW, tmp_path, say=lambda s: None)
+    json.dumps(built, allow_nan=False)
+    assert {"today", "ideas", "portfolio", "performance", "macro", "health", "settings", "stock_UP"} <= set(built)
+    page = built["stock_UP"]
+    assert page["plan"]["stop"] < page["facts"]["close"] < page["plan"]["target"]
+    assert page["paths"] and page["qty"] > 0 and len(page["bars"]) == documents.BARS_SHOWN
+    documents.write(built, tmp_path / "publish")
+    assert (tmp_path / "publish" / "stock_UP.json").is_file()
+    target = jobs.backup(store, tmp_path, NOW, say=lambda s: None)
+    names = zipfile.ZipFile(target).namelist()
+    assert "paper_orders.csv" in names and "config/rules.yaml" in names and "candles_day.csv" not in names
+
+
+def test_local_server_is_private(tmp_path):
+    (tmp_path / "publish").mkdir()
+    (tmp_path / "publish" / "today.json").write_text('{"ok": 1}')
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, data=tmp_path, directory=str(tmp_path / "publish")))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_port}"
+
+    def get(path, data=None, headers={}):
+        request = urllib.request.Request(base + path, data=data, headers=headers)
+        with urllib.request.urlopen(request) as reply:
+            return json.load(reply)
+
+    try:
+        assert get("/api/doc/today") == {"ok": 1}
+        note = json.dumps({"symbol": "UP", "decision": "skip", "note": "too high"}).encode()
+        get("/api/journal", note, {"Content-Type": "application/json"})
+        assert get("/api/journal")[0]["note"] == "too high"
+        for path, data, headers in (("/api/doc/..%2F..%2Fsecret", None, {}), ("/api/doc/today", None, {"Host": "evil.example"}),
+                                    ("/api/paused", b'{"paused": true}', {"Content-Type": "text/plain"})):
+            with pytest.raises(urllib.error.HTTPError):
+                get(path, data, headers)
+    finally:
+        httpd.shutdown()

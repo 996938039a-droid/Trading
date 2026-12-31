@@ -47,6 +47,12 @@ TABLES = {
     "paper_equity": ("desk text, date date, value double", "desk, date"),
     "paper_forecasts": ("desk text, symbol text, signal_day date, p_target double, p_stop double, ev double,"
                         " passed boolean", "desk, symbol, signal_day"),
+    "paper_fills": ("desk text, symbol text, date date, side text, qty bigint, price double, charges double",
+                    "desk, symbol, date, side"),
+    "intraday_trades": ("day date, symbol text, qty bigint, entry_at timestamp, entry double, exit_at timestamp,"
+                        " exit double, why text, charges double, pnl double", "day, symbol, entry_at"),
+    "intraday_watch": ("day date, minute timestamp", "day, minute"),
+    "sent_alerts": ("key text, sent_at timestamp", "key"),
     "events": ("event_id text, symbol text, type text, date date, source text, published_at timestamp", "event_id"),
 }
 

@@ -1,0 +1,40 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { doc } from "./data.ts";
+import { GLOSSARY } from "./glossary.ts";
+
+export function useLoad<T>(load: () => Promise<T>, key: string): { data?: T; error?: string; reload: () => void } {
+  const [state, set] = useState<{ data?: T; error?: string; key?: string }>({});
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    let live = true;
+    load().then((data) => live && set({ data, key }), (e: Error) => live && set({ error: e.message, key }));
+    return () => { live = false; };
+  }, [key, turn]);
+  return state.key === key ? { ...state, reload: () => setTurn(turn + 1) } : { reload: () => setTurn(turn + 1) };
+}
+
+export function Page<T>({ name, children }: { name: string; children: (data: T) => ReactNode }) {
+  const { data, error } = useLoad<T>(() => doc<T>(name), name);
+  if (error) return <p className="notice">{error}</p>;
+  if (!data) return <p className="muted">Loading…</p>;
+  return <>{children(data)}</>;
+}
+
+export function Card({ title, children, wide }: { title?: ReactNode; children: ReactNode; wide?: boolean }) {
+  return <section className={wide ? "card wide" : "card"}>{title && <h2>{title}</h2>}{children}</section>;
+}
+
+export function Term({ word, children }: { word: string; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="term">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{children ?? word}</button>
+      {open && <span className="tip" onClick={() => setOpen(false)}>{GLOSSARY[word]}</span>}
+    </span>
+  );
+}
+
+export function Updated({ at }: { at: string }) {
+  const old = Date.now() - new Date(at).getTime() > 3.5 * 24 * 3600 * 1000;
+  return <p className={old ? "updated old" : "updated"}>{old ? "Old data: " : ""}updated {new Date(at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>;
+}

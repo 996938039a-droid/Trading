@@ -4,7 +4,7 @@ import argparse
 import csv
 import json
 import sys
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from engine import __version__, config
@@ -13,6 +13,10 @@ from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store, utc as store_time
 from engine.news import findings, worklist
+from engine import control, jobs
+from engine.alerts import telegram
+from engine.intraday import runner as intraday
+from engine.publish import cloud, server
 from engine.paper import broker, morning
 from engine.simulate import calibration, engine as simulator
 from engine.kite import KiteClient, KiteError, RefusedCommand
@@ -119,6 +123,15 @@ def simulated(store: Store, loaded: dict, market, results: list, now: datetime) 
     return lines
 
 
+def alert_fills(store: Store, now: datetime) -> None:
+    """One phone alert for each fake buy and sale."""
+    for desk, symbol, day, side, qty, price in store.query(
+            "select desk, symbol, date, side, qty, price from paper_fills where date >= ? order by date",
+            now.date() - timedelta(days=4)):
+        telegram.once(store, f"fill-{desk}-{symbol}-{day}-{side}",
+                      f"Fake {side} {qty} {symbol} at {price:,.2f} ({desk} desk, {day})", now, say=say)
+
+
 def main(argv: list[str] | None = None, client: KiteClient | None = None, store: Store | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tr", description="Trading research. It never places orders.")
     parser.add_argument("--version", action="version", version=__version__)
@@ -146,13 +159,32 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("daily", help="fetch new prices, check them, then run the fake accounts")
     commands.add_parser("morning", help="wait for your Kite sign-in, then fetch, check and scan")
     commands.add_parser("calibrate", help="test how honest the simulator's chances were on past signals")
+    commands.add_parser("publish", help="rebuild the dashboard data and send it online if set up")
+    commands.add_parser("weekly", help="backup, calibration and report (and the monthly long-term scan)")
+    commands.add_parser("backup", help="save everything that cannot be downloaded again")
+    commands.add_parser("intraday", help="watch today's market with fake money (needs your Kite sign-in)")
+    replay = commands.add_parser("replay", help="run the intraday desk on recorded days")
+    replay.add_argument("first", type=date.fromisoformat, metavar="DATE")
+    replay.add_argument("last", type=date.fromisoformat, nargs="?", metavar="END_DATE")
+    commands.add_parser("web", help="open the dashboard on this computer")
+    commands.add_parser("pause", help="kill switch: no new fake orders")
+    commands.add_parser("resume", help="turn new signals back on")
+    commands.add_parser("telegram-id", help="find your Telegram chat id for .env")
     commands.add_parser("experiment", help="try rule changes on early years, judge the best on later years")
     commands.add_parser("check-charges", help="compare our charges with Kite's calculator (read only)")
     args = parser.parse_args(argv)
     client = client or KiteClient()
     now = datetime.now(IST)
-    opened = None
+    opened, alerting = None, False
     try:
+        if args.command in ("pause", "resume"):
+            control.set_paused(args.command == "pause")
+            say(f"New signals are {'paused' if args.command == 'pause' else 'on'}.")
+            return 0
+        if args.command == "web":
+            return server.serve(DATA_DIR, say=say)
+        if args.command == "telegram-id":
+            return telegram.chat_ids(say=say)
         if args.command == "doctor":
             return doctor(client)
         if args.command == "probe":
@@ -172,8 +204,9 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
                 return 0
             if not morning.wait(client, rules, say=say):
                 say("No Kite sign-in in time. Prices were not updated, so no new orders today.")
+                telegram.send("No Kite sign-in by the deadline: no new prices or fake orders today.", say=say)
                 return 1
-            args.command, now = "daily", datetime.now(IST)
+            args.command, now, alerting = "daily", datetime.now(IST), True
         if store is None:
             store = opened = Store.open_when_free(DATA_DIR / "market.duckdb", say=say)
         loaded = config.load()
@@ -214,10 +247,41 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         if args.command == "daily":
             failed = world.update(store, loaded["data"], now, say=say)
             failed += run.fetch(store, client, loaded, now, "daily", say=say)
+            failed += run.fetch(store, client, loaded, now, "minute", say=say)
             run.report_health(store, loaded, now, say=say)
+            telegram.commands(say=say)
+            cloud.pull_pause(say=say)
             print("\n".join(broker.run(store, loaded, now, say=say)))
+            problems = broker.reconcile(store, loaded)
+            for line in problems:
+                say(f"LEDGER: {line}")
+            alert_fills(store, now)
+            jobs.publish(store, loaded, now, DATA_DIR, say=say)
+            if problems or failed:
+                telegram.send("Morning run needs a look. " + " ".join(problems) +
+                              (f" Failed downloads: {', '.join(failed[:10])}" if failed else ""), say=say)
             say(f"Failed downloads: {', '.join(failed) or 'none'}")
             return 0
+        if args.command == "publish":
+            jobs.publish(store, loaded, now, DATA_DIR, say=say)
+            return 0
+        if args.command == "weekly":
+            alerting = True
+            jobs.weekly(store, loaded, now, DATA_DIR, say=say)
+            return 0
+        if args.command == "backup":
+            jobs.backup(store, DATA_DIR, now, say=say)
+            return 0
+        if args.command == "replay":
+            first = args.first
+            text = "\n".join(intraday.replay(store, loaded, first, args.last or first, now, say=say))
+            DATA_DIR.mkdir(exist_ok=True)
+            (DATA_DIR / f"intraday-{now:%Y%m%d-%H%M}.txt").write_text(text, encoding="utf-8")
+            print(text)
+            return 0
+        if args.command == "intraday":
+            alerting = True
+            return intraday.live(store, client, loaded, say=say)
         if args.command == "calibrate":
             text = "\n".join(calibration.run(store, loaded, now, say=say))
             DATA_DIR.mkdir(exist_ok=True)
@@ -246,7 +310,13 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         return 1 if failed else 0
     except (KiteError, RefusedCommand, ValueError, OSError, imports.BadFile) as error:
         print(f"Stopped: {error}")
+        if alerting:
+            telegram.send(f"Trading {args.command} run failed: {type(error).__name__}. See data/logs on the computer.", say=say)
         return 1
+    except Exception as error:
+        if alerting:
+            telegram.send(f"Trading {args.command} run crashed: {type(error).__name__}. See data/logs on the computer.", say=say)
+        raise
     finally:
         if opened:
             opened.close()

@@ -1,0 +1,53 @@
+// Two places the data can come from: the server on this computer, or the owner's Supabase project.
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+export type Note = { symbol: string; decision: "take" | "skip" | "note"; note: string; created_at?: string };
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+const onThisComputer = ["127.0.0.1", "localhost"].includes(location.hostname);
+
+export const cloud: SupabaseClient | null = !onThisComputer && url && key ? createClient(url, key) : null;
+
+async function local<T>(path: string, body?: unknown): Promise<T> {
+  const reply = await fetch(path, body === undefined ? undefined
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!reply.ok) throw new Error(reply.status === 404 ? "No data yet. Run: uv run tr publish" : `Error ${reply.status}`);
+  return reply.json();
+}
+
+export async function doc<T>(name: string): Promise<T> {
+  if (!cloud) return local<T>(`/api/doc/${encodeURIComponent(name)}`);
+  const { data, error } = await cloud.from("documents").select("data").eq("name", name).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("No data yet. It appears after the next morning run.");
+  return data.data as T;
+}
+
+export async function journal(): Promise<Note[]> {
+  if (!cloud) return local<Note[]>("/api/journal");
+  const { data, error } = await cloud.from("journal").select("*").order("created_at", { ascending: false }).limit(200);
+  if (error) throw new Error(error.message);
+  return data as Note[];
+}
+
+export async function addNote(note: Note): Promise<void> {
+  if (!cloud) { await local("/api/journal", note); return; }
+  const { error } = await cloud.from("journal").insert(note);
+  if (error) throw new Error(error.message);
+}
+
+export async function isPaused(): Promise<boolean> {
+  if (!cloud) return (await local<{ paused: boolean }>("/api/paused")).paused;
+  const { data, error } = await cloud.from("settings").select("kill_switch").single();
+  if (error) throw new Error(error.message);
+  return data.kill_switch;
+}
+
+export async function setPaused(paused: boolean): Promise<void> {
+  if (!cloud) { await local("/api/paused", { paused }); return; }
+  const { data, error } = await cloud.from("settings")
+    .update({ kill_switch: paused, updated_at: new Date().toISOString() }).eq("id", true).select();
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("Not saved: this account is not the owner.");
+}

@@ -22,6 +22,14 @@ Automatic: run `scripts/setup-morning-task.ps1` once (PowerShell, in this folder
 `kite auth login` until 08:30, then fetches, checks and runs the fake accounts. The web search (`/collect`) is scheduled
 separately as a Claude desktop task. The computer must be on; the desktop app must be open for the search.
 
+Dashboard, phone alerts and schedules: see docs/SETUP.md.
+
+```
+uv run tr web                        # dashboard on this computer
+uv run tr pause                      # kill switch (tr resume to undo)
+uv run tr replay 2026-12-01 2026-12-30   # intraday desk on recorded days
+```
+
 By hand:
 
 ```

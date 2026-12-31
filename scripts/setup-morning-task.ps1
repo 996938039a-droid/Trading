@@ -1,12 +1,21 @@
-# Creates a Windows task that runs "tr morning" every weekday at 06:05.
-# It waits for your own "kite auth login" (a window reminds you). It never signs in or places orders.
-# Remove it with:  Unregister-ScheduledTask -TaskName "Trading morning run"
+# Creates the Windows tasks. It never signs in to Kite or places orders.
+#   Trading morning run    weekdays 06:05   waits for your "kite auth login", then fetches, scans and publishes
+#   Trading intraday desk  weekdays 09:10   fake intraday desk until 15:12 (uses the same sign-in)
+#   Trading weekly job     Saturday 10:00   backup, calibration, report; first Saturday also the long-term scan
+# Remove one with:  Unregister-ScheduledTask -TaskName "Trading intraday desk"
 $project = Split-Path -Parent $PSScriptRoot
-$command = "New-Item -ItemType Directory -Force data\logs | Out-Null; " +
-           "uv run tr morning 2>&1 | Tee-Object -FilePath ('data\logs\morning-' + (Get-Date -Format yyyyMMdd) + '.log')"
-$action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $project `
-    -Argument "-NoProfile -Command `"$command`""
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "06:05"
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries `
-    -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 6)
-Register-ScheduledTask -TaskName "Trading morning run" -Action $action -Trigger $trigger -Settings $settings -Force
+function Add-TradingTask($name, $command, $days, $at, $hours) {
+    $log = "data\logs\$command-"
+    $script = "New-Item -ItemType Directory -Force data\logs | Out-Null; " +
+              "uv run tr $command 2>&1 | Tee-Object -FilePath ('$log' + (Get-Date -Format yyyyMMdd) + '.log')"
+    $action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $project `
+        -Argument "-NoProfile -Command `"$script`""
+    $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $at
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries `
+        -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours $hours)
+    Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Force
+}
+$weekdays = "Monday","Tuesday","Wednesday","Thursday","Friday"
+Add-TradingTask "Trading morning run" "morning" $weekdays "06:05" 3
+Add-TradingTask "Trading intraday desk" "intraday" $weekdays "09:10" 7
+Add-TradingTask "Trading weekly job" "weekly" "Saturday" "10:00" 3

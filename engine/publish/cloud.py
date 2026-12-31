@@ -1,0 +1,69 @@
+"""Sends the screen documents to the owner's Supabase project and reads back the kill switch and journal.
+
+The secret key stays in .env on this computer. It is never printed or put in web code.
+"""
+
+import json
+import urllib.error
+import urllib.request
+
+from engine import control, env
+
+
+class CloudError(OSError):
+    pass
+
+
+def settings() -> tuple[str, str] | None:
+    url, key = env.get("SUPABASE_URL"), env.get("SUPABASE_SECRET_KEY")
+    return (url.rstrip("/"), key) if url and key else None
+
+
+def call(method: str, path: str, body=None, prefer: str = "", opener=urllib.request.urlopen):
+    found = settings()
+    if not found:
+        raise CloudError("no Supabase settings in .env")
+    url, key = found
+    if not url.startswith("https://"):
+        raise CloudError("SUPABASE_URL must start with https://")
+    headers = {"apikey": key, "Content-Type": "application/json", "User-Agent": "trading-research"}
+    if not key.startswith("sb_"):
+        headers["Authorization"] = f"Bearer {key}"
+    if prefer:
+        headers["Prefer"] = prefer
+    request = urllib.request.Request(f"{url}/rest/v1/{path}", method=method, headers=headers,
+                                     data=None if body is None else json.dumps(body).encode())
+    try:
+        with opener(request, timeout=30) as reply:
+            text = reply.read()
+    except urllib.error.HTTPError as error:
+        raise CloudError(f"Supabase refused the request ({error.code})") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise CloudError("could not reach Supabase") from None
+    return json.loads(text) if text else None
+
+
+def push(documents: dict, stamp: str, request=call, say=print) -> None:
+    rows = [{"name": name, "data": data, "updated_at": stamp} for name, data in documents.items()]
+    for start in range(0, len(rows), 10):
+        request("POST", "documents?on_conflict=name", rows[start:start + 10], "resolution=merge-duplicates,return=minimal")
+    request("DELETE", f"documents?name=like.stock_*&updated_at=lt.{stamp.replace('+', '%2B')}")
+    say(f"Published {len(rows)} documents to the online dashboard")
+
+
+def pull_pause(request=call, say=print) -> None:
+    """The kill switch set in the web app counts here too."""
+    if not settings():
+        return
+    try:
+        rows = request("GET", "settings?select=kill_switch,updated_at")
+        if rows:
+            seen = control.STATE.with_name("cloud_switch.txt")
+            # only a change made online overrides what was set on this computer or by phone
+            if not seen.exists() or seen.read_text(encoding="utf-8") != rows[0]["updated_at"]:
+                if seen.exists() or rows[0]["kill_switch"]:
+                    control.set_paused(rows[0]["kill_switch"])
+                seen.parent.mkdir(parents=True, exist_ok=True)
+                seen.write_text(rows[0]["updated_at"], encoding="utf-8")
+    except (CloudError, KeyError, ValueError) as error:
+        say(f"  could not read the online kill switch: {error}")

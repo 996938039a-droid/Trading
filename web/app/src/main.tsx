@@ -20,6 +20,10 @@ function route() {
   return { page: page || "today", arg: arg ? decodeURIComponent(arg) : undefined };
 }
 
+// dark unless the light look was chosen on this device
+const setTheme = (name: string) => { document.documentElement.dataset.theme = name; try { localStorage.setItem("theme", name); } catch { /* private window */ } };
+try { setTheme(localStorage.getItem("theme") ?? "dark"); } catch { setTheme("dark"); }
+
 function App() {
   const [{ page, arg }, set] = useState(route);
   const [more, setMore] = useState(false);
@@ -39,7 +43,7 @@ function App() {
         {MENU.map(([k, n], i) => <a key={k} href={`#${k}`} className={`${page === k ? "on" : ""} ${i > 4 ? "extra" : ""}`}><Icon name={k} /><span>{n}</span></a>)}
         <button className="more-button" onClick={() => setMore(!more)}><Icon name="more" /><span>More</span></button>
       </nav>
-      <main><p className="fake">Fake money only</p>{screen}</main>
+      <main><div className="top"><p className="fake">Fake money only</p><button className="theme" onClick={() => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light")}>◐ Light / dark</button></div>{screen}</main>
     </>
   );
 }

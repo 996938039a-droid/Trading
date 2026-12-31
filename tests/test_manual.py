@@ -205,3 +205,25 @@ def test_a_stop_change_applies_at_once_and_ignores_earlier_prices():
     assert "A" in broker.positions(store, "mine")           # the low of 95 came before the change
     manual.add(store, [request("3", "update", at(D2, 13), stop=120.0, target=150.0)])
     assert "not changed" in manual.tick(store, CONFIG, {"A": quote(104.0)}, at(D2, 13).replace(minute=1), **quiet)[0]
+
+
+def test_an_approved_pick_is_bought_only_when_the_price_reaches_the_entry():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(D2, 8), 10, stop=90.0, target=130.0, entry=105.0, trigger_when="above")])
+    settle(store, at(D2, 9))                      # the morning run leaves it alone
+    assert manual.tick(store, CONFIG, {"A": quote(103.0)}, at(D2, 10), **quiet) == []
+    assert manual.tick(store, CONFIG, {"A": quote(108.0)}, at(D2, 10), **quiet) == []        # jumped too far past it
+    assert "bought" in manual.tick(store, CONFIG, {"A": quote(105.5)}, at(D2, 11), **quiet)[0]
+    assert broker.reconcile(store, CONFIG) == []
+
+
+def test_an_intraday_approval_is_sold_the_same_day_and_an_old_one_expires():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(D2, 10), 10, entry=104.0, trigger_when="above", valid_days=0, stop=100.0, target=120.0)])
+    manual.tick(store, CONFIG, {"A": quote(104.2)}, at(D2, 11), **quiet)
+    assert "end of day" in manual.tick(store, CONFIG, {"A": quote(106.0)}, at(D2, 15).replace(minute=11), **quiet)[0]
+    manual.add(store, [request("2", "buy", at(SIGNAL, 10), 10, symbol="B", entry=104.0, trigger_when="above", valid_days=1)])
+    manual.tick(store, CONFIG, {}, at(D2, 11), **quiet)
+    assert store.query("select status from paper_requests where id = '2'") == [("cancelled",)]

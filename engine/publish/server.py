@@ -82,13 +82,16 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path == "/api/paused":
                 control.set_paused(bool(body["paused"]), self.data / "state.json")
                 return self.reply(200, {"paused": bool(body["paused"])})
-            if self.path == "/api/orders" and body["side"] in ("buy", "sell", "cancel", "update"):
+            if self.path == "/api/orders" and body["side"] in ("buy", "sell", "cancel", "update", "chart"):
                 rows = read_list(self.data / "fake_orders.json")
                 row = {"id": str(uuid.uuid4()), "symbol": str(body["symbol"]).upper()[:20], "side": body["side"],
                        "qty": int(body["qty"]) if body.get("qty") else None,
                        "stop": float(body["stop"]) if body.get("stop") else None,
                        "target": float(body["target"]) if body.get("target") else None,
                        "created_at": datetime.now(IST).isoformat()}   # set here, so it cannot be backdated
+                if body.get("entry") and body.get("trigger_when") in ("above", "below"):
+                    row |= {"entry": float(body["entry"]), "trigger_when": body["trigger_when"],
+                            "valid_days": int(body.get("valid_days", 5))}
                 (self.data / "fake_orders.json").write_text(json.dumps([row, *rows]), encoding="utf-8")
                 return self.reply(200, row)
             if self.path == "/api/plans":

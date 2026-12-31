@@ -14,7 +14,7 @@ from engine.ingest.candles import IST
 from engine.ingest.store import Store
 from engine.kite import KiteError
 from engine.paper import broker, manual, morning
-from engine.publish import cloud
+from engine.publish import cloud, documents
 
 
 def market_open(config: dict, now: datetime) -> bool:
@@ -51,19 +51,18 @@ def quotes(client, wanted: list[str]) -> dict:
             last = (row or {}).get("last_price")
             if last and day.get("open"):
                 out[key.split(":", 1)[-1]] = {"last": last, "open": day["open"], "high": max(day["high"], last),
-                                              "low": min(day["low"], last)}
+                                              "low": min(day["low"], last), "prev": day.get("close")}
     return out
 
 
 def document(store: Store, config: dict, prices: dict, now: datetime) -> dict:
     desk = config["paper"]["my_desk"]
     state, held = broker.account(store, desk, config), broker.positions(store, desk)
-    requests = [dict(zip(("symbol", "side", "qty", "status", "note", "created_at"), row)) for row in store.query(
-        "select symbol, side, qty, status, note, created_at from paper_requests order by created_at desc limit 30")]
+    requests = documents.requests_shown(store)
     return {"as_of": now.astimezone(IST).isoformat(), "date": str(now.astimezone(IST).date()), "prices": prices,
             "mine": {"cash": state["cash"], "value": state["cash"] + sum(p["qty"] * p["last"] for p in held.values()),
                      "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
-                                   "pnl": p["qty"] * (p["last"] - p["entry"])} for s, p in held.items()],
+                                   "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"])} for s, p in held.items()],
                      "requests": requests}}
 
 
@@ -81,6 +80,33 @@ def publish(data: dict, data_dir: Path, request=cloud.call, name: str = "live") 
     if cloud.settings():
         request("POST", "documents?on_conflict=name", [{"name": name, "data": json.loads(body), "updated_at": data["as_of"]}],
                 "resolution=merge-duplicates,return=minimal")
+
+
+_SIM = {}
+AT_ONCE = 3   # chart pages built in one round, so prices are never held up for long
+
+
+def chart_pages(store: Store, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
+    """Build the pages asked for in the app, and those of today's intraday ideas."""
+    today = now.astimezone(IST).date()
+    asked = [r[0] for r in store.query("select distinct symbol from paper_requests where side = 'chart' and status = 'waiting'")]
+    try:
+        ideas = [i["symbol"] for i in intraday_ideas(data_dir)["ideas"]]
+    except (OSError, ValueError, KeyError):
+        ideas = []
+    folder = data_dir / "publish"
+    missing = [s for s in ideas if not (folder / f"stock_{s}.json").is_file()]
+    wanted = list(dict.fromkeys([*asked, *missing]))[:AT_ONCE]
+    if not wanted:
+        return
+    try:
+        pages, _SIM[today] = documents.analyse(store, config, wanted, now, _SIM.get(today))
+        for name, page in pages.items():
+            publish(page | {"as_of": now.astimezone(IST).isoformat()}, data_dir, request, name=name)
+    except (ValueError, KeyError, ZeroDivisionError, cloud.CloudError, OSError) as error:
+        say(f"  chart page for {', '.join(wanted)} failed: {error}")
+    for symbol in wanted:
+        store.query("update paper_requests set status = 'done' where side = 'chart' and symbol = ?", symbol)
 
 
 def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> bool:
@@ -101,6 +127,7 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
         publish(document(store, config, prices, now), data_dir, request)
     except (cloud.CloudError, OSError) as error:
         say(f"  live prices not sent online: {error}")
+    chart_pages(store, config, data_dir, now, say=say, request=request)
     return True
 
 

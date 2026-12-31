@@ -125,6 +125,13 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     return out
 
 
+def requests_shown(store: Store) -> list[dict]:
+    """Your recent fake orders, newest first, with the entry price of any that are waiting for one."""
+    return records(store, "select symbol, side, qty, status, note, created_at, entry, trigger_when from paper_requests r "
+                   "left join paper_triggers t on t.id = r.id where side != 'chart' order by created_at desc limit 30",
+                   "symbol side qty status note created_at entry trigger_when")
+
+
 def portfolio(store: Store, config: dict, market, cutoff) -> dict:
     start = config["rules"]["risk"]["starting_cash_per_desk"]
     nifty = dict((r[0], r[4]) for r in bars(store, market.benchmark, cutoff, 400))
@@ -151,8 +158,7 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
             "sectors": by_sector,
         })
     mine = desks[-1]
-    mine["requests"] = records(store, "select symbol, side, qty, status, note, created_at from paper_requests "
-                               "order by created_at desc limit 30", "symbol side qty status note created_at")
+    mine["requests"] = requests_shown(store)
     mine["waiting"] = [r for r in mine["requests"] if r["status"] == "waiting"]
     held = sorted({h["symbol"] for d in desks for h in d["holdings"]})
     matrix = []
@@ -209,6 +215,19 @@ def health(store: Store, config: dict, now: datetime) -> list[dict]:
     return out
 
 
+def analyse(store: Store, config: dict, symbols: list[str], now: datetime, sim=None) -> tuple[dict, object]:
+    """Stock pages for any symbols with stored prices, built the same way as the picks' pages."""
+    cutoff = utc(now)
+    market, checked = screen.prepare(store, config, "swing", now, extra=symbols)
+    sim = sim or simulator.Simulator(store, config, cutoff)
+    pages = {}
+    for symbol in symbols:
+        if symbol in market.bars:
+            pages[f"stock_{symbol}"] = stock(store, config, market, sim,
+                                             screen.evaluate(market, symbol, "swing", checked[symbol]), cutoff)
+    return clean(pages), sim
+
+
 def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) -> dict:
     cutoff = utc(now)
     say("Publishing: running the screens")
@@ -232,6 +251,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
             base = (page.get("sim") or {}).get("variants", {}).get("same_mood", {})
             cards.append({k: page.get(k) for k in ("symbol", "name", "status", "score", "missing", "plan", "qty", "risk_rs",
                                                     "unchecked", "against")} | base |
+                         {"spark": [b[4] for b in page["bars"][-60:]]} |
                          {"passes": (page.get("sim") or {}).get("passes")})
     try:
         _, long_term = screen.scan(store, config, "long_term", now)

@@ -6,6 +6,7 @@ grant usage on schema auth, public to anon, authenticated;
 \i supabase/migrations/20261231000000_init.sql
 \i supabase/migrations/20261231010000_fake_orders_and_reports.sql
 \i supabase/migrations/20261231030000_plans_and_push.sql
+\i supabase/migrations/20261231040000_entry_orders.sql
 insert into public.app_owner values ('00000000-0000-0000-0000-000000000001');
 insert into public.documents (name, data) values ('today', '{}');
 

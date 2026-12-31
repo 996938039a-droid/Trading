@@ -175,7 +175,7 @@ export function Heat({ symbols, matrix }: { symbols: string[]; matrix: number[][
 
 export type Level = { price: number; title: string; color: string };
 
-export function Candles({ bars, levels, days, today }: { bars: [string, number, number, number, number, number][]; levels: Level[]; days: number; today?: { time: string; open: number; high: number; low: number; close: number } }) {
+export function Candles({ bars, levels, days, today }: { bars: [string | number, number, number, number, number, number][]; levels: Level[]; days: number; today?: { time: string; open: number; high: number; low: number; close: number } }) {
   const box = useRef<HTMLDivElement>(null);
   const series = useRef<any>(null);
   useEffect(() => {
@@ -183,15 +183,15 @@ export function Candles({ bars, levels, days, today }: { bars: [string, number, 
     const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
     const chart = createChart(box.current, {
       autoSize: true, layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: v("--ink") },
-      grid: { vertLines: { color: v("--grid") }, horzLines: { color: v("--grid") } }, timeScale: { borderColor: v("--grid") },
+      grid: { vertLines: { color: v("--grid") }, horzLines: { color: v("--grid") } }, timeScale: { borderColor: v("--grid"), timeVisible: typeof bars[0]?.[0] === "number", secondsVisible: false },
     });
-    const candles = chart.addSeries(CandlestickSeries, { upColor: v("--surface"), borderUpColor: v("--blue"), wickUpColor: v("--blue"), downColor: v("--red"), borderDownColor: v("--red"), wickDownColor: v("--red") });
-    candles.setData(bars.map(([time, open, high, low, close]) => ({ time, open, high, low, close })));
-    const average = chart.addSeries(LineSeries, { color: v("--orange"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, title: "20-day average" });
-    average.setData(bars.slice(19).map((b, i) => ({ time: b[0], value: bars.slice(i, i + 20).reduce((a, x) => a + x[4], 0) / 20 })));
+    const candles = chart.addSeries(CandlestickSeries, { upColor: v("--up"), borderUpColor: v("--up"), wickUpColor: v("--up"), downColor: v("--down"), borderDownColor: v("--down"), wickDownColor: v("--down") });
+    candles.setData(bars.map(([time, open, high, low, close]) => ({ time: time as any, open, high, low, close })));
+    const average = chart.addSeries(LineSeries, { color: v("--orange"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, title: typeof bars[0]?.[0] === "number" ? "20-candle average" : "20-day average" });
+    average.setData(bars.slice(19).map((b, i) => ({ time: b[0] as any, value: bars.slice(i, i + 20).reduce((a, x) => a + x[4], 0) / 20 })));
     const volume = chart.addSeries(HistogramSeries, { priceScaleId: "volume", color: v("--grid"), priceLineVisible: false, lastValueVisible: false });
     chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-    volume.setData(bars.map((b) => ({ time: b[0], value: b[5] })));
+    volume.setData(bars.map((b) => ({ time: b[0] as any, value: b[5] })));
     levels.forEach((l) => candles.createPriceLine({ price: l.price, title: l.title, color: v(l.color), lineStyle: 2, lineWidth: 2, axisLabelVisible: true }));
     chart.timeScale().setVisibleLogicalRange({ from: bars.length - days, to: bars.length + 2 });
     series.current = candles;
@@ -199,7 +199,21 @@ export function Candles({ bars, levels, days, today }: { bars: [string, number, 
   }, [bars, levels, days]);
   // today's candle moves without redrawing the chart, so zoom and scroll stay put
   useEffect(() => {
-    if (today && series.current && bars.length && today.time >= bars[bars.length - 1][0]) series.current.update(today);
+    if (today && series.current && bars.length && today.time >= (bars[bars.length - 1][0] as string)) series.current.update(today);
   }, [today?.time, today?.open, today?.high, today?.low, today?.close, bars, levels, days]);
   return <div ref={box} className="candles" />;
+}
+
+/** A small line of recent prices, green if it ends higher than it began. */
+export function Spark({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const low = Math.min(...values), span = Math.max(...values) - low || 1;
+  const points = values.map((v, i) => `${(100 * i) / (values.length - 1)},${30 - (28 * (v - low)) / span}`).join(" ");
+  const color = values[values.length - 1] >= values[0] ? "var(--up)" : "var(--down)";
+  return (
+    <svg className="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points={`0,32 ${points} 100,32`} fill={color} opacity="0.12" />
+      <polyline points={points} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
 }

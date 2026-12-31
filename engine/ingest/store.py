@@ -56,6 +56,7 @@ TABLES = {
                     "desk, symbol, date, side"),
     "paper_requests": ("id text, symbol text, side text, qty bigint, stop double, target double, created_at timestamp,"
                        " status text, note text", "id"),
+    "paper_triggers": ("id text, entry double, trigger_when text, valid_days integer", "id"),
     "intraday_trades": ("day date, symbol text, qty bigint, entry_at timestamp, entry double, exit_at timestamp,"
                         " exit double, why text, charges double, pnl double", "day, symbol, entry_at"),
     "intraday_watch": ("day date, minute timestamp", "day, minute"),

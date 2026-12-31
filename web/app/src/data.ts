@@ -52,7 +52,7 @@ export async function setPaused(paused: boolean): Promise<void> {
   if (!data?.length) throw new Error("Not saved: this account is not the owner.");
 }
 
-export type FakeOrder = { symbol: string; side: "buy" | "sell" | "cancel" | "update"; qty?: number; stop?: number; target?: number; created_at?: string };
+export type FakeOrder = { symbol: string; side: "buy" | "sell" | "cancel" | "update" | "chart"; qty?: number; stop?: number; target?: number; entry?: number; trigger_when?: "above" | "below"; valid_days?: number; created_at?: string };
 
 /** Asks the computer to fill a fake order at the next market open. It never reaches a broker. */
 export async function fakeOrder(order: FakeOrder): Promise<void> {
@@ -124,6 +124,6 @@ export async function turnOnNotifications(publicKey: string): Promise<void> {
 }
 
 export type Live = {
-  as_of: string; date: string; prices: Record<string, { last: number; open: number; high: number; low: number }>;
-  mine: { cash: number; value: number; holdings: { symbol: string; qty: number; entry: number; last: number; stop: number; pnl: number }[]; requests: { symbol: string; side: string; qty: number | null; status: string; note: string; created_at: string }[] };
+  as_of: string; date: string; prices: Record<string, { last: number; open: number; high: number; low: number; prev?: number }>;
+  mine: { cash: number; value: number; holdings: { symbol: string; qty: number; entry: number; last: number; stop: number; day?: string; pnl: number }[]; requests: { symbol: string; side: string; qty: number | null; status: string; note: string; created_at: string; entry?: number | null }[] };
 };

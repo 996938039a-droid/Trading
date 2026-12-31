@@ -179,3 +179,18 @@ def test_holding_at_its_stop_warns_once():
     for _ in range(2):
         runner.watch_holdings(store, Client(), config.load(), {"A": 1}, NOW, say=said.append)
     assert sum("below your stop" in s for s in said) >= 1
+
+
+def test_a_chart_asked_for_in_the_app_is_built_and_published(tmp_path):
+    from engine import live
+    from engine.paper import manual
+
+    store = Store()
+    market(store)
+    env.ENV.write_text("")
+    manual.add(store, [{"id": "c", "symbol": "UP", "side": "chart", "created_at": NOW.isoformat()}])
+    said = []
+    live.chart_pages(store, CONFIG, tmp_path, NOW, say=said.append)
+    page = json.loads((tmp_path / "publish" / "stock_UP.json").read_text())
+    assert page["bars"] and page["plan"]["stop"] < page["plan"]["target"] and not said
+    assert store.query("select status from paper_requests") == [("done",)]

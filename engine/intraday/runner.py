@@ -203,6 +203,20 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
     return 0
 
 
+def five_minute(bars: list[dict]) -> list[list]:
+    """Today's candles in 5-minute steps: [India clock time as seconds, open, high, low, close, volume]."""
+    out = []
+    for b in bars:
+        moment = b["ts"].replace(minute=b["ts"].minute - b["ts"].minute % 5, second=0, tzinfo=timezone.utc)
+        key = int(moment.timestamp())    # the chart draws these as they read on an India clock
+        if out and out[-1][0] == key:
+            row = out[-1]
+            row[2], row[3], row[4], row[5] = max(row[2], b["high"]), min(row[3], b["low"]), b["close"], row[5] + b["volume"]
+        else:
+            out.append([key, b["open"], b["high"], b["low"], b["close"], b["volume"]])
+    return out
+
+
 def ideas(config: dict, bars: dict, result: dict, now: datetime) -> dict:
     """Today's candidates as levels a person can check: buy above the opening range, stop below it."""
     rules = config["rules"]["desks"]["intraday"]
@@ -216,7 +230,8 @@ def ideas(config: dict, bars: dict, result: dict, now: datetime) -> dict:
                  else "above the range" if last > found["high"] else "below the stop" if last <= found["low"] else "waiting")
         out.append({"symbol": symbol, "buy_above": found["high"], "stop": found["low"],
                     "target": found["high"] + rules["target_r"] * (found["high"] - found["low"]), "price": last,
-                    "state": state, "gap_pct": found["gap_pct"], "relative_volume": found["relative_volume"]})
+                    "state": state, "gap_pct": found["gap_pct"], "relative_volume": found["relative_volume"],
+                    "bars5": five_minute(closed)})
     out.sort(key=lambda i: (i["state"] != "above the range", i["state"] != "waiting", -i["relative_volume"]))
     return {"as_of": now.isoformat(), "date": str(now.date()), "no_entry_after": rules["no_entry_after"],
             "exit_at": rules["exit_at"], "ideas": out[:25]}

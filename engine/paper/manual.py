@@ -5,7 +5,7 @@ that was already known when it was made. Nothing reaches a broker.
 """
 
 import json
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from engine import control
@@ -24,13 +24,26 @@ def add(store: Store, rows: list[dict]) -> int:
     known = {r[0] for r in store.query("select id from paper_requests")}
     fresh = []
     for row in rows:
-        if str(row["id"]) in known or row.get("side") not in ("buy", "sell", "cancel", "update"):
+        if str(row["id"]) in known or row.get("side") not in ("buy", "sell", "cancel", "update", "chart"):
             continue
         made = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
         fresh.append({"id": str(row["id"]), "symbol": str(row["symbol"]).upper(), "side": row["side"], "qty": row.get("qty"),
                       "stop": row.get("stop"), "target": row.get("target"), "created_at": utc(made),
                       "status": "waiting", "note": ""})
+        if row["side"] == "buy" and row.get("entry") and row.get("trigger_when") in ("above", "below"):
+            days = row.get("valid_days")
+            store.put("paper_triggers", [{"id": str(row["id"]), "entry": row["entry"], "trigger_when": row["trigger_when"],
+                                          "valid_days": 5 if days is None else days}])
     return store.put("paper_requests", fresh)
+
+
+def sessions_since(made: datetime, today: date, holidays: set) -> int:
+    """Trading days after the day a request was made, up to and including today."""
+    day, count = made.replace(tzinfo=timezone.utc).astimezone(IST).date(), 0
+    while day < today:
+        day += timedelta(days=1)
+        count += day.weekday() < 5 and str(day) not in holidays
+    return count
 
 
 def from_file(store: Store, data_dir: Path) -> int:
@@ -87,6 +100,7 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
         start = utc(datetime.combine(day, opens, IST))
         for key, symbol, side, qty, stop, target, made in store.query(
                 "select id, symbol, side, qty, stop, target, created_at from paper_requests where status = 'waiting' "
+                "and side in ('buy', 'sell', 'update') and id not in (select id from paper_triggers) "
                 "and created_at < ? order by created_at, id", start):
             found = broker.bar(store, symbol, day, cutoff)
             if found is None:
@@ -211,13 +225,42 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
         elif q["last"] >= p["target"]:
             sell(symbol, q["last"], "target")
 
-    for key, symbol, side, qty, stop, target in store.query(
-            "select id, symbol, side, qty, stop, target from paper_requests where status = 'waiting' "
-            "and side in ('buy', 'sell', 'update') and created_at >= ? and created_at <= ? order by created_at, id",
-            opened, utc(now)):
+    holidays = set(config["data"]["holidays"])
+    exit_at = time.fromisoformat(config["rules"]["desks"]["intraday"]["exit_at"])
+    # holdings bought by approving an intraday idea are sold the same day
+    for symbol in list(held):
+        q = quotes.get(symbol)
+        if q and held[symbol]["day"] == today and now.astimezone(IST).time() >= exit_at and store.query(
+                "select count(*) from paper_requests where symbol = ? and note like 'live intraday%' and created_at >= ?",
+                symbol, utc(datetime.combine(today, time.min, IST)))[0][0]:
+            sell(symbol, q["last"], "end of day")
+            changed = True
+
+    for key, symbol, side, qty, stop, target, made, entry_at, when, valid in store.query(
+            "select r.id, symbol, side, qty, stop, target, created_at, entry, trigger_when, valid_days "
+            "from paper_requests r left join paper_triggers t on t.id = r.id where status = 'waiting' "
+            "and side in ('buy', 'sell', 'update') and created_at <= ? order by created_at, r.id", utc(now)):
+        intraday = False
+        if entry_at:
+            intraday = valid == 0
+            if sessions_since(made, today, holidays) > valid:
+                finish(key, "cancelled", "your entry price was not reached in time")
+                changed = True
+                continue
+        elif made < opened:
+            continue          # made before today's open: the morning run fills it at the open
         q = quotes.get(symbol)
         if not q:
             continue
+        if entry_at:
+            reached = q["last"] >= entry_at if when == "above" else q["last"] <= entry_at
+            # a jump far past a breakout level is not chased
+            if not reached or (when == "above" and q["last"] > entry_at * 1.01):
+                continue
+            if intraday and now.astimezone(IST).time() >= time.fromisoformat(config["rules"]["desks"]["intraday"]["no_entry_after"]):
+                finish(key, "cancelled", "too late in the day for an intraday buy")
+                changed = True
+                continue
         changed = True
         if side == "update":
             if symbol not in held or not stop or not target:
@@ -276,7 +319,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
                         "sessions": 0, "charges": fee, "last": q["last"], "high": price}
         store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": today, "side": "buy", "qty": qty,
                                    "price": price, "charges": fee}])
-        finish(key, "filled", f"live, {qty} at {price:.2f}")
+        finish(key, "filled", f"live{' intraday,' if intraday else ','} {qty} at {price:.2f}")
         done.append(f"Fake bought {qty} {symbol} at {price:,.2f}.")
 
     if changed:

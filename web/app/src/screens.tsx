@@ -15,6 +15,7 @@ export function Today() {
     <>
       <h1>{t.headline}</h1>
       <Updated at={t.as_of} />
+      <p className="notice">Practice only: these swing rules lost money when tested on 2011 to 2026. <a href="#performance">See the test.</a></p>
       {t.paused && <p className="notice">New signals are paused (kill switch).</p>}
       <div className="grid">
         <Card title={<Term word="market mood">Market mood</Term>}>

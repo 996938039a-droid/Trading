@@ -223,6 +223,9 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
     words = {"up": "Markets are rising", "down": "Markets are falling", "sideways": "Markets are moving sideways",
              "panic": "Markets are in panic"}
     headline = f"{words.get(mood, 'Market mood is unknown')}, and {signals} swing idea{'' if signals == 1 else 's'} passed."
+    if signals:
+        passing = sum(bool(c["passes"]) for c in cards if c["status"] == "signal")
+        headline += f" The simulator passes {passing} of them."
     flows = records(store, "select date, category, arg_max(net, published_at) from flows where published_at <= ? "
                     "and category in ('FII', 'DII') and date >= ? group by date, category order by date",
                     "date category net", cutoff, now.date() - timedelta(days=45))

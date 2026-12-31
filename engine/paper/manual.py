@@ -17,6 +17,7 @@ from engine.ingest.store import Store, utc
 from . import broker
 
 GIVE_UP_SESSIONS = 5
+TERMS = {"intraday": "Intraday", "swing": "Swing", "long": "Long term"}
 
 
 def add(store: Store, rows: list[dict]) -> int:
@@ -34,7 +35,27 @@ def add(store: Store, rows: list[dict]) -> int:
             days = row.get("valid_days")
             store.put("paper_triggers", [{"id": str(row["id"]), "entry": row["entry"], "trigger_when": row["trigger_when"],
                                           "valid_days": 5 if days is None else days}])
+        if row["side"] == "buy" and row.get("term") in TERMS:
+            store.put("paper_terms", [{"id": str(row["id"]), "term": row["term"]}])
     return store.put("paper_requests", fresh)
+
+
+def term_of(store: Store, symbol: str) -> str | None:
+    """The kind of trade behind your latest filled buy of this stock, if one was chosen."""
+    found = store.query("select t.term, g.valid_days from paper_requests r left join paper_terms t on t.id = r.id "
+                        "left join paper_triggers g on g.id = r.id where r.symbol = ? and r.side = 'buy' "
+                        "and r.status = 'filled' order by r.created_at desc limit 1", symbol)
+    if not found:
+        return None
+    term, days = found[0]
+    return term or (None if days is None else "intraday" if days == 0 else "swing")
+
+
+def label(store: Store, config: dict, desk: str, symbol: str) -> str:
+    """What to call a holding's trade on screens and in alerts."""
+    if desk == config["paper"]["my_desk"]:
+        return TERMS.get(term_of(store, symbol), "Own buy")
+    return TERMS.get(config["strategies"]["daily"].get(desk, {}).get("term"), "Swing")
 
 
 def sessions_since(made: datetime, today: date, holidays: set) -> int:
@@ -209,7 +230,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
                                    "price": price, "charges": fee}])
         store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": today,
                                     "qty": p["qty"], "entry": p["entry"], "exit": price, "why": why, "pnl": pnl}])
-        done.append(f"Fake sold {p['qty']} {symbol} at {price:,.2f} ({why}), result Rs {pnl:+,.0f}.")
+        done.append(f"[{label(store, config, desk, symbol)}] Fake sold {p['qty']} {symbol} at {price:,.2f} ({why}), result Rs {pnl:+,.0f}.")
 
     # stops and targets first: a price already reached counts before anything asked for now
     for symbol in list(held):
@@ -227,12 +248,11 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
 
     holidays = set(config["data"]["holidays"])
     exit_at = time.fromisoformat(config["rules"]["desks"]["intraday"]["exit_at"])
-    # holdings bought by approving an intraday idea are sold the same day
+    # intraday buys are sold the same day, or at the first price seen afterwards
     for symbol in list(held):
         q = quotes.get(symbol)
-        if q and held[symbol]["day"] == today and now.astimezone(IST).time() >= exit_at and store.query(
-                "select count(*) from paper_requests where symbol = ? and note like 'live intraday%' and created_at >= ?",
-                symbol, utc(datetime.combine(today, time.min, IST)))[0][0]:
+        due = held[symbol]["day"] < today or now.astimezone(IST).time() >= exit_at
+        if q and due and term_of(store, symbol) == "intraday":
             sell(symbol, q["last"], "end of day")
             changed = True
 
@@ -240,9 +260,9 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
             "select r.id, symbol, side, qty, stop, target, created_at, entry, trigger_when, valid_days "
             "from paper_requests r left join paper_triggers t on t.id = r.id where status = 'waiting' "
             "and side in ('buy', 'sell', 'update') and created_at <= ? order by created_at, r.id", utc(now)):
-        intraday = False
+        chosen = store.query("select term from paper_terms where id = ?", key)
+        intraday = valid == 0 or bool(chosen) and chosen[0][0] == "intraday"
         if entry_at:
-            intraday = valid == 0
             if sessions_since(made, today, holidays) > valid:
                 finish(key, "cancelled", "your entry price was not reached in time")
                 changed = True
@@ -320,7 +340,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
         store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": today, "side": "buy", "qty": qty,
                                    "price": price, "charges": fee}])
         finish(key, "filled", f"live{' intraday,' if intraday else ','} {qty} at {price:.2f}")
-        done.append(f"Fake bought {qty} {symbol} at {price:,.2f}.")
+        done.append(f"[{label(store, config, desk, symbol)}] Fake bought {qty} {symbol} at {price:,.2f}.")
 
     if changed:
         store.query("delete from paper_positions where desk = ?", desk)

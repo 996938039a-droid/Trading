@@ -227,3 +227,14 @@ def test_an_intraday_approval_is_sold_the_same_day_and_an_old_one_expires():
     manual.add(store, [request("2", "buy", at(SIGNAL, 10), 10, symbol="B", entry=104.0, trigger_when="above", valid_days=1)])
     manual.tick(store, CONFIG, {}, at(D2, 11), **quiet)
     assert store.query("select status from paper_requests where id = '2'") == [("cancelled",)]
+
+
+def test_a_buy_carries_its_trade_type_and_an_intraday_one_is_sold_the_same_day():
+    for term, name, sold_same_day in (("intraday", "Intraday", True), (None, "Own buy", False)):
+        store = Store()
+        market(store)
+        manual.add(store, [request("1", "buy", at(D2, 10), 10, term=term)])
+        [bought] = manual.tick(store, CONFIG, {"A": quote(104.0)}, at(D2, 11), **quiet)
+        assert bought.startswith(f"[{name}] Fake bought") and manual.label(store, CONFIG, "mine", "A") == name
+        later = manual.tick(store, CONFIG, {"A": quote(105.0)}, at(D2, 15).replace(minute=11), **quiet)
+        assert bool(later) == sold_same_day

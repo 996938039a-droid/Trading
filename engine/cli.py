@@ -131,7 +131,7 @@ def alert_ideas(store: Store, now: datetime, say) -> None:
     """One notification after the morning run."""
     ideas = [r[0] for r in store.query("select symbol from scan_results where desk = 'swing' and status = 'signal' "
                                        "and date = ? order by total desc", now.date())]
-    text = f"Morning run done. {len(ideas)} swing ideas" + (f": {', '.join(ideas[:6])}" if ideas else "") + "."
+    text = f"[Swing] Morning run done. {len(ideas)} swing ideas" + (f": {', '.join(ideas[:6])}" if ideas else "") + "."
     telegram.once(store, f"morning-{now.date()}", text, now, say=say, path="desks")
 
 
@@ -142,13 +142,13 @@ def take_from_app(store: Store, say) -> None:
     cloud.pull_reports(say=say)
 
 
-def alert_fills(store: Store, now: datetime) -> None:
+def alert_fills(store: Store, config: dict, now: datetime) -> None:
     """One phone alert for each fake buy and sale."""
     for desk, symbol, day, side, qty, price in store.query(
             "select desk, symbol, date, side, qty, price from paper_fills where date >= ? order by date",
             now.date() - timedelta(days=4)):
         telegram.once(store, f"fill-{desk}-{symbol}-{day}-{side}",
-                      f"Fake {side} {qty} {symbol} at {price:,.2f} ({desk} desk, {day})", now, say=say)
+                      f"[{manual.label(store, config, desk, symbol)}] Fake {side} {qty} {symbol} at {price:,.2f} ({desk} desk, {day})", now, say=say)
 
 
 def main(argv: list[str] | None = None, client: KiteClient | None = None, store: Store | None = None) -> int:
@@ -283,7 +283,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             problems = broker.reconcile(store, loaded)
             for line in problems:
                 say(f"LEDGER: {line}")
-            alert_fills(store, now)
+            alert_fills(store, loaded, now)
             alert_ideas(store, now, say)
             jobs.publish(store, loaded, now, DATA_DIR, say=say)
             if problems or failed:

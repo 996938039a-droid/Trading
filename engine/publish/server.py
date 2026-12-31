@@ -89,6 +89,8 @@ class Handler(SimpleHTTPRequestHandler):
                        "stop": float(body["stop"]) if body.get("stop") else None,
                        "target": float(body["target"]) if body.get("target") else None,
                        "created_at": datetime.now(IST).isoformat()}   # set here, so it cannot be backdated
+                if body.get("term") in ("intraday", "swing", "long"):
+                    row |= {"term": body["term"]}
                 if body.get("entry") and body.get("trigger_when") in ("above", "below"):
                     row |= {"entry": float(body["entry"]), "trigger_when": body["trigger_when"],
                             "valid_days": int(body.get("valid_days", 5))}

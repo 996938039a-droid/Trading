@@ -12,7 +12,7 @@ from engine.strategies import board, levels
 from engine.alerts import push
 from engine.ingest.store import Store, utc
 from engine.news import reports
-from engine.paper import broker
+from engine.paper import broker, manual
 from engine.screeners import screen
 from engine.simulate import engine as simulator, paths
 
@@ -137,9 +137,9 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
 
 def requests_shown(store: Store) -> list[dict]:
     """Your recent fake orders, newest first, with the entry price of any that are waiting for one."""
-    return records(store, "select symbol, side, qty, status, note, created_at, entry, trigger_when from paper_requests r "
-                   "left join paper_triggers t on t.id = r.id where side != 'chart' order by created_at desc limit 30",
-                   "symbol side qty status note created_at entry trigger_when")
+    return records(store, "select symbol, side, qty, status, note, created_at, entry, trigger_when, term from paper_requests r "
+                   "left join paper_triggers t on t.id = r.id left join paper_terms k on k.id = r.id where side != 'chart' order by created_at desc limit 30",
+                   "symbol side qty status note created_at entry trigger_when term")
 
 
 def portfolio(store: Store, config: dict, market, cutoff) -> dict:
@@ -161,7 +161,7 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
             "curve": [{"date": d, "value": v, "nifty": start * nifty[d] / base if base and d in nifty else None}
                       for d, v in curve],
             "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
-                          "target": p["target"] if math.isfinite(p["target"]) else None, "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"])}
+                          "target": p["target"] if math.isfinite(p["target"]) else None, "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"]), "term": manual.label(store, config, desk, s)}
                          for s, p in held.items()],
             "waiting": records(store, "select symbol, signal_day, score from paper_orders where desk = ? and "
                                "status = 'waiting' order by score desc", "symbol signal_day score", desk),

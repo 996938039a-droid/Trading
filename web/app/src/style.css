@@ -137,3 +137,4 @@ th:not(:first-child), td:not(:first-child) { text-align:right; }
 }
 .card p.now { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; margin:.1rem 0 .5rem; } .now b { font-size:1.35rem; }
 .row p.now { margin:0; justify-content:flex-end; }
+.tag.term-intraday { color:var(--orange); } .tag.term-long { color:var(--violet); } .tag.term-own { color:var(--muted); }

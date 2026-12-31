@@ -52,7 +52,7 @@ export async function setPaused(paused: boolean): Promise<void> {
   if (!data?.length) throw new Error("Not saved: this account is not the owner.");
 }
 
-export type FakeOrder = { symbol: string; side: "buy" | "sell" | "cancel" | "update" | "chart"; qty?: number; stop?: number; target?: number; entry?: number; trigger_when?: "above" | "below"; valid_days?: number; created_at?: string };
+export type FakeOrder = { symbol: string; side: "buy" | "sell" | "cancel" | "update" | "chart"; qty?: number; stop?: number; target?: number; entry?: number; trigger_when?: "above" | "below"; valid_days?: number; term?: "intraday" | "swing" | "long"; created_at?: string };
 
 /** Asks the computer to fill a fake order at the next market open. It never reaches a broker. */
 export async function fakeOrder(order: FakeOrder): Promise<void> {

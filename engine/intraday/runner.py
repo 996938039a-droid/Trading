@@ -13,6 +13,7 @@ from engine.ingest import candles, instruments
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.kite import KiteError, SessionExpired
+from engine.paper import manual
 from engine.paper.broker import previous_session
 from engine.regime import history as regime_history
 from engine.screeners.market import Market
@@ -99,10 +100,10 @@ def strategy_equity(store: Store, config: dict, name: str, day: date) -> float:
 
 def record(store: Store, name: str, title: str, today: date, result: dict, now: datetime, say) -> None:
     for symbol, p in result["open"].items():
-        telegram.once(store, f"in-{name}-{today}-{symbol}", f"{title}: fake buy {p['qty']} {symbol} at {p['entry']:,.2f}, "
+        telegram.once(store, f"in-{name}-{today}-{symbol}", f"[Intraday] {title}: fake buy {p['qty']} {symbol} at {p['entry']:,.2f}, "
                       f"stop {p['stop']:,.2f}, target {p['target']:,.2f}", now, say=say)
     for t in result["trades"]:
-        telegram.once(store, f"out-{name}-{today}-{t['symbol']}", f"{title}: fake sell {t['symbol']} at {t['exit']:,.2f} "
+        telegram.once(store, f"out-{name}-{today}-{t['symbol']}", f"[Intraday] {title}: fake sell {t['symbol']} at {t['exit']:,.2f} "
                       f"({t['why']}), result Rs {t['pnl']:+,.0f}", now, say=say)
     store.query("delete from intraday_strategy_trades where strategy = ? and day = ?", name, today)
     store.put("intraday_strategy_trades", [{k: v for k, v in t.items() if k not in ("stop", "target")} |
@@ -264,16 +265,16 @@ def watch_holdings(store: Store, client, config: dict, tokens: dict, now: dateti
                 ("near", f"{symbol} is at {price:,.2f}, close to your stop {stop:,.2f}") if price <= stop * 1.01 else \
                 ("target", f"{symbol} is at {price:,.2f}, at or above your target {target:,.2f}") if price >= target else None
         if found:
-            telegram.once(store, f"hold-{today}-{desk}-{symbol}-{found[0]}", f"{found[1]} ({desk} account).", now,
+            telegram.once(store, f"hold-{today}-{desk}-{symbol}-{found[0]}", f"[{manual.label(store, config, desk, symbol)}] {found[1]} ({desk} account).", now,
                           say=say, path=f"stock/{symbol}")
 
 
 def report(store: Store, today: date, result: dict, now: datetime, say) -> None:
     for symbol, p in result["open"].items():
-        telegram.once(store, f"in-{today}-{symbol}", f"Fake buy {p['qty']} {symbol} at {p['entry']:,.2f}, "
+        telegram.once(store, f"in-{today}-{symbol}", f"[Intraday] Fake buy {p['qty']} {symbol} at {p['entry']:,.2f}, "
                       f"stop {p['stop']:,.2f}, target {p['target']:,.2f}", now, say=say)
     for t in result["trades"]:
-        telegram.once(store, f"out-{today}-{t['symbol']}", f"Fake sell {t['symbol']} at {t['exit']:,.2f} ({t['why']}), "
+        telegram.once(store, f"out-{today}-{t['symbol']}", f"[Intraday] Fake sell {t['symbol']} at {t['exit']:,.2f} ({t['why']}), "
                       f"result Rs {t['pnl']:+,.0f}", now, say=say)
     if result["halted"]:
         telegram.once(store, f"halt-{today}", f"Intraday desk stopped for today: {result['halted']}.", now, say=say)

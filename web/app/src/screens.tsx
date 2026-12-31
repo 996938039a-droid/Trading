@@ -51,7 +51,7 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
   const when = intraday || price_ < entry ? "above" : "below";
   const approve = () => {
     say("Sending…");
-    fakeOrder({ symbol, side: "buy", qty: shares, entry: Math.round(entry * 100) / 100, trigger_when: when, valid_days: intraday ? 0 : 5,
+    fakeOrder({ symbol, side: "buy", qty: shares, entry: Math.round(entry * 100) / 100, trigger_when: when, valid_days: intraday ? 0 : 5, term: intraday ? "intraday" : "swing",
       ...(stop && target ? { stop: Math.round(stop * 100) / 100, target: Math.round(target * 100) / 100 } : {}) })
       .then(() => say(`Approved. ${shares} shares are fake bought when the price ${when === "above" ? "rises" : "falls"} to ${price(entry)}${intraday ? " today, and sold by 3:10" : ", within 5 trading days"}. Nothing real is ordered.`), (e: Error) => say(e.message));
   };
@@ -100,6 +100,11 @@ function Now({ symbol, close }: { symbol: string; close?: number }) {
     <p className="now"><b>₹{price(last)}</b>{change != null && <span className={tone(change)}>{signed(change, "%", 2)} today</span>}
       <span className="muted">{q ? (fresh ? "live" : `at ${live!.as_of.slice(11, 16)}`) : "last close"}</span></p>
   );
+}
+
+const TERM_NAMES: Record<string, string> = { intraday: "Intraday", swing: "Swing", long: "Long term" };
+function TermTag({ term }: { term?: string | null }) {
+  return term ? <span className={`tag term-${term.split(" ")[0].toLowerCase()}`}>{TERM_NAMES[term] ?? term}</span> : null;
 }
 
 export function Today() {
@@ -263,7 +268,7 @@ function Holding() {
     <Card wide title="Your open fake trades">
       {holdings.map((h: Any) => {
         const last = live?.prices[h.symbol]?.last ?? h.last;
-        return <div className="row" key={h.symbol}><span><b>{stockLink(h.symbol)}</b><br /><span className="muted">{h.qty} at {price(h.entry)}, now {price(last)}</span></span><span className="end"><b className={tone(last - h.entry)}>{gain(h.qty * (last - h.entry))}</b><SellButton symbol={h.symbol} /></span></div>;
+        return <div className="row" key={h.symbol}><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /><br /><span className="muted">{h.qty} at {price(h.entry)}, now {price(last)}</span></span><span className="end"><b className={tone(last - h.entry)}>{gain(h.qty * (last - h.entry))}</b><SellButton symbol={h.symbol} /></span></div>;
       })}
       {!holdings.length && <p className="muted">You hold nothing. A Sell button shows here after a fake buy.</p>}
     </Card>
@@ -461,10 +466,11 @@ function FakeBuy({ s, mine, live }: { s: Any; mine?: Plan; live?: number }) {
   const [auto, setAuto] = useState(true);
   const [said, say] = useState("");
   const [busy, setBusy] = useState(false);
+  const [term, setTerm] = useState<"swing" | "intraday" | "long">("swing");
   const send = (side: "buy" | "sell" | "cancel" | "update") => {
     setBusy(true);
     const exits = (side === "update" || (side === "buy" && auto)) && exit?.stop ? { stop: exit.stop, target: exit.target } : {};
-    fakeOrder({ symbol: s.symbol, side, ...(side === "buy" ? { qty } : {}), ...exits })
+    fakeOrder({ symbol: s.symbol, side, ...(side === "buy" ? { qty, term } : {}), ...exits })
       .then(() => say(side === "cancel" ? "Waiting orders for this stock will be cancelled." : side === "update" && !live ? "Recorded. It applies when live prices start in market hours, or else at the next open."
         : live ? `Fake ${side} sent. It fills at the live price within a minute. Check Portfolio, My fake trades.`
           : `Fake ${side} recorded, not filled yet: your computer is not sending live prices. It fills when they start in market hours today, or else at the next open.`),
@@ -476,7 +482,8 @@ function FakeBuy({ s, mine, live }: { s: Any; mine?: Plan; live?: number }) {
       <label>Shares <input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value))))} /></label>
       {s.facts?.close && <p className="muted">About {rupees(qty * s.facts.close)} at the last close.</p>}
       {exit?.stop && <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sell automatically at {mine ? "my" : "the"} stop {price(exit.stop)} or target {price(exit.target)}</label>}
-      {held && <p><b>You hold {held.qty}</b> bought at {price(held.entry)}{held.stop ? `, stop ${price(held.stop)}` : ""}.</p>}
+      {!held && <label>Type of trade <select value={term} onChange={(e) => setTerm(e.target.value as typeof term)}><option value="swing">Swing (days to weeks)</option><option value="intraday">Intraday (sold by 3:10)</option><option value="long">Long term (months)</option></select></label>}
+      {held && <p><b>You hold {held.qty}</b> <TermTag term={held.term} /> bought at {price(held.entry)}{held.stop ? `, stop ${price(held.stop)}` : ""}.</p>}
       <div className="actions">
         {!held && <button className="primary" disabled={busy} onClick={() => send("buy")}>{live ? `Fake buy now at about ${price(live)}` : "Fake buy"}</button>}
         {held && <button className="primary" disabled={busy} onClick={() => send("sell")}>{live ? `Fake sell now at about ${price(live)}` : "Fake sell"}</button>}
@@ -603,7 +610,7 @@ export function Portfolio() {
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
           <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
-          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}{d.desk === "mine" && <><br /><SellButton symbol={h.symbol} /></>}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop ? h.stop.toFixed(2) : "none"}</td><td data-label="Result" className={tone(h.pnl)}>{gain(h.pnl)}</td><td data-label="%" className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
+          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)} <TermTag term={h.term} />{d.desk === "mine" && <><br /><SellButton symbol={h.symbol} /></>}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop ? h.stop.toFixed(2) : "none"}</td><td data-label="Result" className={tone(h.pnl)}>{gain(h.pnl)}</td><td data-label="%" className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
           {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
           {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
         </div>
@@ -619,8 +626,8 @@ function MyOrders({ processed }: { processed: Any[] }) {
   return (
     <>
       {error && <p className="notice">{error}</p>}
-      {pending.filter((o) => o.side !== "chart").map((o, i) => <div className="row" key={i}><span>{o.side} {o.qty ?? ""} {stockLink(o.symbol)}<br /><span className="muted">sent, not yet picked up by your computer</span></span></div>)}
-      {processed.map((r, i) => <div className="row" key={`p${i}`}><span>{r.side} {r.qty ?? ""} {stockLink(r.symbol)}<br /><span className="muted">{r.status === "waiting" && r.entry ? `waiting for ${price(r.entry)}` : r.status}{r.note ? `: ${r.note}` : ""}</span></span>
+      {pending.filter((o) => o.side !== "chart").map((o, i) => <div className="row" key={i}><span>{o.side} {o.qty ?? ""} {stockLink(o.symbol)} <TermTag term={o.term} /><br /><span className="muted">sent, not yet picked up by your computer</span></span></div>)}
+      {processed.map((r, i) => <div className="row" key={`p${i}`}><span>{r.side} {r.qty ?? ""} {stockLink(r.symbol)} <TermTag term={r.term} /><br /><span className="muted">{r.status === "waiting" && r.entry ? `waiting for ${price(r.entry)}` : r.status}{r.note ? `: ${r.note}` : ""}</span></span>
         {r.status === "waiting" && <button className="small" onClick={() => fakeOrder({ symbol: r.symbol, side: "cancel" }).catch(() => undefined)}>Cancel</button>}</div>)}
       {!pending.length && !processed.length && <p className="muted">None yet. Open a stock from Desks and press Fake buy.</p>}
     </>

@@ -322,7 +322,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             if not live.wait_for_sign_in(client, loaded, say=say):
                 return 0
             try:
-                intraday.live(store, client, loaded, say=say, sleep=live.sleeper(store, client, loaded, DATA_DIR, say=say))
+                intraday.live(store, client, loaded, say=say, sleep=live.sleeper(store, client, loaded, DATA_DIR, say=say),
+                              show=lambda found: live.send("intraday", found, DATA_DIR, say=say))
             except ValueError as error:
                 say(f"Intraday desk not run: {error}")
             live.watch(store, client, loaded, DATA_DIR, say=say)

@@ -191,3 +191,17 @@ def test_live_prices_wait_for_your_sign_in_and_give_up_at_the_close():
                                  notify=lambda: shown.append(1))
     assert shown == [1]
     assert not live.wait_for_sign_in(Client(), CONFIG, say=lambda s: None, clock=lambda: at(D2, 16))
+
+
+def test_a_stop_change_applies_at_once_and_ignores_earlier_prices():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(SIGNAL, 12), 10, stop=90.0, target=200.0)])
+    settle(store, at(D2, 8))
+    manual.add(store, [request("2", "update", at(D2, 11), stop=100.0, target=150.0)])
+    manual.tick(store, CONFIG, {"A": quote(104.0, low=95.0)}, at(D2, 11).replace(minute=1), **quiet)
+    assert broker.positions(store, "mine")["A"]["stop"] == 100.0
+    manual.tick(store, CONFIG, {"A": quote(104.0, low=95.0)}, at(D2, 12), **quiet)
+    assert "A" in broker.positions(store, "mine")           # the low of 95 came before the change
+    manual.add(store, [request("3", "update", at(D2, 13), stop=120.0, target=150.0)])
+    assert "not changed" in manual.tick(store, CONFIG, {"A": quote(104.0)}, at(D2, 13).replace(minute=1), **quiet)[0]

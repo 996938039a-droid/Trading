@@ -1,10 +1,18 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { cloud } from "./data.ts";
-import { Desks, Health, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Strategies, Today } from "./screens.tsx";
+import { Buy, Desks, Health, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Strategies, Today } from "./screens.tsx";
 import "./style.css";
 
-const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Desks"], ["portfolio", "Portfolio"], ["journal", "Journal"],
+const ICONS: Record<string, string> = {
+  today: "M3 11l9-8 9 8M5 10v10h14V10", strategies: "M4 20V10m6 10V4m6 16v-7m4 7H2", desks: "M12 3a6 6 0 00-3 11v3h6v-3a6 6 0 00-3-11zM9 21h6",
+  portfolio: "M4 7h16v13H4zM9 7V4h6v3M4 12h16", buy: "M12 5v14M5 12h14", journal: "M6 3h12v18H6zM9 8h6M9 12h6",
+  macro: "M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18M12 3a9 9 0 100 18 9 9 0 000-18z", scenario: "M9 3h6M10 3v6l-5 10h14L14 9V3",
+  performance: "M3 17l6-6 4 4 8-9M15 6h6v6", health: "M6 3h9l4 4v14H6zM9 13h6M12 10v6", settings: "M4 7h10m4 0h2M4 17h4m4 0h8M14 4v6M8 14v6", more: "M5 12h.01M12 12h.01M19 12h.01",
+};
+const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
+
+const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Ideas"], ["portfolio", "Portfolio"], ["buy", "Buy a stock"], ["journal", "Journal"],
   ["macro", "Macro and news"], ["scenario", "Scenario lab"], ["performance", "Performance"], ["health", "Reports and data"], ["settings", "Settings"]];
 
 function route() {
@@ -21,14 +29,15 @@ function App() {
     return () => removeEventListener("hashchange", move);
   }, []);
   const screen = page === "stock" && arg ? <Stock symbol={arg} /> : page === "scenario" ? <Scenario symbol={arg} />
-    : page === "strategies" ? <Strategies name={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
+    : page === "strategies" ? <Strategies name={arg} /> : page === "buy" ? <Buy key={arg ?? ""} pick={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
     : page === "macro" ? <Macro /> : page === "performance" ? <Performance /> : page === "health" ? <Health />
     : page === "settings" ? <Settings /> : <Today />;
   return (
     <>
       <nav className={more ? "more" : ""}>
-        {MENU.map(([k, n], i) => <a key={k} href={`#${k}`} className={`${page === k ? "on" : ""} ${i > 3 ? "extra" : ""}`}>{n}</a>)}
-        <button className="more-button" onClick={() => setMore(!more)}>More</button>
+        <span className="brand">Trading<small>fake money practice</small></span>
+        {MENU.map(([k, n], i) => <a key={k} href={`#${k}`} className={`${page === k ? "on" : ""} ${i > 4 ? "extra" : ""}`}><Icon name={k} /><span>{n}</span></a>)}
+        <button className="more-button" onClick={() => setMore(!more)}><Icon name="more" /><span>More</span></button>
       </nav>
       <main><p className="fake">Fake money only</p>{screen}</main>
     </>

@@ -30,7 +30,15 @@ def symbols(store: Store, data_dir: Path) -> list[str]:
     found = {p.stem.removeprefix("stock_") for p in (data_dir / "publish").glob("stock_*.json")}
     found |= {r[0] for r in store.query("select symbol from paper_positions union "
                                         "select symbol from paper_requests where status = 'waiting'")}
+    try:
+        found |= {i["symbol"] for i in intraday_ideas(data_dir)["ideas"]}
+    except (OSError, ValueError, KeyError):
+        pass
     return sorted(found)
+
+
+def intraday_ideas(data_dir: Path) -> dict:
+    return json.loads((data_dir / "publish" / "intraday.json").read_text(encoding="utf-8"))
 
 
 def quotes(client, wanted: list[str]) -> dict:
@@ -59,12 +67,19 @@ def document(store: Store, config: dict, prices: dict, now: datetime) -> dict:
                      "requests": requests}}
 
 
-def publish(data: dict, data_dir: Path, request=cloud.call) -> None:
+def send(name: str, data: dict, data_dir: Path, say=print) -> None:
+    try:
+        publish(data, data_dir, name=name)
+    except (cloud.CloudError, OSError) as error:
+        say(f"  {name} not sent online: {error}")
+
+
+def publish(data: dict, data_dir: Path, request=cloud.call, name: str = "live") -> None:
     body = json.dumps(data, default=str)
     (data_dir / "publish").mkdir(parents=True, exist_ok=True)
-    (data_dir / "publish" / "live.json").write_text(body, encoding="utf-8")
+    (data_dir / "publish" / f"{name}.json").write_text(body, encoding="utf-8")
     if cloud.settings():
-        request("POST", "documents?on_conflict=name", [{"name": "live", "data": json.loads(body), "updated_at": data["as_of"]}],
+        request("POST", "documents?on_conflict=name", [{"name": name, "data": json.loads(body), "updated_at": data["as_of"]}],
                 "resolution=merge-duplicates,return=minimal")
 
 

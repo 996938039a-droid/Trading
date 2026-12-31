@@ -18,6 +18,34 @@ SAYS = {
     "prior_high": "A break of yesterday's high on a burst of volume.",
     "mine": "What you asked to fake buy and sell.",
 }
+RULES = {
+    "current": ["Looks at: the 500 most traded stocks.", "Trend: price above its 50-day average, and that above the 200-day.",
+                "Strength: rose more than 70 in 100 stocks over three months.", "Buy when: it breaks its 20-day high on 1.5 times usual volume, or dips to its 20-day average and holds. The total score must be 65 or more.",
+                "Stop: 2 usual daily moves below. Target: twice the risk. The stop rises as the price rises.", "Sell after 20 trading days if neither is reached. Half size when the market is falling."],
+    "patient": ["The same ideas as the current rules, with four changes.", "Only while the market is rising.", "Only the strongest 10 in 100 stocks.",
+                "Wider stop (3 usual daily moves) and a target 3 times the risk, with no rising stop.", "Held up to 60 trading days."],
+    "vcp": ["Trend: price above the 50, 150 and 200-day averages in that order, the 200-day rising, near the year's high.",
+            "Pattern: three 10-day ranges, each tighter than the one before, on quieter volume.", "Buy when: it closes above the last 10 days' high on 1.5 times usual volume.",
+            "Stop: the low of the last range, at most 8% away.", "Sell when: it closes below the 50-day average, or after 60 trading days."],
+    "flag": ["First: a rise of 15% or more within 20 days.", "Then: 3 to 10 days of quiet pullback, giving back at most half, down to the 20-day average.",
+             "Buy when: a turning candle appears (swallows yesterday's fall, has a long lower tail, or closes above yesterday's high).",
+             "Stop: the pullback's low, at most 8% away. Target: twice the risk.", "Sell after 20 trading days if neither is reached."],
+    "double_bottom": ["Two lows within 3% of each other, 10 to 60 days apart, with a peak between them at least 8% higher.", "The stock is above its 200-day average.",
+                      "Buy when: it first closes above that middle peak on 1.5 times usual volume.", "Stop: the second low, at most 8% away.",
+                      "Target: the height of the pattern added to the peak. Sell after 60 trading days."],
+    "stage2": ["A flat base of 26 weeks, no deeper than 35%.", "Buy when: a week closes above the base on twice the usual volume, above a rising 30-week average.",
+               "Stop: just under the average, at most 15% away.", "Sell when: a week closes below the 30-week average."],
+    "pullback40": ["Up at least 20% over a year, with the 40-week average rising.", "Buy when: a week dips to within 3% of that average and closes higher.",
+                   "Stop: 8% under the average, at most 15% below the price.", "Sell when: a week closes 5% below the average."],
+    "orb": ["Only stocks that gapped up 1% or trade twice their usual volume.", "Buy when: a minute closes above the first 15 minutes' high and above the day's average price.",
+            "Stop: the low of the first 15 minutes. Target: 1.5 times the risk.", "Everything is sold by 3:10. No new buys after 2:30."],
+    "vwap": ["Same busy stocks. After 30 minutes, the price has mostly stayed above the day's average price.", "Buy when: it dips to that average and closes above the last 5 minutes' high.",
+             "Stop: the low of the last 10 minutes. Target: twice the risk. Sold by 3:10."],
+    "prior_high": ["Same busy stocks.", "Buy when: the price crosses yesterday's high on twice the usual minute volume.",
+                   "Stop: the low of the last 10 minutes. Target: twice the risk. Sold by 3:10."],
+    "mine": ["Your own choices. In market hours a fake buy or sell fills at the live price within a minute.",
+             "At most 10% of the account in one stock and 8 stocks at once.", "A stop or target you set sells automatically while your computer is running."],
+}
 EARLIER = {"current": "Lost about 80% from 2011 to 2026 in the first backtest.",
            "patient": "Best of 14 changes tried, but did not beat Nifty 50 on the later years.",
            "orb": "Lost 2.1% over the last 60 days, and 87% over 2015 to 2026."}
@@ -59,7 +87,7 @@ def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:
                     curve.append({"date": t[1], "value": value, "nifty": None})
         nifty = next((c["nifty"] for c in reversed(curve) if c.get("nifty")), None)
         rows.append({
-            "key": key, "name": names.get(key, key), "term": terms.get(key, "swing"), "says": SAYS.get(key, ""),
+            "key": key, "name": names.get(key, key), "term": terms.get(key, "swing"), "says": SAYS.get(key, ""), "rules": RULES.get(key, []),
             "value": value, "change": 100 * (value / start - 1), "nifty": 100 * (nifty / start - 1) if nifty else None,
             "trades": len(trades), "wins": sum(t[7] > 0 for t in trades), "charges": charges or None,
             "open": len(holdings), "curve": curve, "holdings": holdings,

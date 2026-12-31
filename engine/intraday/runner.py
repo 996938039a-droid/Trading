@@ -138,7 +138,8 @@ def replay(store: Store, config: dict, first: date, last: date, now: datetime, s
     return lines
 
 
-def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST), sleep=timer.sleep, say=print) -> int:
+def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST), sleep=timer.sleep, say=print,
+         show=lambda found: None) -> int:
     """Watch today's session until the forced exit. Needs the owner's Kite sign-in."""
     settings, rules = config["intraday"], config["rules"]["desks"]["intraday"]
     today = clock_now().date()
@@ -190,6 +191,7 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
             watch = watch[: settings["max_watched"]]
             bars = {s: bars[s] for s in watch}
         report(store, today, result, now, say)
+        show(ideas(config, bars, result, now))
         for name, strategy in config["strategies"]["intraday"].items():
             other = run_day(bars, before, config, strategy_equity(store, config, name, today), mood, now=now, kind=name,
                             watched=lambda m: any(timedelta(0) <= s - m <= limit for s in seen))
@@ -199,6 +201,25 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
         sleep(max(1, settings["poll_seconds"] - (clock_now() - now).total_seconds()))
     say(f"Intraday done: {len(result['trades'])} fake trades, Rs {result['pnl']:+,.0f}.")
     return 0
+
+
+def ideas(config: dict, bars: dict, result: dict, now: datetime) -> dict:
+    """Today's candidates as levels a person can check: buy above the opening range, stop below it."""
+    rules = config["rules"]["desks"]["intraday"]
+    out = []
+    for symbol, found in result["candidates"].items():
+        closed = [b for b in bars.get(symbol, []) if b["ts"] + MINUTE <= now]
+        if not closed:
+            continue
+        last, after = closed[-1]["close"], [b for b in closed if b["ts"] >= found["from"]]
+        state = ("stopped out" if any(b["low"] <= found["low"] for b in after) and last <= found["low"]
+                 else "above the range" if last > found["high"] else "below the stop" if last <= found["low"] else "waiting")
+        out.append({"symbol": symbol, "buy_above": found["high"], "stop": found["low"],
+                    "target": found["high"] + rules["target_r"] * (found["high"] - found["low"]), "price": last,
+                    "state": state, "gap_pct": found["gap_pct"], "relative_volume": found["relative_volume"]})
+    out.sort(key=lambda i: (i["state"] != "above the range", i["state"] != "waiting", -i["relative_volume"]))
+    return {"as_of": now.isoformat(), "date": str(now.date()), "no_entry_after": rules["no_entry_after"],
+            "exit_at": rules["exit_at"], "ideas": out[:25]}
 
 
 def watch_holdings(store: Store, client, config: dict, tokens: dict, now: datetime, say=print) -> None:

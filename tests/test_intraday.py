@@ -139,3 +139,11 @@ def test_live_watching_takes_only_what_it_saw(monkeypatch):
     now[0] = at(9, 30)
     runner.live(store, Client(), CONFIG, clock_now=clock, sleep=sleep, say=lambda s: None)
     assert store.query("select count(*) from intraday_trades") == [(0,)]
+
+
+def test_ideas_give_levels_from_the_opening_range():
+    bars = {"X": session()}
+    result = desk.run_day(bars, BEFORE, CONFIG, 500_000, "up", now=at(9, 40))
+    [idea] = runner.ideas(CONFIG, bars, result, at(9, 40))["ideas"]
+    assert idea["buy_above"] == 102.6 and idea["stop"] == 101.0 and idea["target"] == pytest.approx(102.6 + 1.5 * 1.6)
+    assert idea["state"] == "above the range"

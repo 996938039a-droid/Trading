@@ -85,6 +85,14 @@ def sample_paths(sim, symbol: str, mood: str, close: float, atr: float, config: 
     return np.round(paths.prices(drawn, close) / close, 4).tolist()
 
 
+def stock_list(store: Store, cutoff) -> list[list]:
+    """[symbol, name, last close] for every stock that traded in the last ten days."""
+    names = dict(store.query("select symbol, name from companies"))
+    rows = store.query("select symbol, arg_max(close, date), max(date) from candles_day where published_at <= ? "
+                       "group by symbol having max(date) >= ? order by symbol", cutoff, cutoff.date() - timedelta(days=10))
+    return [[s, names.get(s, ""), close] for s, close, _ in rows if not s.startswith(("NIFTY", "INDIA VIX"))]
+
+
 def year_range(store: Store, symbol: str, cutoff) -> dict | None:
     """Highest and lowest price of the last 252 sessions."""
     rows = bars(store, symbol, cutoff, 252)
@@ -260,6 +268,8 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
         "ideas": {"ideas": cards, "rejected": rejected, "long_term": long_ideas},
         "portfolio": book,
         "strategies": strategy_board,
+        # every stock that can be fake bought: its last close and name
+        "symbols": {"rows": stock_list(store, cutoff)},
         "performance": performance(store, data_dir),
         "macro": {"releases": records(store, "select indicator, period, arg_max(value, published_at) from macro_releases "
                                       "where published_at <= ? group by indicator, period order by indicator, period",

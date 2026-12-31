@@ -139,7 +139,7 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
             p, found = held[symbol], broker.bar(store, symbol, day, cutoff)
             if found is None or day < p["day"]:
                 continue
-            if day == p["day"] and store.query("select count(*) from paper_requests where symbol = ? and side = 'buy' "
+            if store.query("select count(*) from paper_requests where symbol = ? and side in ('buy', 'update') "
                                                "and note like 'live%' and created_at >= ? and created_at < ?", symbol,
                                                utc(datetime.combine(day, opens, IST)),
                                                utc(datetime.combine(day, time.max, IST)))[0][0]:
@@ -180,6 +180,11 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
     def finish(key, status, note=""):
         store.query("update paper_requests set status = ?, note = ? where id = ?", status, note, key)
 
+    def watched_live(symbol):
+        """Bought or changed by the live loop today: earlier prices of the day do not apply to it."""
+        return store.query("select count(*) from paper_requests where symbol = ? and side in ('buy', 'update') "
+                           "and note like 'live%' and created_at >= ?", symbol, opened)[0][0] > 0
+
     def sell(symbol, price, why):
         p = held.pop(symbol)
         price *= 1 - slip
@@ -200,7 +205,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
         p["last"], changed = q["last"], True
         if not p["stop"]:
             continue
-        older = p["day"] < today     # a holding from before today was exposed to the whole day
+        older = p["day"] < today and not watched_live(symbol)   # an untouched holding was exposed to the whole day
         if (q["low"] if older else q["last"]) <= p["stop"]:
             sell(symbol, min(p["stop"], q["open"] if older else q["last"]), "stop")
         elif q["last"] >= p["target"]:
@@ -208,11 +213,23 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
 
     for key, symbol, side, qty, stop, target in store.query(
             "select id, symbol, side, qty, stop, target from paper_requests where status = 'waiting' "
-            "and side in ('buy', 'sell') and created_at >= ? and created_at <= ? order by created_at, id", opened, utc(now)):
+            "and side in ('buy', 'sell', 'update') and created_at >= ? and created_at <= ? order by created_at, id",
+            opened, utc(now)):
         q = quotes.get(symbol)
         if not q:
             continue
         changed = True
+        if side == "update":
+            if symbol not in held or not stop or not target:
+                finish(key, "cancelled", "not held")
+            elif not stop < q["last"] < target:
+                finish(key, "cancelled", "the stop must be below the price now and the target above it")
+                done.append(f"{symbol}: stop and target not changed, the price is {q['last']:,.2f}.")
+            else:
+                held[symbol] |= {"stop": stop, "first_stop": stop, "target": target}
+                finish(key, "done", f"live, stop {stop:.2f}, target {target:.2f}")
+                done.append(f"{symbol}: stop {stop:,.2f} and target {target:,.2f} now apply.")
+            continue
         if side == "sell":
             if symbol in held:
                 sell(symbol, q["last"], "you sold")

@@ -53,6 +53,7 @@ Rules:
   year shown in a multi-year table (for sales and profit_after_tax).
 - "quote" is one line copied character for character from that page. It must contain the label and the number.
 - borrowings: one entry for each borrowings line on the balance sheet (non-current and current), never a total.
+- sales: revenue from operations, not total income or a figure that adds other gains.
 - equity: total equity on the balance sheet. profit_after_tax: profit for the year.
 - Never calculate, add up or estimate. Leave out anything the report does not print.
 

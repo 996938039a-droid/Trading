@@ -319,6 +319,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0
         if args.command == "intraday":
             alerting = True
+            if not live.wait_for_sign_in(client, loaded, say=say):
+                return 0
             try:
                 intraday.live(store, client, loaded, say=say, sleep=live.sleeper(store, client, loaded, DATA_DIR, say=say))
             except ValueError as error:
@@ -343,6 +345,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0
         if args.command == "live":
             alerting = True
+            if not live.wait_for_sign_in(client, loaded, say=say):
+                return 0
             live.watch(store, client, loaded, DATA_DIR, say=say)
             return 0
         if args.command == "calibrate":

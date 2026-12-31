@@ -174,3 +174,20 @@ def test_live_round_reads_quotes_and_publishes(tmp_path):
     sent = __import__("json").loads((tmp_path / "publish" / "live.json").read_text())
     assert sent["mine"]["holdings"][0]["symbol"] == "A" and sent["prices"]["A"]["high"] == 104.0
     assert not live.tick(store, Client(), CONFIG, tmp_path, at(D2, 16), say=lambda s: None)
+
+
+def test_live_prices_wait_for_your_sign_in_and_give_up_at_the_close():
+    times = iter([at(D2, 9), at(D2, 10)])
+
+    class Client:
+        calls = 0
+
+        def doctor(self):
+            self.calls += 1
+            return {"ok": True, "api": {"ok": self.calls > 1}}
+
+    shown = []
+    assert live.wait_for_sign_in(Client(), CONFIG, say=lambda s: None, clock=lambda: next(times), sleep=lambda s: None,
+                                 notify=lambda: shown.append(1))
+    assert shown == [1]
+    assert not live.wait_for_sign_in(Client(), CONFIG, say=lambda s: None, clock=lambda: at(D2, 16))

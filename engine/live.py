@@ -13,7 +13,7 @@ from engine.alerts import telegram
 from engine.ingest.candles import IST
 from engine.ingest.store import Store
 from engine.kite import KiteError
-from engine.paper import broker, manual
+from engine.paper import broker, manual, morning
 from engine.publish import cloud
 
 
@@ -87,6 +87,25 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
     except (cloud.CloudError, OSError) as error:
         say(f"  live prices not sent online: {error}")
     return True
+
+
+def wait_for_sign_in(client, config: dict, say=print, clock=lambda: datetime.now(IST), sleep=timer.sleep,
+                     notify=morning.remind) -> bool:
+    """On a market day, wait (until the close) for the owner's own Kite sign-in. It never signs in itself."""
+    closes = time.fromisoformat(config["paper"]["live"]["market_closes_at"])
+    reminded = False
+    while True:
+        now = clock()
+        if now.weekday() >= 5 or str(now.date()) in config["data"]["holidays"] or now.time() > closes:
+            say("The market is closed.")
+            return False
+        if morning.signed_in(client):
+            return True
+        if not reminded:
+            say(morning.REMINDER)
+            notify()
+            reminded = True
+        sleep(60)
 
 
 def sleeper(store: Store, client, config: dict, data_dir: Path, say=print, clock=lambda: datetime.now(IST), sleep=timer.sleep):

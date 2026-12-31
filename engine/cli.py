@@ -97,7 +97,10 @@ def run_collect(store: Store, loaded: dict, step: str, now: datetime) -> int:
         print(f"  refused {line}")
     print(f"Stored: {stored or 'nothing'}. Refused: {len(refused)}")
     found.replace(inbox / f"findings-{now:%Y%m%d-%H%M%S}.done.jsonl")
-    left = worklist.build(store, loaded, now)["checks_due"]
+    plan = worklist.build(store, loaded, now)
+    left = plan["checks_due"]
+    if plan["need_company_figures"]:
+        print(f"Company figures still missing: {', '.join(plan['need_company_figures'])} (try each once, or say why not)")
     print(f"Still to check: {len(left)} companies" + (f": {', '.join(left)}" if left else ". The list is finished."))
     return 0
 

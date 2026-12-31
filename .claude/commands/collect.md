@@ -20,7 +20,8 @@ stop because it takes many searches or pages. Search and open pages yourself; do
 Work in batches of `batch_size` companies (config/collect.yaml): write their lines, run `uv run tr collect load`,
 and take the next batch from the companies it lists as still to check, until it says the list is finished.
 `checks_due` says which checks each company needs. Add the `check` line even when you found nothing.
-A company figure you cannot find is not a reason to go on searching: note why and move on. Stop early only if
+"The list is finished" refers to company checks only. Also try every company in `need_company_figures` once, and
+look for new FII and DII flows and economic releases. A company figure you cannot find is not a reason to go on searching: note why and move on. Stop early only if
 something makes searching impossible (for example a usage limit), and then say what is left and why.
 
 Order of work, most useful first: economic releases, FII and DII flows, then for each company

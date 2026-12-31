@@ -13,6 +13,7 @@ from engine.ingest import candles, instruments
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.kite import KiteError, SessionExpired
+from engine.paper import manual
 from engine.paper.broker import previous_session
 from engine.regime import history as regime_history
 from engine.screeners.market import Market
@@ -118,7 +119,8 @@ def replay(store: Store, config: dict, first: date, last: date, now: datetime, s
     return lines
 
 
-def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST), sleep=timer.sleep, say=print) -> int:
+def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST), sleep=timer.sleep, say=print,
+         take=lambda: None) -> int:
     """Watch today's session until the forced exit. Needs the owner's Kite sign-in."""
     settings, rules = config["intraday"], config["rules"]["desks"]["intraday"]
     today = clock_now().date()
@@ -157,6 +159,8 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
             if broken == 5:
                 telegram.once(store, f"intraday-broken-{today}", "Intraday desk cannot get prices.", now, say=say)
         telegram.commands(say=say)
+        take()   # fake sells asked for in the app
+        watch_holdings(store, client, config, {s: r["instrument_token"] for s, r in listed.items()}, now, say=say)
         if broken == 0 and bars and not control.paused():
             # entries are taken only for minutes that were watched with signals on
             store.put("intraday_watch", [{"day": today, "minute": utc(now.replace(second=0, microsecond=0))}])
@@ -174,6 +178,30 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
         sleep(max(1, settings["poll_seconds"] - (clock_now() - now).total_seconds()))
     say(f"Intraday done: {len(result['trades'])} fake trades, Rs {result['pnl']:+,.0f}.")
     return 0
+
+
+def watch_holdings(store: Store, client, config: dict, tokens: dict, now: datetime, say=print) -> None:
+    """In market hours: fill your own fake sells, and warn once a day at a stop or target."""
+    today = now.date()
+    for desk, symbol, stop, target in store.query("select desk, symbol, stop, target from paper_positions"):
+        if symbol not in tokens:
+            continue
+        try:
+            bars = candles.parse(client.candles(tokens[symbol], "minute", f"{today} 09:00:00", f"{now:%Y-%m-%d %H:%M}:00"))
+        except KiteError:
+            continue
+        if not bars:
+            continue
+        if desk == config["paper"]["my_desk"] and (done := manual.sell_now(store, config, symbol, bars, now, say=say)):
+            telegram.once(store, f"fill-{desk}-{symbol}-{today}-sell", done, now, say=say, path="portfolio")
+            continue
+        price = bars[-1]["close"]
+        found = None if not stop else ("stop", f"{symbol} is at {price:,.2f}, at or below your stop {stop:,.2f}") if price <= stop else \
+                ("near", f"{symbol} is at {price:,.2f}, close to your stop {stop:,.2f}") if price <= stop * 1.01 else \
+                ("target", f"{symbol} is at {price:,.2f}, at or above your target {target:,.2f}") if price >= target else None
+        if found:
+            telegram.once(store, f"hold-{today}-{desk}-{symbol}-{found[0]}", f"{found[1]} ({desk} account).", now,
+                          say=say, path=f"stock/{symbol}")
 
 
 def report(store: Store, today: date, result: dict, now: datetime, say) -> None:

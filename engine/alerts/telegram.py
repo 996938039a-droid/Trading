@@ -10,6 +10,7 @@ import urllib.request
 from datetime import datetime
 
 from engine import control, env
+from engine.alerts import push
 from engine.ingest.store import Store, utc
 
 
@@ -19,7 +20,13 @@ def call(token: str, method: str, fields: dict) -> dict:
         return json.load(reply)
 
 
-def send(text: str, say=print, api=call) -> bool:
+def send(text: str, say=print, api=call, path: str = "") -> bool:
+    """To the app's notifications and, if set up, Telegram. True if either took it."""
+    pushed = push.send(text, path, say=say)
+    return message(text, say, api) or pushed
+
+
+def message(text: str, say=print, api=call) -> bool:
     token, chat = env.get("TELEGRAM_BOT_TOKEN"), env.get("TELEGRAM_CHAT_ID")
     if not token or not chat:
         return False
@@ -31,12 +38,12 @@ def send(text: str, say=print, api=call) -> bool:
     return True
 
 
-def once(store: Store, key: str, text: str, now: datetime, say=print, api=call) -> bool:
+def once(store: Store, key: str, text: str, now: datetime, say=print, api=call, path: str = "") -> bool:
     """Send an alert for an event only the first time, with the time on it."""
     if store.query("select 1 from sent_alerts where key = ?", key):
         return False
     say(f"  alert: {text}")
-    if send(f"{text}\n{now:%d %b %H:%M} India time. Fake money.", say=say, api=api):
+    if send(f"{text}\n{now:%d %b %H:%M} India time. Fake money.", say=say, api=api, path=path):
         store.put("sent_alerts", [{"key": key, "sent_at": utc(now)}])
         return True
     return False

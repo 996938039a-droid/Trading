@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from engine import control
+from engine.alerts import push
 from engine.ingest.store import Store, utc
 from engine.news import reports
 from engine.paper import broker
@@ -259,7 +260,8 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
         "settings": {"paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
                      "desks": config["rules"]["desks"],
-                     "costs": config["costs"], "slippage_pct": config["backtest"]["slippage_pct"]},
+                     "costs": config["costs"], "slippage_pct": config["backtest"]["slippage_pct"],
+                     "push_key": push.public_key(data_dir), "cash": config["rules"]["risk"]["starting_cash_per_desk"]},
     }
     return clean(documents)
 

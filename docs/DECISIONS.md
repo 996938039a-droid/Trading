@@ -216,3 +216,16 @@ Later on 30 December the owner confirmed they have a Kite account, so Kite CLI s
   plan's stop and target and the swing exits; without it, it is held until sold. The 25% sector limit is not applied.
 - Each needed annual report has an Upload button. Files go to a private bucket (owner only, PDF, 50 MB), the
   computer saves them to data/reports and pypdf turns them into page-numbered text for `/collect`.
+
+## D28. The owner's own plan, and phone notifications
+
+- In the what-if screen the owner sets a stop, target and size and saves them. Fake buy uses them, and "Apply to my
+  holding" changes a holding from the next open. In the owner's account exits are exactly those numbers (no trailing
+  stop), still ending after the swing time limit. The score does not depend on them.
+- Notifications are Web Push from the app itself (the owner does not want Telegram; it stays optional and off). The
+  signing key is made on the computer (data/push_key.pem). They are sent only while the computer is running: after
+  the morning run, and during market hours when a holding reaches or nears its stop or target (checked each minute
+  from Kite's minute candles by the intraday task).
+- A fake sell asked for in market hours is filled by the intraday task at the latest minute price (so an alert can be
+  acted on). A stop that the day's prices had already reached counts first. Buys, and stop or target changes, still
+  apply from the next open, because daily bars cannot say what came first.

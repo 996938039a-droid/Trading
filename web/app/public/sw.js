@@ -15,3 +15,14 @@ self.addEventListener("fetch", (e) => {
       .catch(() => caches.match(e.request).then((r) => r ?? caches.match("/"))),
   );
 });
+
+self.addEventListener("push", (e) => {
+  const note = e.data ? e.data.json() : {};
+  e.waitUntil(self.registration.showNotification(note.title ?? "Trading", { body: note.body ?? "", icon: "/icon.svg", data: note.url ?? "/" }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data, location.origin);
+  if (url.origin !== location.origin) return;
+  e.waitUntil(self.clients.openWindow(url.href));
+});

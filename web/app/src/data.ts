@@ -52,7 +52,7 @@ export async function setPaused(paused: boolean): Promise<void> {
   if (!data?.length) throw new Error("Not saved: this account is not the owner.");
 }
 
-export type FakeOrder = { symbol: string; side: "buy" | "sell" | "cancel"; qty?: number; stop?: number; target?: number; created_at?: string };
+export type FakeOrder = { symbol: string; side: "buy" | "sell" | "cancel" | "update"; qty?: number; stop?: number; target?: number; created_at?: string };
 
 /** Asks the computer to fill a fake order at the next market open. It never reaches a broker. */
 export async function fakeOrder(order: FakeOrder): Promise<void> {
@@ -84,5 +84,41 @@ export async function uploadReport(name: string, file: File): Promise<void> {
     return;
   }
   const { error } = await cloud.storage.from("reports").upload(name, file, { upsert: true, contentType: "application/pdf" });
+  if (error) throw new Error(error.message);
+}
+
+export type Plan = { symbol: string; stop: number; target: number; qty: number; created_at?: string };
+
+/** The newest saved plan for each stock. */
+export async function plans(): Promise<Record<string, Plan>> {
+  let rows: Plan[];
+  if (!cloud) rows = await local<Plan[]>("/api/plans");
+  else {
+    const { data, error } = await cloud.from("my_plans").select("*").order("created_at", { ascending: false }).limit(500);
+    if (error) throw new Error(error.message);
+    rows = data as Plan[];
+  }
+  const out: Record<string, Plan> = {};
+  for (const r of rows) out[r.symbol] ??= r;
+  return out;
+}
+
+export async function savePlan(plan: Plan): Promise<void> {
+  if (!cloud) { await local("/api/plans", plan); return; }
+  const { error } = await cloud.from("my_plans").insert(plan);
+  if (error) throw new Error(error.message);
+}
+
+export async function turnOnNotifications(publicKey: string): Promise<void> {
+  if (!cloud) throw new Error("Notifications work in the online app on your phone.");
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("This browser cannot receive notifications. Use Chrome on your phone.");
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("Notifications are blocked for this site. Allow them in the browser's site settings.");
+  const worker = await navigator.serviceWorker.ready;
+  const raw = atob(publicKey.replace(/-/g, "+").replace(/_/g, "/"));
+  const key = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  const old = await worker.pushManager.getSubscription();
+  if (old) await old.unsubscribe();
+  const made = (await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })).toJSON();
+  const { error } = await cloud.from("push_subscriptions").insert({ endpoint: made.endpoint, p256dh: made.keys!.p256dh, auth: made.keys!.auth });
   if (error) throw new Error(error.message);
 }

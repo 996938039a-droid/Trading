@@ -125,6 +125,14 @@ def simulated(store: Store, loaded: dict, market, results: list, now: datetime) 
     return lines
 
 
+def alert_ideas(store: Store, now: datetime, say) -> None:
+    """One notification after the morning run."""
+    ideas = [r[0] for r in store.query("select symbol from scan_results where desk = 'swing' and status = 'signal' "
+                                       "and date = ? order by total desc", now.date())]
+    text = f"Morning run done. {len(ideas)} swing ideas" + (f": {', '.join(ideas[:6])}" if ideas else "") + "."
+    telegram.once(store, f"morning-{now.date()}", text, now, say=say, path="desks")
+
+
 def take_from_app(store: Store, say) -> None:
     """Fake orders and report uploads made in the app, online or on this computer."""
     manual.from_file(store, DATA_DIR)
@@ -168,6 +176,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("daily", help="fetch new prices, check them, then run the fake accounts")
     commands.add_parser("morning", help="wait for your Kite sign-in, then fetch, check and scan")
     commands.add_parser("calibrate", help="test how honest the simulator's chances were on past signals")
+    commands.add_parser("test-alert", help="send a test notification to your phone")
     commands.add_parser("reports", help="list the annual report PDFs to download")
     commands.add_parser("publish", help="rebuild the dashboard data and send it online if set up")
     commands.add_parser("weekly", help="backup, calibration and report (and the monthly long-term scan)")
@@ -268,12 +277,17 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             for line in problems:
                 say(f"LEDGER: {line}")
             alert_fills(store, now)
+            alert_ideas(store, now, say)
             jobs.publish(store, loaded, now, DATA_DIR, say=say)
             if problems or failed:
                 telegram.send("Morning run needs a look. " + " ".join(problems) +
                               (f" Failed downloads: {', '.join(failed[:10])}" if failed else ""), say=say)
             say(f"Failed downloads: {', '.join(failed) or 'none'}")
             return 0
+        if args.command == "test-alert":
+            sent = telegram.send("Test notification. Alerts are working.", say=say)
+            say("Sent." if sent else "No phone is registered yet (open the app, Settings, Turn on notifications).")
+            return 0 if sent else 1
         if args.command == "reports":
             reports.FOLDER.mkdir(parents=True, exist_ok=True)
             cloud.pull_reports(say=say)
@@ -300,7 +314,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0
         if args.command == "intraday":
             alerting = True
-            return intraday.live(store, client, loaded, say=say)
+            return intraday.live(store, client, loaded, say=say, take=lambda: (manual.from_file(store, DATA_DIR),
+                                                                             cloud.pull_orders(store, say=say)))
         if args.command == "calibrate":
             text = "\n".join(calibration.run(store, loaded, now, say=say))
             DATA_DIR.mkdir(exist_ok=True)

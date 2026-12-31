@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, type Note } from "./data.ts";
+import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan } from "./data.ts";
 import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, type Level } from "./charts.tsx";
 import { walk } from "./sim.ts";
 import { GLOSSARY } from "./glossary.ts";
@@ -129,9 +129,11 @@ export function Stock({ symbol }: { symbol: string }) {
 }
 
 function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: number) => void }) {
+  const { data: saved } = useLoad(plans, "plans");
+  const mine = saved?.[s.symbol];
   const levels = useMemo<Level[]>(() => s.plan?.stop ? [
-    { price: s.plan.entry_about, title: "entry", color: "--muted" }, { price: s.plan.stop, title: "stop", color: "--red" },
-    { price: s.plan.target, title: "target", color: "--aqua" }] : [], [s]);
+    { price: s.plan.entry_about, title: "entry", color: "--muted" }, { price: mine?.stop ?? s.plan.stop, title: mine ? "my stop" : "stop", color: "--red" },
+    { price: mine?.target ?? s.plan.target, title: mine ? "my target" : "target", color: "--aqua" }] : [], [s, mine]);
   return (
     <>
       <h1>{s.symbol}: {s.status === "signal" ? "passed the screen." : s.status === "watch" ? "watch only." : "not an idea today."}</h1>
@@ -142,30 +144,31 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
           <Candles bars={s.bars} levels={levels} days={days} />
         </Card>
         <Card title="Plan">
-          {s.plan?.stop ? <><p>Buy near {price(s.plan.entry_about)}, stop {price(s.plan.stop)}, target {price(s.plan.target)}. {s.qty} shares, {rupees(s.risk_rs)} at risk.</p><p><b>Cancel if</b> {s.cancel}.</p><a className="button" href={`#scenario/${s.symbol}`}>Try what-ifs</a></> : <p className="muted">No trade plan.</p>}
+          {s.plan?.stop ? <><p>Buy near {price(s.plan.entry_about)}, stop {price(s.plan.stop)}, target {price(s.plan.target)}. {s.qty} shares, {rupees(s.risk_rs)} at risk.</p><p><b>Cancel if</b> {s.cancel}.</p>{mine && <p><b>Your plan:</b> stop {price(mine.stop)}, target {price(mine.target)}, {mine.qty} shares.</p>}<a className="button" href={`#scenario/${s.symbol}`}>{mine ? "Change my plan" : "Set my own stop and target"}</a></> : <p className="muted">No trade plan.</p>}
         </Card>
         <Card title="Reasons for"><ul className="facts">{s.for.map((r: string) => <li key={r}>✓ {r}</li>)}</ul></Card>
         <Card title="Reasons against"><ul className="facts">{s.against.map((r: string) => <li key={r}>✗ {r}</li>)}{s.unchecked.map((r: string) => <li key={r}>? not checked: {r}</li>)}</ul></Card>
         <Card title="Score by layer"><Radar rows={s.layers} /><Bars max={100} rows={s.layers.map((l: Any) => ({ label: l.name.replace("_", " "), value: l.score, note: l.note }))} /></Card>
         <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
         <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
-        <Card title="Fake buy"><FakeBuy s={s} /></Card>
+        <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} /></Card>
         <Card title="Your decision"><Decide symbol={s.symbol} /></Card>
       </div>
     </>
   );
 }
 
-function FakeBuy({ s }: { s: Any }) {
-  const [qty, setQty] = useState<number>(s.qty || 1);
+function FakeBuy({ s, mine }: { s: Any; mine?: Plan }) {
+  const [qty, setQty] = useState<number>(mine?.qty ?? (s.qty || 1));
+  const exit = mine ?? s.plan;
   const [auto, setAuto] = useState(true);
   const [said, say] = useState("");
   const [busy, setBusy] = useState(false);
-  const send = (side: "buy" | "sell" | "cancel") => {
+  const send = (side: "buy" | "sell" | "cancel" | "update") => {
     setBusy(true);
-    const exits = side === "buy" && auto && s.plan?.stop ? { stop: s.plan.stop, target: s.plan.target } : {};
+    const exits = (side === "update" || (side === "buy" && auto)) && exit?.stop ? { stop: exit.stop, target: exit.target } : {};
     fakeOrder({ symbol: s.symbol, side, ...(side === "buy" ? { qty } : {}), ...exits })
-      .then(() => say(side === "cancel" ? "Waiting orders for this stock will be cancelled." : `Fake ${side} recorded. It fills at the next market open and shows in Portfolio after the morning run that follows.`),
+      .then(() => say(side === "cancel" ? "Waiting orders for this stock will be cancelled." : side === "update" ? "Recorded. Your holding uses these numbers from the next market open." : side === "sell" ? "Fake sell recorded. Between about 9:30 and 3:10, with your computer watching, it fills within a minute or two. Otherwise at the next open." : `Fake ${side} recorded. It fills at the next market open and shows in Portfolio after the morning run that follows.`),
         (e: Error) => say(e.message))
       .finally(() => setBusy(false));
   };
@@ -173,8 +176,8 @@ function FakeBuy({ s }: { s: Any }) {
     <>
       <label>Shares <input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value))))} /></label>
       {s.facts?.close && <p className="muted">About {rupees(qty * s.facts.close)} at the last close.</p>}
-      {s.plan?.stop && <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sell automatically at the stop or target</label>}
-      <div className="tabs"><button disabled={busy} onClick={() => send("buy")}>Fake buy</button><button disabled={busy} onClick={() => send("sell")}>Fake sell</button><button disabled={busy} onClick={() => send("cancel")}>Cancel waiting</button></div>
+      {exit?.stop && <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sell automatically at {mine ? "my" : "the"} stop {price(exit.stop)} or target {price(exit.target)}</label>}
+      <div className="tabs"><button disabled={busy} onClick={() => send("buy")}>Fake buy</button><button disabled={busy} onClick={() => send("sell")}>Fake sell</button><button disabled={busy} onClick={() => send("cancel")}>Cancel waiting</button>{exit?.stop && <button disabled={busy} onClick={() => send("update")}>Apply to my holding</button>}</div>
       <p className="muted">{said || "Pretend money only. Nothing is sent to Zerodha."}</p>
     </>
   );
@@ -207,32 +210,62 @@ export function Scenario({ symbol }: { symbol?: string }) {
 }
 
 function Lab({ s, cfg }: { s: Any; cfg: Any }) {
-  const close = s.facts.close, atr = s.facts.atr;
-  const rules = cfg.desks.swing;
-  const start = { stop: rules.stop_atr_multiple, r: rules.target_r, qty: s.qty, shock: 0 };
-  const [v, set] = useState(start);
-  const stop = close - v.stop * atr, target = close + v.r * v.stop * atr;
-  const out = useMemo(() => walk(s.paths, { close, stop, targetR: v.r, trail: s.trail_atr * atr, qty: v.qty, sessions: s.max_sessions, slip: cfg.slippage_pct / 100, shock: v.shock, costs: cfg.costs }), [v, s]);
-  const slider = (key: keyof typeof start, label: string, min: number, max: number, step: number) => (
-    <label key={key}>{label}: <b>{v[key]}</b><input type="range" min={min} max={max} step={step} value={v[key]} onChange={(e) => set({ ...v, [key]: Number(e.target.value) })} /></label>
+  const { data: saved } = useLoad(plans, "plans");
+  if (!saved) return <p className="muted">Loading…</p>;
+  return <LabBody s={s} cfg={cfg} saved={saved[s.symbol]} />;
+}
+
+function LabBody({ s, cfg, saved }: { s: Any; cfg: Any; saved?: Plan }) {
+  const close = s.facts.close, atr = s.facts.atr, sessions = s.max_sessions;
+  const system = { stop: Math.round(s.plan.stop * 100) / 100, target: Math.round(s.plan.target * 100) / 100, qty: s.qty, shock: 0 };
+  const [v, set] = useState(saved ? { stop: saved.stop, target: saved.target, qty: saved.qty, shock: 0 } : system);
+  const [said, say] = useState("");
+  const ok = v.stop > 0 && v.stop < close && v.target > close && v.qty >= 1;
+  const run = (p: typeof system) => walk(s.paths, { close, stop: p.stop, targetR: (p.target - close) / (close - p.stop), trail: 0, qty: p.qty, sessions, slip: cfg.slippage_pct / 100, shock: p.shock, costs: cfg.costs });
+  const out = useMemo(() => run(ok ? v : system), [v, s]);
+  const base = useMemo(() => run(system), [s]);
+  const step = Math.max(0.05, Math.round(atr * 5) / 100);
+  const field = (key: "stop" | "target" | "qty" | "shock", label: string, min: number, max: number, by: number) => (
+    <label key={key}>{label}
+      <input type="number" min={min} max={max} step={by} value={v[key]} onChange={(e) => { say(""); set({ ...v, [key]: Number(e.target.value) }); }} />
+      <input type="range" aria-label={label} min={min} max={max} step={by} value={v[key]} onChange={(e) => { say(""); set({ ...v, [key]: Number(e.target.value) }); }} />
+    </label>
   );
+  const round = (x: number) => Math.round(x * 100) / 100;
+  const figures = (p: typeof system, o: typeof out): [string, string][] => [
+    ["Stop", price(p.stop)], ["Target", price(p.target)], ["Shares", String(p.qty)],
+    ["Lose if stopped", rupees(p.qty * (close - p.stop))], ["Gain at target", rupees(p.qty * (p.target - close))],
+    ["Gain for each rupee risked", ((p.target - close) / (close - p.stop)).toFixed(2)],
+    ["Share of the account", `${((100 * p.qty * close) / cfg.cash).toFixed(1)}%`],
+    ["Chance of target", `${(100 * o.pTarget).toFixed(0)}%`], ["Chance of stop", `${(100 * o.pStop).toFixed(0)}%`],
+    ["Average result", gain(o.average)], ["Worst 1 in 20", gain(o.worst)],
+  ];
+  const mine = figures(ok ? v : system, out), theirs = figures(system, base);
+  const keep = () => savePlan({ symbol: s.symbol, stop: round(v.stop), target: round(v.target), qty: Math.floor(v.qty) })
+    .then(() => say("Saved. This is now your plan for this stock."), (e: Error) => say(e.message));
   return (
     <>
-      <h1>About {Math.round(100 * out.pTarget)} in 100 paths reach the target first.</h1>
+      <h1>{ok ? `About ${Math.round(100 * out.pTarget)} in 100 paths reach your target first.` : "The stop must be below the price and the target above it."}</h1>
+      <p className="muted">Entry is near {price(close)}. A fake buy fills at the next market open, so the entry cannot be chosen.{saved ? " Showing your saved plan." : ""}</p>
       <div className="grid">
-        <Card title="Change the trade">
-          {slider("stop", "Stop, in ATRs below the close", 0.5, 4, 0.25)}
-          {slider("r", "Target, as a multiple of the risk", 0.5, 4, 0.25)}
-          {slider("qty", "Shares", 1, Math.max(2, s.qty * 2), 1)}
-          {slider("shock", "Sudden fall on day one, %", 0, 15, 1)}
-          <button onClick={() => set(start)}>Reset</button>
-          <p>Stop {stop.toFixed(2)}. If it is hit cleanly you lose about {rupees(v.qty * (close - stop))}; a gap can lose more.</p>
+        <Card title="Your stop and target">
+          {field("stop", "Stop price", round(close - 4 * atr), round(close - 0.25 * atr), step)}
+          {field("target", "Target price", round(close + 0.25 * atr), round(close + 8 * atr), step)}
+          {field("qty", "Shares", 1, Math.max(2, Math.floor((cfg.cash * cfg.risk.max_position_pct) / 100 / close)), 1)}
+          {field("shock", "Try a sudden fall on day one, %", 0, 15, 1)}
+          <div className="tabs"><button disabled={!ok} onClick={keep}>Save as my plan</button><button onClick={() => set(system)}>Back to the system's numbers</button></div>
+          {said && <p role="status">{said}</p>}
+          <a className="button" href={`#stock/${encodeURIComponent(s.symbol)}`}>Fake buy with my plan</a>
         </Card>
-        <Card wide title="Where the price could go"><Fan paths={s.paths} close={close * (1 - v.shock / 100)} stop={stop} target={target} /></Card>
+        <Card wide title="What your numbers change">
+          <div className="scroll"><table><thead><tr><th /><th>Yours</th><th>System's</th></tr></thead><tbody>{mine.map(([label, value], i) => <tr key={label}><th>{label}</th><td><b>{value}</b></td><td>{theirs[i][1]}</td></tr>)}</tbody></table></div>
+          <p className="muted">The score ({s.score?.toFixed(0) ?? "none"}), the reasons and the market mood do not change: they describe the company and the market, not your stop or target.</p>
+        </Card>
+        <Card wide title="Where the price could go"><Fan paths={s.paths} close={close * (1 - v.shock / 100)} stop={ok ? v.stop : system.stop} target={ok ? v.target : system.target} /></Card>
         <Card title="How it ends"><Bars max={1} rows={[{ label: "target", value: out.pTarget }, { label: "stop", value: out.pStop }, { label: "time up", value: out.pTime }]} format={(x) => `${(100 * x).toFixed(0)}%`} />
-          <p><Term word="expected value">Average</Term> {gain(out.average)}, <Term word="worst 5%" /> {gain(out.worst)}. From {s.paths.length} paths.</p></Card>
+          <p className="muted"><Term word="expected value">Average</Term> and <Term word="worst 5%" /> come from {s.paths.length} paths.</p></Card>
         <Card title="Spread of results"><Histogram values={out.results} /></Card>
-        <Card title="Past crashes (losses, not chances)"><Bars rows={Object.entries(s.sim.crashes).map(([name, c]: Any) => ({ label: name, value: c.result }))} format={gain} /></Card>
+        <Card title="Past crashes with the system's plan (losses, not chances)"><Bars rows={Object.entries(s.sim.crashes).map(([name, c]: Any) => ({ label: name, value: c.result }))} format={gain} /></Card>
       </div>
       <p className="muted">These chances failed the calibration test: they cannot tell good ideas from bad ones.</p>
     </>
@@ -345,6 +378,16 @@ export function Health() {
   }}</Page>;
 }
 
+function Notifications({ publicKey }: { publicKey: string }) {
+  const [said, say] = useState("");
+  return (
+    <Card title="Phone notifications">
+      <button onClick={() => { say("Turning on…"); turnOnNotifications(publicKey).then(() => say("On for this device. Alerts come from your computer when it runs."), (e: Error) => say(e.message)); }}>Turn on notifications on this device</button>
+      <p className="muted">{said || "Morning ideas, fake buys and sales, and a warning when a holding reaches its stop or target."}</p>
+    </Card>
+  );
+}
+
 export function Settings() {
   const { data: paused, error, reload } = useLoad(isPaused, "paused");
   const [said, say] = useState("");
@@ -353,6 +396,7 @@ export function Settings() {
     <>
       <h1>{paused === undefined ? "Settings" : paused ? "New signals are paused." : "New signals are on."}</h1>
       <Card title={<Term word="kill switch">Kill switch</Term>}>{paused !== undefined && <button className={paused ? "" : "danger"} onClick={flip}>{paused ? "Turn new signals back on" : "Pause all new signals"}</button>}<p className="muted">{error || said || "Takes effect at the next run. Holdings keep their stops and targets."}</p></Card>
+      <Page<Any> name="settings">{(s) => <Notifications publicKey={s.push_key} />}</Page>
       <Page<Any> name="settings">{(s) => <Card title="Limits (change them in config/rules.yaml)"><ul className="facts"><li>Fake money per desk: {rupees(s.risk.starting_cash_per_desk)}</li><li>At most {s.risk.max_position_pct}% in one stock, {s.risk.max_sector_pct}% in one sector</li><li>Swing: {s.desks.swing.risk_per_trade_pct}% risk a trade, {s.desks.swing.max_open_positions} holdings</li><li>Intraday: {s.desks.intraday.risk_per_trade_pct}% risk, {s.desks.intraday.max_open_positions} at once, out by {s.desks.intraday.exit_at}</li><li>Rules version {s.version}</li></ul></Card>}</Page>
       <Card title="Glossary">{Object.entries(GLOSSARY).map(([word, text]) => <details key={word}><summary>{word}</summary><p>{text}</p></details>)}</Card>
       <p className="muted">Data is for personal use. This system never places real orders and is not advice.</p>

@@ -111,3 +111,36 @@ def test_a_missed_first_run_does_not_skip_the_open():
     manual.add(store, [request("1", "buy", at(SIGNAL, 12), 10)])
     settle(store, at(date(2027, 1, 2), 8))        # the run on D1 morning and D2 morning were both missed
     assert broker.positions(store, "mine")["A"]["day"] == D1 and broker.reconcile(store, CONFIG) == []
+
+
+def test_your_new_stop_applies_from_the_next_open():
+    store = Store()
+    market(store)
+    price(store, "A", D2, 100, 101, 97, 98)
+    settle(store, at(D1, 8))
+    manual.add(store, [request("1", "buy", at(D1, 8), 10, stop=90.0, target=200.0),
+                       request("2", "update", at(D1, 12), stop=99.0, target=150.0)])
+    settle(store, at(date(2027, 1, 2), 8))
+    assert broker.positions(store, "mine") == {} and store.query("select exit from paper_trades")[0][0] < 99
+
+
+def test_a_sell_in_market_hours_fills_at_the_live_price():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(SIGNAL, 12), 10, stop=90.0, target=200.0)])
+    settle(store, at(D2, 8))                               # the morning run that fills the buy at D1's open
+    manual.add(store, [request("2", "sell", at(D2, 11))])
+    bars = [{"open": 101.0, "low": 100.0, "close": 104.0}]
+    done = manual.sell_now(store, CONFIG, "A", bars, at(D2, 11).replace(minute=5), say=lambda s: None)
+    assert "you sold" in done and broker.positions(store, "mine") == {}
+    assert manual.sell_now(store, CONFIG, "A", bars, at(D2, 11).replace(minute=6)) is None and broker.reconcile(store, CONFIG) == []
+
+
+def test_a_stop_already_reached_counts_before_your_sell():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(SIGNAL, 12), 10, stop=90.0, target=200.0)])
+    settle(store, at(D2, 8))
+    manual.add(store, [request("2", "sell", at(D2, 11))])
+    bars = [{"open": 101.0, "low": 88.0, "close": 104.0}]
+    assert "(stop)" in manual.sell_now(store, CONFIG, "A", bars, at(D2, 11).replace(minute=5), say=lambda s: None)

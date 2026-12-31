@@ -120,6 +120,10 @@ def pull_reports(folder: Path | None = None, listing=None, fetch=None, say=print
         say(f"  {error}")
 
 
+def quote(value: str) -> str:
+    return urllib.parse.quote(value, safe="")
+
+
 def pull_pause(request=call, say=print) -> None:
     """The kill switch set in the web app counts here too."""
     if not settings():

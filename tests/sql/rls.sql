@@ -5,6 +5,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth, public to anon, authenticated;
 \i supabase/migrations/20261231000000_init.sql
 \i supabase/migrations/20261231010000_fake_orders_and_reports.sql
+\i supabase/migrations/20261231030000_plans_and_push.sql
 insert into public.app_owner values ('00000000-0000-0000-0000-000000000001');
 insert into public.documents (name, data) values ('today', '{}');
 
@@ -36,3 +37,7 @@ select count(*) from public.fake_orders;
 reset role; set role anon;
 \echo '--- logged out (expect permission denied)'
 select count(*) from public.fake_orders;
+
+\echo '--- plans and phones, logged out (expect permission denied twice)'
+select count(*) from public.my_plans;
+select count(*) from public.push_subscriptions;

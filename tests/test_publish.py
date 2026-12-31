@@ -11,6 +11,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from engine import config, control, env, jobs
+from engine.alerts import push
 from engine.alerts import telegram
 from engine.ingest.store import Store
 from engine.paper import broker
@@ -142,3 +143,39 @@ def test_local_server_is_private(tmp_path):
                 get(path, data, headers)
     finally:
         httpd.shutdown()
+
+
+def test_notifications_reach_registered_phones_and_forget_gone_ones(tmp_path):
+    env.ENV.write_text("SUPABASE_URL=https://x.supabase.co\nSUPABASE_SECRET_KEY=sb_secret_test\n")
+    calls, got = [], []
+
+    def request(method, path, *args):
+        calls.append((method, path))
+        return [{"endpoint": "https://push.example/a", "p256dh": "k", "auth": "a"},
+                {"endpoint": "https://push.example/b", "p256dh": "k", "auth": "a"}] if method == "GET" else None
+
+    def post(phone, payload):
+        got.append(json.loads(payload))
+        return 201 if phone["endpoint"].endswith("a") else 410
+
+    assert push.send("hello", "stock/UP", say=lambda s: None, request=request, post=post)
+    assert got[0]["body"] == "hello" and got[0]["url"].endswith("/#stock/UP")
+    assert calls[-1] == ("DELETE", "push_subscriptions?endpoint=eq.https%3A%2F%2Fpush.example%2Fb")
+    key = push.public_key(tmp_path)
+    assert len(key) == 87 and push.public_key(tmp_path) == key
+
+
+def test_holding_at_its_stop_warns_once():
+    from engine.intraday import runner
+
+    store = Store()
+    store.put("paper_positions", [{"desk": "mine", "symbol": "A", "stop": 95.0, "target": 120.0}])
+
+    class Client:
+        def candles(self, *args):
+            return {"data": {"candles": [["2026-12-30T10:00:00+05:30", 96, 96, 94, 94, 10]]}}
+
+    said = []
+    for _ in range(2):
+        runner.watch_holdings(store, Client(), config.load(), {"A": 1}, NOW, say=said.append)
+    assert sum("below your stop" in s for s in said) >= 1

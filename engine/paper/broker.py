@@ -244,6 +244,8 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
         fresh = [p for p in chosen if p["symbol"] not in known and p["symbol"] not in positions(store, desk)]
         if variant.get("chart_levels"):
             rules, found = config["strategies"]["levels"], {}
+            queued = {r[0] for r in store.query("select symbol from paper_orders where desk = ? and status = 'waiting'", desk)}
+            fresh = [p for p in fresh if p["symbol"] not in queued]     # one waiting buy per stock (as tested)
             for p in fresh:
                 b = market.bars[p["symbol"]]
                 if got := levels.levels(b["high"], b["low"], b["close"], len(b["close"]) - 1, p["atr"], rules):

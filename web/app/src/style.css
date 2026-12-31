@@ -150,3 +150,5 @@ button.sort { min-height:0; padding:0; border:0; background:none; color:inherit;
 @media (min-width:900px) { .sectors { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; } }
 @media (max-width:500px) { .sectors th:nth-child(2), .sectors td:nth-child(2) { display:none; } .sectors table { font-size:.8rem; } .sectors th { letter-spacing:0; } }
 .reads { font-size:.84rem; } .reads th, .reads td { padding:6px 4px; }
+/* Someone invited to look: no controls that change anything (the database refuses them too). */
+main.viewer :is(.write, button.sell, button.approve, label.button, .actions button, button.small, button.danger) { display:none !important; }

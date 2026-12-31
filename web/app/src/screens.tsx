@@ -653,7 +653,7 @@ function Decide({ symbol, after }: { symbol: string; after?: () => void }) {
   return (
     <>
       <textarea placeholder="Why? (optional)" value={note} onChange={(e) => set(e.target.value)} maxLength={4000} />
-      <div className="tabs"><button onClick={() => save("take")}>I would take it</button><button onClick={() => save("skip")}>I would skip it</button><button onClick={() => save("note")}>Just a note</button></div>
+      <div className="tabs write"><button onClick={() => save("take")}>I would take it</button><button onClick={() => save("skip")}>I would skip it</button><button onClick={() => save("note")}>Just a note</button></div>
       <p className="muted">{said || "This only records your view. It places no order."}</p>
     </>
   );
@@ -898,7 +898,7 @@ export function Journal() {
   return (
     <>
       <h1>{data ? `${data.length} decisions recorded.` : "Your decisions."}</h1>
-      <Card title="New note"><input placeholder="Stock symbol" value={symbol} onChange={(e) => set(e.target.value.toUpperCase())} maxLength={40} />{symbol ? <Decide symbol={symbol} after={reload} /> : <p className="muted">Type a symbol first.</p>}</Card>
+      <Card write title="New note"><input placeholder="Stock symbol" value={symbol} onChange={(e) => set(e.target.value.toUpperCase())} maxLength={40} />{symbol ? <Decide symbol={symbol} after={reload} /> : <p className="muted">Type a symbol first.</p>}</Card>
       {(error || !!data?.length) && <Card>{error && <p className="notice">{error}</p>}{data?.map((n, i) => <p key={i}><span className="muted">{n.created_at?.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.decision === "note" ? "note" : `would ${n.decision}`} {n.note}</p>)}</Card>}
     </>
   );
@@ -943,7 +943,7 @@ export function Health() {
 function Notifications({ publicKey }: { publicKey: string }) {
   const [said, say] = useState("");
   return (
-    <Card title="Phone notifications">
+    <Card write title="Phone notifications">
       <button onClick={() => { say("Turning on…"); turnOnNotifications(publicKey).then(() => say("On for this device. Alerts come from your computer when it runs."), (e: Error) => say(e.message)); }}>Turn on notifications on this device</button>
       <p className="muted">{said || "Morning ideas, fake buys and sales, and a warning when a holding reaches its stop or target."}</p>
     </Card>
@@ -957,7 +957,7 @@ export function Settings() {
   return (
     <>
       <h1>{paused === undefined ? "Settings" : paused ? "New signals are paused." : "New signals are on."}</h1>
-      <Card title={<Term word="kill switch">Kill switch</Term>}>{paused !== undefined && <button className={paused ? "" : "danger"} onClick={flip}>{paused ? "Turn new signals back on" : "Pause all new signals"}</button>}<p className="muted">{error || said || "Takes effect at the next run. Holdings keep their stops and targets."}</p></Card>
+      <Card write title={<Term word="kill switch">Kill switch</Term>}>{paused !== undefined && <button className={paused ? "" : "danger"} onClick={flip}>{paused ? "Turn new signals back on" : "Pause all new signals"}</button>}<p className="muted">{error || said || "Takes effect at the next run. Holdings keep their stops and targets."}</p></Card>
       <Page<Any> name="settings">{(s) => <Notifications publicKey={s.push_key} />}</Page>
       <Page<Any> name="settings">{(s) => <Card title="Limits (change them in config/rules.yaml)"><ul className="facts"><li>Fake money per desk: {rupees(s.risk.starting_cash_per_desk)}</li><li>At most {s.risk.max_position_pct}% in one stock, {s.risk.max_sector_pct}% in one sector</li><li>Swing: {s.desks.swing.risk_per_trade_pct}% risk a trade, {s.desks.swing.max_open_positions} holdings</li><li>Intraday: {s.desks.intraday.risk_per_trade_pct}% risk, {s.desks.intraday.max_open_positions} at once, out by {s.desks.intraday.exit_at}</li><li>Rules version {s.version}</li></ul></Card>}</Page>
       <Card title="Glossary">{Object.entries(GLOSSARY).map(([word, text]) => <details key={word}><summary>{word}</summary><p>{text}</p></details>)}</Card>

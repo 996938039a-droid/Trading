@@ -20,8 +20,8 @@ export function Page<T>({ name, children }: { name: string; children: (data: T) 
   return <>{children(data)}</>;
 }
 
-export function Card({ title, children, wide, full }: { title?: ReactNode; children: ReactNode; wide?: boolean; full?: boolean }) {
-  return <section className={full ? "card full" : wide ? "card wide" : "card"}>{title && <h2>{title}</h2>}{children}</section>;
+export function Card({ title, children, wide, full, write }: { title?: ReactNode; children: ReactNode; wide?: boolean; full?: boolean; write?: boolean }) {
+  return <section className={`card${full ? " full" : wide ? " wide" : ""}${write ? " write" : ""}`}>{title && <h2>{title}</h2>}{children}</section>;
 }
 
 export function Term({ word, children }: { word: string; children?: ReactNode }) {

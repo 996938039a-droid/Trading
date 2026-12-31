@@ -786,6 +786,37 @@ function MyOrders({ processed }: { processed: Any[] }) {
   );
 }
 
+/** What was read from each uploaded report, figure by figure, with the page it came from. */
+function ReportReads() {
+  const { data, reload } = useLoad(() => doc<Any>("report_reads"), "report_reads");
+  const [said, say] = useState<Record<string, string>>({});
+  useEffect(() => { const t = setInterval(reload, 30000); return () => clearInterval(t); });
+  const older = (x: Any, file?: File) => {
+    if (!file) return;
+    const name = `${x.symbol}-FY${x.year - 3}.pdf`;
+    say((s) => ({ ...s, [x.file]: "Uploading…" }));
+    uploadReport(name, file).then(() => say((s) => ({ ...s, [x.file]: "Uploaded. It is read within about 15 minutes." })), (e: Error) => say((s) => ({ ...s, [x.file]: e.message })));
+  };
+  return (
+    <>
+      {(data?.reads ?? []).map((x: Any) => (
+        <Card key={x.file} title={`${x.symbol}: report for year ending March ${x.year}`}>
+          <p className="muted">{x.status === "reading" ? "Claude is reading it now." : x.status === "failed" ? `Could not be read: ${x.error}` : `Read ${new Date(x.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. Money figures are in ${x.unit || "an unconfirmed unit"}.`}</p>
+          {x.figures.length > 0 && <table className="reads"><thead><tr><th>Figure</th><th>Year</th><th>Value</th><th>Page</th></tr></thead>
+            <tbody>{x.figures.map((f: Any) => <tr key={f.label + f.year}><td>{f.label}</td><td>{f.year}</td><td>{f.value.toLocaleString("en-IN")}</td><td>{f.page}</td></tr>)}</tbody></table>}
+          {x.ratios.map((r: Any) => <div className="row" key={r.label}><span>{r.label}</span><b>{r.value}</b></div>)}
+          {x.missing.length > 0 && <p className="muted">Still unknown: {x.missing.join(", ")}.</p>}
+          {x.refused.length > 0 && <p className="muted">Left out after checking: {x.refused.join("; ")}.</p>}
+          {x.missing.some((m: string) => m.includes("growth")) && <>
+            <p className="muted">{said[x.file] ?? `For 3-year growth, upload the report for the year ending March ${x.year - 3}.`}</p>
+            <label className="button">Upload {x.year - 3} report<input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { older(x, e.target.files?.[0]); e.target.value = ""; }} /></label>
+          </>}
+        </Card>
+      ))}
+    </>
+  );
+}
+
 function ReportUploads({ rows }: { rows: Any[] }) {
   const { data, error, reload } = useLoad(uploadedReports, "reports");
   const [said, say] = useState<Record<string, string>>({});
@@ -800,7 +831,7 @@ function ReportUploads({ rows }: { rows: Any[] }) {
       {error && <p className="notice">{error}</p>}
       {rows.map((r) => (
         <div className="row" key={r.symbol}>
-          <span><b>{r.name}</b><br /><span className="muted">{r.symbol}, year ending March {r.year}: {said[r.file] ?? (data?.includes(r.file) ? "uploaded, waiting to be read" : r.status)}</span></span>
+          <span><b>{r.name}</b><br /><span className="muted">{r.symbol}, year ending March {r.year}: {said[r.file] ?? (data?.includes(r.file) ? "uploaded; it is read within about 15 minutes while your computer is on" : r.status)}</span></span>
           <label className="button">{data?.includes(r.file) ? "Replace PDF" : "Upload PDF"}<input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { send(r.file, e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>
       ))}
@@ -902,6 +933,7 @@ export function Health() {
       <>
         <h1>{bad.length ? `All sources are fresh except ${bad.map((s: Any) => s.name).join(", ")}.` : "All sources are fresh."}</h1>
         {h.reports?.length > 0 && <ReportUploads rows={h.reports} />}
+        <ReportReads />
         <Card>{h.sources.map((s: Any) => <div className="row" key={s.name}><span><b>{s.name}</b><br /><span className="muted">{s.message}</span></span><span className="right">{s.status === "ok" ? "✓ ok" : `⚠ ${s.status}`}<br /><span className="muted">{s.updated?.slice(0, 10) ?? "never"}</span></span></div>)}</Card>
       </>
     );

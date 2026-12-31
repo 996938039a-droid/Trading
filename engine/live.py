@@ -14,6 +14,7 @@ from engine.ingest import candles, instruments
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.intraday import runner
+from engine.news import reading
 from engine.kite import KiteError
 from engine.paper import broker, manual, morning
 from engine.publish import cloud, documents
@@ -90,7 +91,7 @@ _TOKENS = {}
 AT_ONCE = 3   # chart pages built in one round, so prices are never held up for long
 
 
-def chart_pages(store: Store, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
+def chart_pages(store: Store, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call, also=()) -> None:
     """Build the pages asked for in the app, and those of today's intraday ideas."""
     today = now.astimezone(IST).date()
     asked = [r[0] for r in store.query("select distinct symbol from paper_requests where side = 'chart' and status = 'waiting'")]
@@ -100,7 +101,7 @@ def chart_pages(store: Store, config: dict, data_dir: Path, now: datetime, say=p
         ideas = []
     folder = data_dir / "publish"
     missing = [s for s in ideas if not (folder / f"stock_{s}.json").is_file()]
-    wanted = list(dict.fromkeys([*asked, *missing]))[:AT_ONCE]
+    wanted = list(dict.fromkeys([*also, *asked, *missing]))[:AT_ONCE]
     if not wanted:
         return
     try:
@@ -157,7 +158,8 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
         publish(document(store, config, prices, now), data_dir, request)
     except (cloud.CloudError, OSError) as error:
         say(f"  live prices not sent online: {error}")
-    chart_pages(store, config, data_dir, now, say=say, request=request)
+    read = reading.apply(store, config, now, say=say)      # reports read while this was running
+    chart_pages(store, config, data_dir, now, say=say, request=request, also=read)
     today_pages(store, client, config, data_dir, now, say=say, request=request)
     return True
 

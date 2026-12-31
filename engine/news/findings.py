@@ -95,12 +95,12 @@ def figures_of(record: dict, config: dict) -> dict:
     return figures
 
 
-def from_report(record: dict, config: dict, symbol: str, now: datetime) -> dict:
+def from_report(record: dict, config: dict, symbol: str, now: datetime, folder: Path | None = None) -> dict:
     """Figures read from an annual report PDF the owner saved. They count from when they were read."""
     name = str(record["file"])
     if Path(name).name != name or not re.fullmatch(rf"{re.escape(symbol)}-FY\d{{4}}\.pdf", name):
         raise Refused("the file must be named SYMBOL-FYyyyy.pdf for this company")
-    if not (reports.FOLDER / name).is_file():
+    if not ((folder or reports.FOLDER) / name).is_file():
         raise Refused(f"{name} is not in data/reports")
     if not record.get("pages"):
         raise Refused("say which pages the figures came from")
@@ -128,7 +128,7 @@ def convert(record: dict, config: dict, symbols: set, now: datetime) -> tuple[st
         return "checks", {"symbol": symbol, "kind": what, "source": "web search", "published_at": utc(now)}
 
     if kind == "fundamentals" and record.get("file"):
-        return "fundamentals", from_report(record, config, symbol, now)
+        raise Refused("uploaded reports are read by `tr reports read`, which checks each figure against its page")
     found = sources(record, config, now)
     newest = max(s["at"] for s in found)  # usable only once every source existed
     row = {"source": " ".join(s["url"] for s in found), "published_at": utc(newest)}

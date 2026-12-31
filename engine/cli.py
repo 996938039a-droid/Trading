@@ -7,12 +7,14 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import duckdb
+
 from engine import __version__, live, config
 from engine.backtest import charges as charge_check, experiments, report as backtest_report
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store, utc as store_time
-from engine.news import findings, reports, worklist
+from engine.news import reading, findings, reports, worklist
 from engine import control, jobs
 from engine.alerts import telegram
 from engine.intraday import runner as intraday
@@ -140,6 +142,34 @@ def take_from_app(store: Store, say) -> None:
     manual.from_file(store, DATA_DIR)
     cloud.pull_orders(store, say=say)
     cloud.pull_reports(say=say)
+    reading.apply(store, config.load(), datetime.now(IST), say=say)
+
+
+def read_reports(store: Store | None, now: datetime, say) -> int:
+    """Read newly uploaded reports. The database is opened only afterwards, and only if nobody else has it."""
+    loaded = config.load()
+
+    def show() -> None:
+        live.send("report_reads", reading.document() | {"as_of": datetime.now(IST).isoformat()}, DATA_DIR, say=say)
+
+    cloud.pull_reports(say=say)
+    count = reading.read_new(now, changed=show, say=say)
+    if all(s.get("applied") for s in reading.states().values() if s["status"] == "read"):
+        say(f"Reports read: {count}")
+        return 0
+    opened = None
+    try:
+        if store is None:
+            store = opened = Store.open_when_free(DATA_DIR / "market.duckdb", say=say, attempts=3, wait_seconds=10)
+        if reading.apply(store, loaded, datetime.now(IST), say=say) and not live.market_open(loaded, datetime.now(IST)):
+            jobs.publish(store, loaded, datetime.now(IST), DATA_DIR, say=say)
+    except duckdb.IOException:
+        say("The database is busy. The running program, or the next one, will load these figures.")
+    finally:
+        if opened:
+            opened.db.close()
+    say(f"Reports read: {count}")
+    return 0
 
 
 def alert_fills(store: Store, config: dict, now: datetime) -> None:
@@ -179,7 +209,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("morning", help="wait for your Kite sign-in, then fetch, check and scan")
     commands.add_parser("calibrate", help="test how honest the simulator's chances were on past signals")
     commands.add_parser("test-alert", help="send a test notification to your phone")
-    commands.add_parser("reports", help="list the annual report PDFs to download")
+    commands.add_parser("reports", help="list the annual report PDFs to download, or read the uploaded ones").add_argument(
+        "step", nargs="?", choices=["read"])
     commands.add_parser("publish", help="rebuild the dashboard data and send it online if set up")
     commands.add_parser("weekly", help="backup, calibration and report (and the monthly long-term scan)")
     commands.add_parser("backup", help="save everything that cannot be downloaded again")
@@ -231,6 +262,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
                 telegram.send("No Kite sign-in by the deadline: no new prices or fake orders today.", say=say)
                 return 1
             args.command, now, alerting = "daily", datetime.now(IST), True
+        if args.command == "reports" and args.step == "read":
+            return read_reports(store, now, say)
         if store is None:
             store = opened = Store.open_when_free(DATA_DIR / "market.duckdb", say=say)
         loaded = config.load()

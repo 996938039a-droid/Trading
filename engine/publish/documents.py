@@ -11,7 +11,7 @@ from engine import control
 from engine.strategies import board, levels, shapes
 from engine.alerts import push
 from engine.ingest.store import Store, utc
-from engine.news import reports
+from engine.news import reading, reports
 from engine.paper import broker, manual
 from engine.screeners import screen
 from engine.simulate import engine as simulator, paths
@@ -349,6 +349,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                   "news": records(store, "select published_at, symbol, title, url, tone, importance from news_items where "
                                   "published_at <= ? order by published_at desc limit 60",
                                   "date symbol title url tone importance", cutoff)},
+        "report_reads": reading.document() | {"as_of": now.isoformat()},
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
         "settings": {"levels_test": levels_result(data_dir), "paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
                      "desks": config["rules"]["desks"],

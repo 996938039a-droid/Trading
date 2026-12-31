@@ -5,6 +5,8 @@ two_sources_within_pct: 1          # two sites "agree" if their figures are this
 companies_per_run: 30
 company_figures_per_run: 5         # reading annual reports is slow and uses the most allowance
 news_days: 14
+recheck_after_days: {news: 0.9, red_flags: 5, results_date: 5}   # a check younger than this is not repeated
+batch_size: 5                      # companies searched between two loads
 ranges:                            # anything outside is refused as a likely misreading
   flows:
     FII: [-50000, 50000]           # Rs crore in a day

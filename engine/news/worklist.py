@@ -6,6 +6,22 @@ from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 
 
+def due(store: Store, config: dict, shortlist: list[str], now: datetime) -> dict:
+    """{company: the checks that are missing or about to go out of date}."""
+    rules, days = config["rules"], config["collect"]["recheck_after_days"]
+    valid = {"red_flags": rules["vetoes"]["checked_within_days"], "results_date": rules["vetoes"]["checked_within_days"],
+             "news": rules["layers"]["news"]["checked_within_days"]}
+    last = {(s, k): when for s, k, when in store.query(
+        "select symbol, kind, max(published_at) from checks where published_at <= ? group by symbol, kind", utc(now))}
+    out = {}
+    for symbol in shortlist:
+        old = [kind for kind in valid if (symbol, kind) not in last
+               or utc(now) - last[symbol, kind] >= timedelta(days=min(days[kind], valid[kind]))]
+        if old:
+            out[symbol] = old
+    return out
+
+
 def build(store: Store, config: dict, now: datetime) -> dict:
     settings, today = config["collect"], now.astimezone(IST).date()
     latest = store.query("select max(date) from scan_results where desk = 'swing'")[0][0]
@@ -24,12 +40,14 @@ def build(store: Store, config: dict, now: datetime) -> dict:
     macro = {name: [str(r[0]) for r in store.query(
         "select distinct period from macro_releases where indicator = ? order by period desc limit 3", name)]
         for name in settings["ranges"]["macro"]}
+    checks = due(store, config, shortlist, now)
     return {
         "today": str(today),
-        "companies": shortlist,
+        "companies": list(checks),
+        "checks_due": checks,
         "names": dict(store.query("select symbol, name from companies")),
         "need_company_figures": [s for s in shortlist if s not in have_figures][:settings["company_figures_per_run"]],
-        "need_shareholding": [s for s in shortlist if s not in have_holding],
+        "need_shareholding": [s for s in checks if s not in have_holding],
         "flow_days_already_held": flow_days,
         "macro_periods_already_held": macro,
         "news_days": settings["news_days"],

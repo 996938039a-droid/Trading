@@ -1,14 +1,15 @@
 """Made-up findings only."""
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from engine import config
+from engine.news import worklist
 from engine.ingest import sectors
 from engine.ingest.candles import IST
-from engine.ingest.store import Store
+from engine.ingest.store import Store, utc
 from engine.news import findings
 
 NOW = datetime(2026, 12, 31, 1, 0, tzinfo=IST)
@@ -73,3 +74,12 @@ def test_sectors_are_looked_up_once():
     assert sectors.update(store, NOW, get={"A": "Energy", "B": None}.get, say=lambda line: None) == ["B"]
     assert sectors.update(store, NOW, get={"B": "Utilities"}.__getitem__, say=lambda line: None) == []
     assert store.query("select count(*) from sectors") == [(2,)]
+
+
+def test_worklist_lists_only_checks_that_are_due():
+    store = Store()
+    store.put("checks", [{"symbol": "INFY", "kind": kind, "source": "t", "published_at": utc(NOW)}
+                         for kind in ("red_flags", "results_date", "news")])
+    assert worklist.due(store, CONFIG, ["INFY", "TCS"], NOW) == {"TCS": ["red_flags", "results_date", "news"]}
+    assert worklist.due(store, CONFIG, ["INFY"], NOW + timedelta(days=1)) == {"INFY": ["news"]}
+    assert len(worklist.due(store, CONFIG, ["INFY"], NOW + timedelta(days=5))["INFY"]) == 3

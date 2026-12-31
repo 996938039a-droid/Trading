@@ -88,7 +88,7 @@ def run_collect(store: Store, loaded: dict, step: str, now: datetime) -> int:
         plan = worklist.build(store, loaded, now)
         plan["names"] = {s: plan["names"].get(s) for s in plan["companies"]}
         (inbox / "worklist.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
-        print(f"Wrote data/inbox/worklist.json: {len(plan['companies'])} companies")
+        print(f"Wrote data/inbox/worklist.json: {len(plan['companies'])} companies still to check")
         return 0
     found = inbox / "findings.jsonl"
     symbols = {r[0] for r in store.query("select symbol from companies union select symbol from pools")}
@@ -97,6 +97,8 @@ def run_collect(store: Store, loaded: dict, step: str, now: datetime) -> int:
         print(f"  refused {line}")
     print(f"Stored: {stored or 'nothing'}. Refused: {len(refused)}")
     found.replace(inbox / f"findings-{now:%Y%m%d-%H%M%S}.done.jsonl")
+    left = worklist.build(store, loaded, now)["checks_due"]
+    print(f"Still to check: {len(left)} companies" + (f": {', '.join(left)}" if left else ". The list is finished."))
     return 0
 
 

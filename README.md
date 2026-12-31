@@ -26,3 +26,6 @@ uv run tr explain INFY   # why one stock passed or failed
 uv run tr fetch sectors  # each company's sector (Yahoo)
 # in Claude Code, in this folder: /collect   (web search for news, flows, releases and company facts)
 ```
+
+Fake money, each trading morning before 9:15: `kite auth login`, then `uv run tr daily`
+(or `uv run tr paper` to use stored prices only). No order ever leaves the computer.

@@ -6,6 +6,43 @@ from math import floor
 from .costs import delivery
 
 
+def open_position(pick: dict, open_price: float, equity: float, risk: float, cash: float, config: dict,
+                  stop_atr: float, target_r: float) -> dict | None:
+    """Size a buy at this open. None if the idea is cancelled or cannot be afforded."""
+    stop = pick["close"] - stop_atr * pick["atr"]
+    entry = open_price * (1 + config["backtest"]["slippage_pct"] / 100)
+    if open_price <= stop or entry <= stop:
+        return None  # opened through the stop
+    qty = min(floor(equity * risk / (entry - stop)),
+              floor(equity * config["rules"]["risk"]["max_position_pct"] / 100 / entry))
+    charges = delivery(qty * entry, "buy", config["costs"])["total"] if qty > 0 else 0
+    if qty <= 0 or qty * entry + charges > cash:
+        return None
+    return {"qty": qty, "entry": entry, "stop": stop, "first_stop": stop, "atr": pick["atr"], "sessions": 0,
+            "target": entry + target_r * (entry - stop) if target_r else float("inf"),
+            "charges": charges, "last": entry, "high": entry}
+
+
+def step(p: dict, open_: float, high: float, low: float, close: float, entered_today: bool,
+         max_sessions: int, trail_atr: float) -> tuple[float, str] | None:
+    """One session for one holding: (exit price, reason), or None to keep it. The stop counts first."""
+    p["sessions"] += 1
+    if not entered_today and open_ <= p["stop"]:
+        return open_, "gap below stop"
+    if low <= p["stop"]:
+        return p["stop"], "stop" if p["stop"] == p["first_stop"] else "trailing stop"
+    if not entered_today and open_ >= p["target"]:
+        return open_, "target"
+    if high >= p["target"]:
+        return p["target"], "target"
+    if p["sessions"] >= max_sessions:
+        return close, "time"
+    p["last"], p["high"] = close, max(p["high"], close)
+    if trail_atr:
+        p["stop"] = max(p["stop"], p["high"] - trail_atr * p["atr"])
+    return None
+
+
 def run(data: dict, days: list, picks: dict, moods: dict, config: dict, params: dict | None = None,
         halt: bool = False, min_score: float | None = None) -> dict:
     rules, costs, test = config["rules"], config["costs"], config["backtest"]
@@ -55,19 +92,11 @@ def run(data: dict, days: list, picks: dict, moods: dict, config: dict, params: 
                 found, b, i = bar(symbol, day)
                 if not found:
                     continue
-                stop = pick["close"] - stop_atr * pick["atr"]
-                entry = b["open"][i] * (1 + slip)
-                if b["open"][i] <= stop or entry <= stop:
-                    continue  # opened through the stop: the idea is cancelled
-                qty = min(floor(equity * risk / (entry - stop)),
-                          floor(equity * rules["risk"]["max_position_pct"] / 100 / entry))
-                charges = delivery(qty * entry, "buy", costs)["total"] if qty > 0 else 0
-                if qty <= 0 or qty * entry + charges > cash:
+                position = open_position(pick, b["open"][i], equity, risk, cash, config, stop_atr, target_r)
+                if position is None:
                     continue
-                cash -= qty * entry + charges
-                positions[symbol] = {"qty": qty, "entry": entry, "day": day, "stop": stop, "first_stop": stop,
-                                     "target": entry + target_r * (entry - stop) if target_r else float("inf"), "atr": pick["atr"],
-                                     "sessions": 0, "charges": charges, "last": entry, "high": entry}
+                cash -= position["qty"] * position["entry"] + position["charges"]
+                positions[symbol] = position | {"day": day}
         # 2. exits, including for today's entries (stop counts before target)
         for symbol in list(positions):
             p = positions[symbol]
@@ -77,23 +106,9 @@ def run(data: dict, days: list, picks: dict, moods: dict, config: dict, params: 
                 if i >= 0 and (day - b["date"][i]).days > 30:
                     close_position(symbol, day, p["last"], "stopped trading")
                 continue
-            p["sessions"] += 1
-            open_, high, low, close = b["open"][i], b["high"][i], b["low"][i], b["close"][i]
-            entered_today = p["day"] == day
-            if not entered_today and open_ <= p["stop"]:
-                close_position(symbol, day, open_, "gap below stop")
-            elif low <= p["stop"]:
-                close_position(symbol, day, p["stop"], "stop" if p["stop"] == p["first_stop"] else "trailing stop")
-            elif not entered_today and open_ >= p["target"]:
-                close_position(symbol, day, open_, "target")
-            elif high >= p["target"]:
-                close_position(symbol, day, p["target"], "target")
-            elif p["sessions"] >= max_sessions:
-                close_position(symbol, day, close, "time")
-            else:
-                p["last"], p["high"] = close, max(p["high"], close)
-                if trail_atr:
-                    p["stop"] = max(p["stop"], p["high"] - trail_atr * p["atr"])
+            done = step(p, b["open"][i], b["high"][i], b["low"][i], b["close"][i], p["day"] == day, max_sessions, trail_atr)
+            if done:
+                close_position(symbol, day, *done)
         total = value()
         peak = max(peak, total)
         if not halted_on and 100 * (1 - total / peak) >= swing["halt"]["drawdown_pct"]:

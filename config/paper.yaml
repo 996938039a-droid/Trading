@@ -1,0 +1,11 @@
+# Fake-money accounts run side by side on new data only. No order ever leaves this computer.
+desks:
+  current: {}          # the live swing screen's signals and the PRD exits
+  patient:             # the best change from the experiments; it did not beat Nifty 50 there
+    moods: [up]
+    strength_at_least: 90
+    stop_atr_multiple: 3
+    target_r: 3
+    max_sessions: 60
+    trailing_stop_atr_multiple: 0
+market_opens_at: "09:15"   # an order made after this cannot fill that day

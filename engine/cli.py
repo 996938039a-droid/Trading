@@ -13,6 +13,7 @@ from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store
 from engine.news import findings, worklist
+from engine.paper import broker
 from engine.kite import KiteClient, KiteError, RefusedCommand
 from engine.screeners import report, screen
 
@@ -121,6 +122,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     collect = commands.add_parser("collect", help="web search collection: what to look for, and loading what was found")
     collect.add_argument("step", choices=["plan", "load"])
     commands.add_parser("backtest", help="test the swing rules on past data")
+    commands.add_parser("paper", help="settle the fake accounts and write today's fake orders")
+    commands.add_parser("daily", help="fetch new prices, check them, then run the fake accounts")
     commands.add_parser("experiment", help="try rule changes on early years, judge the best on later years")
     commands.add_parser("check-charges", help="compare our charges with Kite's calculator (read only)")
     args = parser.parse_args(argv)
@@ -167,6 +170,16 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             DATA_DIR.mkdir(exist_ok=True)
             (DATA_DIR / f"backtest-{now:%Y%m%d-%H%M}.txt").write_text(text, encoding="utf-8")
             print("\n" + text)
+            return 0
+        if args.command == "paper":
+            print("\n".join(broker.run(store, loaded, now, say=say)))
+            return 0
+        if args.command == "daily":
+            failed = world.update(store, loaded["data"], now, say=say)
+            failed += run.fetch(store, client, loaded, now, "daily", say=say)
+            run.report_health(store, loaded, now, say=say)
+            print("\n".join(broker.run(store, loaded, now, say=say)))
+            say(f"Failed downloads: {', '.join(failed) or 'none'}")
             return 0
         if args.command == "experiment":
             text = "\n".join(experiments.run(store, loaded, now, say=say))

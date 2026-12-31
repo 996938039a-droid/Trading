@@ -136,6 +136,13 @@ The documents leave these open. All are untested starting points.
 
 The list in `config/experiments.yaml` was written before running it. The best on 2011 to 2018 is run once on 2019 to 2026 and adopted only if it makes money after costs and beats Nifty 50. The first backtest had already shown those later years, including that the trailing stop hurt, so the judge step is not fully unseen.
 
+## D19. Fake-money test (owner chose it on 31 December)
+
+- Two swing accounts of Rs 5 lakh: `current` (live screen signals, PRD exits) and `patient` (`config/paper.yaml`). `patient` did not pass the experiment; it is tested, not adopted.
+- Orders are written before the open and fill at that open with slippage and charges. An order written late is cancelled.
+- Limits: 1% risk a trade (half in a down market), 10% a stock, 25% a sector, 8 holdings, no new buys after a 10% fall from the high.
+- The ledger is local. Supabase and the web screens come later.
+
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).

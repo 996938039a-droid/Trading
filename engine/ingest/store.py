@@ -35,6 +35,15 @@ TABLES = {
     "checks": ("symbol text, kind text, source text, published_at timestamp", "symbol, kind, published_at"),  # what was looked up
     "scan_results": ("date date, desk text, symbol text, status text, total double, missing_weight double,"
                      " detail text, config_version text, data_as_of timestamp", "date, desk, symbol"),
+    "paper_accounts": ("desk text, cash double, peak double, halted_on date, last_day date, started date", "desk"),
+    "paper_orders": ("desk text, symbol text, signal_day date, created_at timestamp, close double, atr double,"
+                     " score double, status text, note text", "desk, symbol, signal_day"),
+    "paper_positions": ("desk text, symbol text, day date, ref_day date, ref_close double, qty bigint, entry double,"
+                        " stop double, first_stop double, target double, atr double, sessions integer, charges double,"
+                        " last double, high double", "desk, symbol"),
+    "paper_trades": ("desk text, symbol text, entry_day date, exit_day date, qty bigint, entry double, exit double,"
+                     " why text, pnl double", "desk, symbol, entry_day"),
+    "paper_equity": ("desk text, date date, value double", "desk, date"),
     "events": ("event_id text, symbol text, type text, date date, source text, published_at timestamp", "event_id"),
 }
 

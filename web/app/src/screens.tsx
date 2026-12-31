@@ -297,7 +297,7 @@ function IntradayIdeas() {
               <Now symbol={i.symbol} close={i.price} />
               <dl><div><dt>Today's entry</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={(i.bars5 ?? []).map((x: Any) => x[4])} /></a>
-              <p className="muted">Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p>
+              <p className="muted">{i.pattern ? <>Entry is just above the <b>{i.pattern}</b>. </> : null}Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p>
               <Actions chart symbol={i.symbol} entry={i.buy_above} stop={i.stop} target={i.target} now={i.price} intraday />
             </Card>
           ))}</div>
@@ -354,7 +354,7 @@ function IntradayChart({ symbol }: { symbol: string }) {
   if (!idea?.bars5?.length) return null;
   return (
     <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${data.date}`}>
-      <p><b>Today's buy above {price(idea.buy_above)} · Target {price(idea.target)} · Stop {price(idea.stop)}</b> <span className="tag">{idea.state}</span></p>
+      <p><b>Today's buy above {price(idea.buy_above)} · Target {price(idea.target)} · Stop {price(idea.stop)}</b> <span className="tag">{idea.state}</span>{idea.pattern && <><br /><span className="muted">Entry is just above the {idea.pattern}.</span></>}</p>
       <Candles bars={idea.bars5} levels={levels} days={idea.bars5.length} />
       <Actions symbol={symbol} entry={idea.buy_above} stop={idea.stop} target={idea.target} now={idea.price} intraday />
     </Card>

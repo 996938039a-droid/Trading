@@ -45,17 +45,28 @@ def setup(bars: list[dict], before: dict, config: dict) -> dict | None:
             "gap_pct": gap, "relative_volume": relative}
 
 
-def chart(past: list[dict], found: dict, before: dict, config: dict) -> tuple[float, float, float]:
-    """Entry, stop and target from today's candles and earlier peaks (D31). `past` is what is already known."""
+def chart(past: list[dict], found: dict, before: dict, config: dict) -> tuple[float, float, float, str]:
+    """Entry, stop, target and the pattern's name, from today's candles and earlier peaks (D31).
+
+    `past` is what is already known.
+    """
     all_rules = config["strategies"]["levels"]
     c, support = all_rules["intraday"], all_rules["support_buffer_pct"] / 100
-    entry, high = found["high"], before.get("high")
-    if high and entry < high <= entry * (1 + c["yesterday_high_within_pct"] / 100):
-        entry = high
-    lows = []
-    for i in range(0, len(past), 5):
-        lows.append(min(b["low"] for b in past[i:i + 5]))
-    p = c["pivot"]
+    lows = [min(b["low"] for b in past[i:i + 5]) for i in range(0, len(past), 5)]
+    highs = [max(b["high"] for b in past[i:i + 5]) for i in range(0, len(past), 5)]
+    p, high = c["pivot"], before.get("high")
+    last = past[-1]["close"] if past else 0
+    peaks_today = [(highs[k], k) for k in range(p, len(highs) - p) if highs[k] == max(highs[k - p:k + p + 1]) and highs[k] > last]
+    if past and peaks_today:
+        entry, k = min(peaks_today)
+        left, right = min(lows[max(0, k - 12):k]), min(lows[k + 1:])
+        twin = abs(left / right - 1) <= c["twin_lows_within_pct"] / 100
+        pattern = "double-bottom neckline" if twin else "pullback (flag) high"
+    else:
+        entry, pattern = found["high"], "first 15 minutes' high"
+        if high and entry < high <= entry * (1 + c["yesterday_high_within_pct"] / 100):
+            entry, pattern = high, "yesterday's high"
+    entry *= 1 + c["breakout_buffer_pct"] / 100
     stop = found["low"]
     for k in range(len(lows) - p - 1, p - 1, -1):     # the latest swing low first
         level = lows[k] * (1 - support / 5)
@@ -68,7 +79,7 @@ def chart(past: list[dict], found: dict, before: dict, config: dict) -> tuple[fl
     peaks = sorted(v for v in [*before.get("peaks", []), high or 0] if v >= least)
     height = entry + (found["high"] - found["low"])
     target = peaks[0] if peaks else height if height >= least else entry + all_rules["fallback_target_r"] * risk
-    return entry, stop, target
+    return entry, stop, target, pattern
 
 
 def trigger(kind: str, bar: dict, past: list[dict], vwap: float, above: float, found: dict, before: dict,
@@ -190,7 +201,7 @@ def run_day(bars: dict[str, list[dict]], before: dict[str, dict], config: dict, 
                 continue   # too many holes in this stock's data
             goal = None
             if kind == "levels":
-                entry_at, stop, goal = chart(earlier_bars, found, before[symbol], config)
+                entry_at, stop, goal, _ = chart(earlier_bars, found, before[symbol], config)
                 if not (bar["close"] > entry_at and bar["close"] > vwap):
                     stop = None
             else:

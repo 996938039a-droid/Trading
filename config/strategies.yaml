@@ -107,3 +107,5 @@ levels:                          # entry, stop and target read from the chart (D
     min_stop_pct: 0.4
     yesterday_high_within_pct: 1
     daily_days: 120              # peaks of earlier days that can be a target
+    breakout_buffer_pct: 0.1     # buy only once the price is this far through the level
+    twin_lows_within_pct: 0.3    # two lows this close around a peak make it a double-bottom neckline

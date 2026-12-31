@@ -293,4 +293,11 @@ Intraday, same date and also before testing (`levels.intraday`):
 - Target: the nearest peak of the last 120 days (or yesterday's high) paying at least 1.5 times the risk. With
   none, the opening range's height added to the entry if that pays 1.5 times; otherwise twice the risk.
 
+Added the same day, before any test ran, after the owner asked for entries from patterns. The entry is the
+nearest resistance above the last price, named for its pattern, 0.1% through it:
+
+1. the lowest 5-minute swing high of today above the price: a double-bottom neckline when the lows on both
+   sides of it are within 0.3% of each other, otherwise a pullback (flag) high;
+2. with no such peak, the top of the first 15 minutes, or yesterday's high when that sits less than 1% above it.
+
 The automatic intraday account keeps the opening-range rule until this is shown to earn more.

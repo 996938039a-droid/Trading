@@ -145,7 +145,7 @@ def test_ideas_give_levels_from_the_opening_range():
     bars = {"X": session()}
     result = desk.run_day(bars, BEFORE, CONFIG, 500_000, "up", now=at(9, 40))
     [idea] = runner.ideas(CONFIG, bars, result, at(9, 40), {})["ideas"]
-    assert idea["buy_above"] == 102.6 and idea["stop"] == 101.0 and idea["target"] == pytest.approx(102.6 + 2 * 1.6)   # nothing above: twice the risk
+    assert idea["buy_above"] == pytest.approx(102.6 * 1.001) and idea["stop"] == 101.0 and idea["pattern"] == "first 15 minutes' high"
     assert idea["state"] == "above the range"
 
 
@@ -153,9 +153,14 @@ def test_chart_levels_use_the_swing_low_and_the_next_peak():
     from engine.intraday.desk import chart
 
     lows = [101, 100, 99.5, 100.5, 101, 101.5]                       # 5-minute lows with one swing low at 99.5
-    past = [{"low": low, "high": low + 0.5} for low in lows for _ in range(5)]
+    past = [{"low": low, "high": low + 0.5, "close": low + 0.4} for low in lows for _ in range(5)]
     found = {"high": 102.0, "low": 98.0}
-    entry, stop, target = chart(past, found, {"high": 102.5, "peaks": [103.0, 109.0, 120.0]}, CONFIG)
-    assert entry == 102.5                                             # yesterday's high sits just above the range
+    entry, stop, target, pattern = chart(past, found, {"high": 102.5, "peaks": [103.0, 109.0, 120.0]}, CONFIG)
+    assert entry == pytest.approx(102.5 * 1.001) and pattern == "yesterday's high"
     assert 99.3 < stop < 99.5 and target == 109.0                     # 103 does not pay 1.5 times the risk
     assert chart([], found, {}, CONFIG)[1] == 98.0                    # no swing low yet: the range's low
+    # two equal lows around a peak of 104: the buy is above that neckline
+    shape = [101, 100, 99.0, 100.5, 103.5, 102, 100, 99.1, 100, 101]
+    past = [{"low": low, "high": low + 0.5, "close": low + 0.4} for low in shape for _ in range(5)]
+    entry, _, _, pattern = chart(past, found, {}, CONFIG)
+    assert entry == pytest.approx(104.0 * 1.001) and pattern == "double-bottom neckline"

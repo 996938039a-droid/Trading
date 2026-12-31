@@ -236,12 +236,15 @@ def ideas(config: dict, bars: dict, result: dict, now: datetime, before: dict) -
             continue
         last, after = closed[-1]["close"], [b for b in closed if b["ts"] >= found["from"]]
         # after a breakout the levels stay as they stood when it happened
-        broke = next((b for b in after if b["close"] > chart([], found, before.get(symbol, {}), config)[0]), None)
-        known = [b for b in closed if broke is None or b["ts"] < broke["ts"]]
-        entry, stop, target = chart(known, found, before.get(symbol, {}), config)
+        known = closed
+        for k, b in enumerate(closed):
+            if b["ts"] >= found["from"] and b["close"] > chart(closed[:k], found, before.get(symbol, {}), config)[0]:
+                known = closed[:k]
+                break
+        entry, stop, target, pattern = chart(known, found, before.get(symbol, {}), config)
         state = ("below the stop" if last <= stop else "above the range" if last > entry else "waiting")
         out.append({"symbol": symbol, "buy_above": entry, "stop": stop, "target": target, "price": last,
-                    "state": state, "gap_pct": found["gap_pct"], "relative_volume": found["relative_volume"],
+                    "state": state, "pattern": pattern, "gap_pct": found["gap_pct"], "relative_volume": found["relative_volume"],
                     "bars5": five_minute(closed)})
     out.sort(key=lambda i: (i["state"] != "above the range", i["state"] != "waiting", -i["relative_volume"]))
     return {"as_of": now.isoformat(), "date": str(now.date()), "no_entry_after": rules["no_entry_after"],

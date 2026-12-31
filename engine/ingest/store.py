@@ -3,6 +3,7 @@
 Times are stored in UTC without a zone. Every row keeps its source and published_at.
 """
 
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -44,6 +45,8 @@ TABLES = {
     "paper_trades": ("desk text, symbol text, entry_day date, exit_day date, qty bigint, entry double, exit double,"
                      " why text, pnl double", "desk, symbol, entry_day"),
     "paper_equity": ("desk text, date date, value double", "desk, date"),
+    "paper_forecasts": ("desk text, symbol text, signal_day date, p_target double, p_stop double, ev double,"
+                        " passed boolean", "desk, symbol, signal_day"),
     "events": ("event_id text, symbol text, type text, date date, source text, published_at timestamp", "event_id"),
 }
 
@@ -59,6 +62,19 @@ class Store:
         self.db = duckdb.connect(str(path))
         for name, (columns, key) in TABLES.items():
             self.db.execute(f"create table if not exists {name} ({columns}{f', primary key ({key})' if key else ''})")
+
+    @classmethod
+    def open_when_free(cls, path, say=print, attempts: int = 80, wait_seconds: int = 30) -> "Store":
+        """Only one program can use the database at a time, so wait for the other one to finish."""
+        for attempt in range(attempts):
+            try:
+                return cls(path)
+            except duckdb.IOException:
+                if attempt == attempts - 1:
+                    raise
+                if not attempt:
+                    say("The database is in use by another run. Waiting for it.")
+                time.sleep(wait_seconds)
 
     def columns(self, table: str) -> list[str]:
         return [row[0] for row in self.db.execute(f"describe {table}").fetchall()]

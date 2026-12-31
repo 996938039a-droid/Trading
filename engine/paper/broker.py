@@ -123,6 +123,34 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
     store.put("paper_accounts", [{"desk": desk} | state])
 
 
+def previous_session(today: date, holidays: set) -> date:
+    day = today - timedelta(days=1)
+    while day.weekday() >= 5 or str(day) in holidays:
+        day -= timedelta(days=1)
+    return day
+
+
+def forecasts(store: Store, config: dict, cutoff, mood, say) -> None:
+    """Note the simulator's view of each waiting order, so it can be checked against what happens."""
+    from engine.simulate import engine as simulator
+
+    waiting = store.query("select desk, symbol, signal_day, close, atr from paper_orders where status = 'waiting' and "
+                          "(desk, symbol, signal_day) not in (select (desk, symbol, signal_day) from paper_forecasts)")
+    if not waiting or not mood:
+        return
+    sim = simulator.Simulator(store, config, cutoff)
+    rows = []
+    for desk, symbol, signal_day, close, atr in waiting:
+        qty = simulator.quantity(config, close, atr, mood)
+        found = sim.run(symbol, mood, close, atr, qty, config["paper"]["desks"][desk])
+        if found["variants"]:
+            base = found["variants"]["same_mood"]
+            rows.append({"desk": desk, "symbol": symbol, "signal_day": signal_day, "p_target": base["p_target"],
+                         "p_stop": base["p_stop"], "ev": base["ev"], "passed": found["passes"]})
+    store.put("paper_forecasts", rows)
+    say(f"  simulator: {sum(r['passed'] for r in rows)} of {len(rows)} waiting orders pass")
+
+
 def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
     """Settle what has happened, then write today's orders. Returns the account summary."""
     cutoff = utc(now)
@@ -146,6 +174,8 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
         chosen = experiments.keep({latest: picks}, {latest: mood}, variant).get(latest, [])
         if state["halted_on"]:
             chosen = []
+        if latest < previous_session(now.astimezone(IST).date(), set(config["data"]["holidays"])):
+            chosen = []  # old prices: yesterday's session is not stored, so no new orders
         # an order can only be written once for a signal day
         known = {r[0] for r in store.query("select symbol from paper_orders where desk = ? and signal_day = ?", desk, latest)}
         fresh = [p for p in chosen if p["symbol"] not in known and p["symbol"] not in positions(store, desk)]
@@ -154,6 +184,7 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
                                     "note": mood} for p in fresh])
         for p in fresh:
             say(f"  {desk}: order written for {p['symbol']} (signal from {latest})")
+    forecasts(store, config, cutoff, mood, say)
     today = now.astimezone(IST)
     if today.date() > latest and today.time() >= opens_at and today.weekday() < 5:
         say("  note: written after today's open, so these orders cannot fill today")

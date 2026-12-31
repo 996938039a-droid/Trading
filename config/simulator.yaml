@@ -1,0 +1,16 @@
+# The scenario simulator (docs/ARCHITECTURE.md). Untested assumptions are marked.
+paths: 10000
+block_days: 5
+seed: 20261231
+min_observations: 250        # fewer same-mood days than this: use the sector, then all days
+variants:
+  same_mood: {}
+  all_history: {history: all}
+  wilder: {volatility: 1.5}
+  costly: {slippage_multiple: 2}
+market_fall_shock:           # chance and size are measured from the Nifty's own history
+  nifty_day_fall_pct: 3
+calibration: {signals: 3000, paths: 2000}
+crash_replays:
+  2008 crash: ["2008-01-08", "2008-10-27"]
+  2020 covid fall: ["2020-02-19", "2020-03-23"]

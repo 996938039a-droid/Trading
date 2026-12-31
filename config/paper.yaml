@@ -9,3 +9,6 @@ desks:
     max_sessions: 60
     trailing_stop_atr_multiple: 0
 market_opens_at: "09:15"   # an order made after this cannot fill that day
+morning:
+  wait_for_sign_in_until: "08:30"
+  check_every_minutes: 5

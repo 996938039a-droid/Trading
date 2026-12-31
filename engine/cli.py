@@ -11,9 +11,10 @@ from engine import __version__, config
 from engine.backtest import charges as charge_check, experiments, report as backtest_report
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
-from engine.ingest.store import Store
+from engine.ingest.store import Store, utc as store_time
 from engine.news import findings, worklist
-from engine.paper import broker
+from engine.paper import broker, morning
+from engine.simulate import calibration, engine as simulator
 from engine.kite import KiteClient, KiteError, RefusedCommand
 from engine.screeners import report, screen
 
@@ -99,6 +100,20 @@ def run_collect(store: Store, loaded: dict, step: str, now: datetime) -> int:
     return 0
 
 
+def simulated(store: Store, loaded: dict, market, results: list, now: datetime) -> list[str]:
+    mood = market.shared()["regime"]
+    if not results or not mood:
+        return []
+    sim = simulator.Simulator(store, loaded, store_time(now))
+    lines = [""]
+    for r in results:
+        qty = simulator.quantity(loaded, r.facts["close"], r.facts["atr"], mood)
+        found = sim.run(r.symbol, mood, r.facts["close"], r.facts["atr"], qty)
+        shown = simulator.text(found, qty)
+        lines += [f"{r.symbol}: {shown[0]}"] + shown[1:]
+    return lines
+
+
 def main(argv: list[str] | None = None, client: KiteClient | None = None, store: Store | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tr", description="Trading research. It never places orders.")
     parser.add_argument("--version", action="version", version=__version__)
@@ -124,6 +139,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("backtest", help="test the swing rules on past data")
     commands.add_parser("paper", help="settle the fake accounts and write today's fake orders")
     commands.add_parser("daily", help="fetch new prices, check them, then run the fake accounts")
+    commands.add_parser("morning", help="wait for your Kite sign-in, then fetch, check and scan")
+    commands.add_parser("calibrate", help="test how honest the simulator's chances were on past signals")
     commands.add_parser("experiment", help="try rule changes on early years, judge the best on later years")
     commands.add_parser("check-charges", help="compare our charges with Kite's calculator (read only)")
     args = parser.parse_args(argv)
@@ -142,8 +159,18 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0 if same else 1
         if args.command == "universe":
             return run_universe(client)
+        if args.command == "morning":
+            # wait before opening the database, so other commands can use it meanwhile
+            rules = config.load()
+            if now.weekday() >= 5 or str(now.date()) in rules["data"]["holidays"]:
+                say("The market is closed today. Nothing to do.")
+                return 0
+            if not morning.wait(client, rules, say=say):
+                say("No Kite sign-in in time. Prices were not updated, so no new orders today.")
+                return 1
+            args.command, now = "daily", datetime.now(IST)
         if store is None:
-            store = opened = Store(DATA_DIR / "market.duckdb")
+            store = opened = Store.open_when_free(DATA_DIR / "market.duckdb", say=say)
         loaded = config.load()
         if args.command == "import":
             print(f"Loaded {imports.load(store, args.kind, args.file, now)} rows")
@@ -157,10 +184,15 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             if args.command == "scan":
                 market, results = screen.scan(store, loaded, desk, now)
                 lines = report.scan(market, results, desk)
+                if desk == "swing":
+                    lines += simulated(store, loaded, market, [r for r in results if r.status == "signal"], now)
             else:
                 symbol = args.symbol.upper()
                 market, checked = screen.prepare(store, loaded, desk, now, extra=[symbol])
-                lines = report.explain(market, screen.evaluate(market, symbol, desk, checked[symbol]))
+                result = screen.evaluate(market, symbol, desk, checked[symbol])
+                lines = report.explain(market, result)
+                if desk == "swing" and result.status in ("signal", "watch"):
+                    lines += simulated(store, loaded, market, [result], now)
                 if symbol not in market.pool:
                     lines.insert(1, "  note: not among the most traded stocks, so the screen skips it")
             print("\n".join(lines))
@@ -180,6 +212,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             run.report_health(store, loaded, now, say=say)
             print("\n".join(broker.run(store, loaded, now, say=say)))
             say(f"Failed downloads: {', '.join(failed) or 'none'}")
+            return 0
+        if args.command == "calibrate":
+            text = "\n".join(calibration.run(store, loaded, now, say=say))
+            DATA_DIR.mkdir(exist_ok=True)
+            (DATA_DIR / f"calibration-{now:%Y%m%d-%H%M}.txt").write_text(text, encoding="utf-8")
+            print("\n" + text)
             return 0
         if args.command == "experiment":
             text = "\n".join(experiments.run(store, loaded, now, say=say))

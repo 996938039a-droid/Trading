@@ -146,3 +146,25 @@ The list in `config/experiments.yaml` was written before running it. The best on
 ## D12. Price data source (closed: the owner has a Kite account)
 
 Later on 30 December the owner confirmed they have a Kite account, so Kite CLI stays the price source and no Yahoo fallback is used. The Phase 1 check passed later that day: `tr doctor` reported a working session (Kite CLI 0.3.2).
+
+## D20. Morning schedule
+
+- A Windows task runs `tr morning` on weekdays at 06:05 India time (scripts/setup-morning-task.ps1). Daily bars are
+  final only after 00:30 and orders must be written before the 09:15 open, so early morning is the only window.
+- Kite sessions end every morning and only the owner signs in. The run waits until 08:30 and shows a reminder.
+  Without a sign-in nothing is fetched and no new fake orders are written (old prices give no orders).
+- News and facts: `/collect` as a Claude desktop scheduled task at 05:45. It needs the app open and the PC awake; a
+  missed run happens once when the app next opens. Permission prompts are approved by the owner.
+
+## D21. Simulator (Phase 5)
+
+- Built as in ARCHITECTURE.md "Simulator": same-mood days drawn in blocks of 5, 10,000 paths, fixed seed, the backtest's
+  exit order and costs, three variants, crash replays. A day keeps its real open, high and low, so overnight gaps are in.
+- Shocks: only a market fall is added, with its chance and size measured from the Nifty's history. Its effect on a
+  day already drawn from a falling market counts some falls twice, which errs on the side of caution.
+- Not modelled yet, for lack of data to estimate them: crude or rupee moves, results misses (results within 2 sessions
+  are vetoed anyway), thin liquidity (partly covered by double slippage). The long-term monthly range is not built.
+- The simulator's verdict is shown and recorded with each fake order but does NOT block it. Whether it should is the
+  owner's choice after the calibration test (`tr calibrate`).
+- Risk limits (position, sector, holdings, 1% risk, 10% halt) were already enforced by the fake desk; now tested on
+  thousands of random inputs.

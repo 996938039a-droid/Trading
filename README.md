@@ -18,6 +18,12 @@ Tests: `uv run pytest`
 
 ## Daily use
 
+Automatic: run `scripts/setup-morning-task.ps1` once (PowerShell, in this folder). On weekdays at 06:05 it waits for your
+`kite auth login` until 08:30, then fetches, checks and runs the fake accounts. The web search (`/collect`) is scheduled
+separately as a Claude desktop task. The computer must be on; the desktop app must be open for the search.
+
+By hand:
+
 ```
 uv run tr fetch          # new prices and world series (needs `kite auth login`)
 uv run tr health         # is the stored data usable?

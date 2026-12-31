@@ -139,7 +139,7 @@ th:not(:first-child), td:not(:first-child) { text-align:right; }
 .row p.now { margin:0; justify-content:flex-end; }
 .tag.term-intraday { color:var(--orange); } .tag.term-long { color:var(--violet); } .tag.term-own { color:var(--muted); }
 
-.tag.industry { display:inline-block; text-decoration:none; color:var(--aqua); align-self:flex-start; margin:0 0 .25rem; }
+a.industry { display:block; text-decoration:none; color:var(--ink); margin:0 0 .5rem; font-weight:400; } a.industry .tag { color:var(--aqua); } a.industry > .muted { display:block; font-size:.78rem; }
 button.sort { min-height:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-transform:inherit; letter-spacing:inherit; }
 .phone-sort { display:none; }
 @media (max-width:600px) { .phone-sort { display:flex; } }

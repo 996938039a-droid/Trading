@@ -139,11 +139,29 @@ function useIndustries(): Record<string, Any> {
   return stocks;
 }
 
-/** The stock's industry; opens the list of stocks in it. */
+const middle = (values: (number | null)[]) => {
+  const sorted = values.filter((v): v is number => v != null).sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
+};
+
+/** The stock's industry and how it is doing: the middle stock's change, and how many are up. Opens the list. */
 function Industry({ symbol }: { symbol: string }) {
-  const found = useIndustries()[symbol];
+  const stocks = useIndustries();
+  const { live } = useLive();
+  const found = stocks[symbol];
   const name = found?.industry ?? found?.sector;
-  return name ? <a className="tag industry" href={`#industry/${encodeURIComponent(name)}`}>{name}</a> : null;
+  if (!name) return null;
+  const group = Object.entries(stocks).filter(([, v]) => (v.industry ?? v.sector) === name);
+  const today = middle(group.map(([s, v]) => { const q = live?.prices[s]; return q?.prev ? 100 * (q.last / q.prev - 1) : v.d1; }));
+  const month = middle(group.map(([, v]) => v.m1)), quarter = middle(group.map(([, v]) => v.m3));
+  const up = group.filter(([, v]) => v.m1 > 0).length;
+  const mood = month == null ? "" : month > 2 ? "doing well" : month < -2 ? "doing badly" : "flat";
+  return (
+    <a className="industry" href={`#industry/${encodeURIComponent(name)}`}>
+      <span className="tag">{name}</span> <b className={tone(month ?? 0)}>{mood}</b>
+      <span className="muted">{[["last day", today], ["1 month", month], ["3 months", quarter]].filter(([, v]) => v != null).map(([n, v]) => `${n} ${signed(v as number, "%")}`).join(" · ")} · {up} of {group.length} up in a month</span>
+    </a>
+  );
 }
 
 const COLUMNS: [string, string, (v: number) => string][] = [["close", "Price", price], ["d1", "Today", (v) => signed(v, "%")], ["m1", "1 month", (v) => signed(v, "%")],
@@ -215,7 +233,10 @@ export function Today() {
         <Card title="Big investors' net buying (₹ crore)">
           {t.flows.length ? <Bars rows={t.flows.slice(-12).map((f: Any) => ({ label: `${f.date.slice(5)} ${f.category}`, value: f.net }))} format={(v) => signed(v, "", 0)} /> : <p className="muted">No figures stored.</p>}
         </Card>
-        <Card title="Sectors: strength across, momentum up"><Quadrant rows={t.sectors} /></Card>
+        <Card title="Sectors: strength across, momentum up"><Quadrant rows={t.sectors} />
+          <p className="muted">Tap a sector to see its stocks.</p>
+          {[...t.sectors].sort((a: Any, b: Any) => b.strength - a.strength).map((x: Any) => <a className="row" key={x.name} href={`#industry/${encodeURIComponent(x.name)}`}><span>{x.name}<br /><span className="muted">{x.stocks} stocks</span></span><span className="right"><b className={tone(x.strength)}>{x.strength > 0 ? "stronger" : "weaker"}</b><br /><span className="muted">{x.momentum > 0 ? "improving" : "fading"}</span></span></a>)}
+        </Card>
       </div>
     </>
   )}</Page>;

@@ -177,3 +177,21 @@ def test_shapes_are_found_only_while_unbroken():
     assert "ascending triangle" in names([100, 110, 102, 110.2, 105, 108])
     assert "bull flag" in names([100, 100, 112, 108, 109])
     assert "double bottom" not in names([110, 100, 108, 100.2, 112])     # already broken out
+
+
+def test_patterns_are_read_forming_broken_out_and_upside_down():
+    from engine.strategies import shapes
+
+    rules = CONFIG["strategies"]["levels"]["shapes"]
+
+    def read(points):
+        closes = [a + (b - a) * k / 5 for a, b in zip(points, points[1:]) for k in range(5)] + [points[-1]]
+        found = shapes.read(list(range(len(closes))), [c + 0.5 for c in closes], [c - 0.5 for c in closes], closes, 1.0, 2, rules)
+        return {f["name"]: f for f in found}
+
+    forming = read([110, 100, 108, 100.2, 105])["double bottom"]
+    assert forming["status"] == "forming" and forming["level"] == 108.5 and forming["target"] == 117.5
+    assert read([110, 100, 108, 100.2, 109])["double bottom"]["status"] == "broke out"
+    top = read([90, 100, 92, 99.8, 95])["double top"]
+    assert top["side"] == "down" and top["level"] == 91.5 and top["target"] < top["level"]
+    assert [p[1] for p in top["points"]] == [100.5, 91.5, 100.3]

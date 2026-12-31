@@ -174,8 +174,9 @@ export function Heat({ symbols, matrix }: { symbols: string[]; matrix: number[][
 }
 
 export type Level = { price: number; title: string; color: string };
+export type Shape = { name: string; side: "up" | "down"; status: string; level: number; stop: number; target: number; points: [string | number, number][] };
 
-export function Candles({ bars, levels, days, today }: { bars: [string | number, number, number, number, number, number][]; levels: Level[]; days: number; today?: { time: string; open: number; high: number; low: number; close: number } }) {
+export function Candles({ bars, levels, days, today, shapes }: { shapes?: Shape[]; bars: [string | number, number, number, number, number, number][]; levels: Level[]; days: number; today?: { time: string; open: number; high: number; low: number; close: number } }) {
   const box = useRef<HTMLDivElement>(null);
   const series = useRef<any>(null);
   const timed = typeof bars[0]?.[0] === "number";
@@ -192,7 +193,7 @@ export function Candles({ bars, levels, days, today }: { bars: [string | number,
     const volume = chart.addSeries(HistogramSeries, { priceScaleId: "volume", color: v("--grid"), priceLineVisible: false, lastValueVisible: false });
     chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     levels.forEach((l) => candles.createPriceLine({ price: l.price, title: l.title, color: v(l.color), lineStyle: 2, lineWidth: 2, axisLabelVisible: true }));
-    series.current = { chart, candles, average, volume, ranged: 0 };
+    series.current = { chart, candles, average, volume, ranged: 0, drawn: [] };
     return () => { series.current = null; chart.remove(); };
   }, [levels, timed]);
   useEffect(() => {
@@ -202,8 +203,15 @@ export function Candles({ bars, levels, days, today }: { bars: [string | number,
     s.average.setData(bars.slice(19).map((b, i) => ({ time: b[0] as any, value: bars.slice(i, i + 20).reduce((a, x) => a + x[4], 0) / 20 })));
     s.volume.setData(bars.map((b) => ({ time: b[0] as any, value: b[5] })));
     if (today && bars.length && today.time >= (bars[bars.length - 1][0] as string)) s.candles.update(today);
+    s.drawn.forEach((line: any) => s.chart.removeSeries(line));
+    const css = getComputedStyle(document.documentElement);
+    s.drawn = (shapes ?? []).slice(0, 3).map((shape) => {
+      const line = s.chart.addSeries(LineSeries, { color: css.getPropertyValue(shape.side === "up" ? "--violet" : "--yellow").trim(), lineWidth: 3, priceLineVisible: false, lastValueVisible: false, title: shape.name, crosshairMarkerVisible: false });
+      line.setData([...new Map(shape.points.map(([t, v]) => [t, v]))].map(([time, value]) => ({ time: time as any, value })));
+      return line;
+    });
     if (s.ranged !== days) { s.chart.timeScale().setVisibleLogicalRange({ from: bars.length - days, to: bars.length + 2 }); s.ranged = days; }
-  }, [bars, levels, days, today?.time, today?.open, today?.high, today?.low, today?.close]);
+  }, [bars, levels, days, shapes, today?.time, today?.open, today?.high, today?.low, today?.close]);
   return <div ref={box} className="candles" />;
 }
 

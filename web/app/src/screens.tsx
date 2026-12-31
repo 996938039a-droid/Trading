@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live, doc } from "./data.ts";
-import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, Spark, type Level } from "./charts.tsx";
+import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, Spark, type Level, type Shape } from "./charts.tsx";
 import { walk } from "./sim.ts";
 import { GLOSSARY } from "./glossary.ts";
 import { Card, Page, Term, Updated, useLoad , useLive } from "./ui.tsx";
@@ -309,6 +309,9 @@ function IntradayIdeas() {
 }
 
 export function Stock({ symbol }: { symbol: string }) {
+  const { fresh } = useLive();
+  // opening a stock asks your computer for its candles of today
+  useEffect(() => { if (fresh) fakeOrder({ symbol, side: "chart" }).catch(() => undefined); }, [symbol, fresh]);
   const [days, setDays] = useState(65);
   const [page, set] = useState<Any>();
   const [asked, setAsked] = useState("");
@@ -351,27 +354,50 @@ function Entries({ symbol, swing }: { symbol: string; swing?: number }) {
   return <p className="notice"><b>{symbol} has two entries because they are two different trades.</b> Intraday, sold today: buy above {price(today)}. Swing, held days to weeks: buy above {price(swing)}. Pick one.</p>;
 }
 
-/** Today's 5-minute candles with the intraday levels, for a stock on today's intraday list. */
+/** What can be seen on the chart, in words, with the prices each pattern points to. */
+function Patterns({ shapes }: { shapes?: Shape[] }) {
+  if (!shapes) return null;
+  return (
+    <>
+      <p><b>Patterns on this chart</b></p>
+      {shapes.map((p) => <div className="row" key={p.name}><span><b>{p.name[0].toUpperCase() + p.name.slice(1)}</b> <span className="tag">{p.status}</span><br />
+        <span className="muted">{p.side === "up" ? `Buy above ${price(p.level)} · stop ${price(p.stop)} · target ${price(p.target)}`
+          : `Warning: a fall below ${price(p.level)} points to ${price(p.target)}. Wrong if it rises above ${price(p.stop)}.`}</span></span></div>)}
+      {!shapes.length && <p className="muted">No clear pattern right now.</p>}
+      {shapes.length > 0 && <p className="muted">A pattern is only a reading of the chart. It can fail, and the warnings are not tested on past prices.</p>}
+    </>
+  );
+}
+
+/** Today's 5-minute candles, moving with the live price, with patterns and levels. */
 function IntradayChart({ symbol }: { symbol: string }) {
-  const [data, set] = useState<Any>();
+  const [list, set] = useState<Any>();
+  const [own, setOwn] = useState<Any>();
   useEffect(() => {
     let on = true;
-    const read = () => doc<Any>("intraday").then((d) => on && set(d), () => {});
+    const read = () => {
+      doc<Any>("intraday").then((d) => on && set(d), () => {});
+      doc<Any>(`today_${symbol}`).then((d) => on && setOwn(d), () => {});
+    };
     read();
     const timer = setInterval(read, 20_000);
     return () => { on = false; clearInterval(timer); };
-  }, []);
-  const idea = data?.ideas.find((i: Any) => i.symbol === symbol);
+  }, [symbol]);
+  const idea = list?.ideas.find((i: Any) => i.symbol === symbol);
+  const source = idea ?? own, date = idea ? list.date : own?.date;
   const { live, fresh } = useLive();
-  const bars = withTick(idea?.bars5, live?.date === data?.date ? live : undefined, symbol);
-  const levels = useMemo<Level[]>(() => idea ? [{ price: idea.buy_above, title: "buy above", color: "--blue" }, { price: idea.stop, title: "stop", color: "--down" }, { price: idea.target, title: "target", color: "--up" }] : [], [idea?.buy_above, idea?.stop, idea?.target]);
-  if (!idea?.bars5?.length) return null;
+  const bars = withTick(source?.bars5, live?.date === date ? live : undefined, symbol);
+  const up = source?.shapes?.find((p: Shape) => p.side === "up");
+  const entry = idea?.buy_above ?? up?.level, stop = idea?.stop ?? up?.stop, target = idea?.target ?? up?.target;
+  const levels = useMemo<Level[]>(() => entry ? [{ price: entry, title: "buy above", color: "--blue" }, { price: stop, title: "stop", color: "--down" }, { price: target, title: "target", color: "--up" }] : [], [entry, stop, target]);
+  if (!bars.length) return null;
   return (
-    <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${data.date}`}>
-      <p><b>Today's buy above {price(idea.buy_above)} · Target {price(idea.target)} · Stop {price(idea.stop)}</b> <span className="tag">{idea.state}</span>{idea.pattern && <><br /><span className="muted">Entry is above: {idea.pattern}.</span></>}</p>
+    <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${date}`}>
+      {entry && <p><b>Today's buy above {price(entry)} · Target {price(target)} · Stop {price(stop)}</b> {idea && <span className="tag">{idea.state}</span>}</p>}
       {live?.prices[symbol] && <p className="muted">{fresh ? "● Live" : "Last seen"} {price(live.prices[symbol].last)} at {live.as_of.slice(11, 19)}. The last candle moves with it.</p>}
-      <Candles bars={bars} levels={levels} days={80} />
-      <Actions symbol={symbol} entry={idea.buy_above} stop={idea.stop} target={idea.target} now={idea.price} intraday />
+      <Candles bars={bars} levels={levels} days={80} shapes={source?.shapes} />
+      <Patterns shapes={source?.shapes} />
+      {entry && <Actions symbol={symbol} entry={entry} stop={stop} target={target} now={live?.prices[symbol]?.last} intraday />}
     </Card>
   );
 }
@@ -395,7 +421,8 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
         <Card wide title={chart ? "Swing (days to weeks): daily candles" : "Price"}>
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
           <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
-          <Candles bars={s.bars} levels={levels} days={days} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
+          <Candles bars={s.bars} levels={levels} days={days} shapes={s.shapes} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
+          <Patterns shapes={s.shapes} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
         {chart && <Card title="Swing levels (days to weeks)">

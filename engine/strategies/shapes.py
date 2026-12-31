@@ -24,9 +24,13 @@ def find(high: list, low: list, close: list, atr: float, p: int, c: dict) -> lis
     same = c["same_level_atr"] * atr
     now, out = close[-1], []
 
-    def add(name, level, under, height):
+    def add(name, level, under, height, points):
         if level > now > under and height >= c["min_height_atr"] * atr:
-            out.append({"name": name, "level": level, "under": under, "height": height})
+            out.append({"name": name, "level": level, "under": under, "height": height, "points": sorted(points)})
+
+    def top_between(a, b):
+        k = max(range(a + 1, b), key=high.__getitem__)
+        return (k, high[k])
 
     def peak(a, b):
         return max(high[a + 1:b]) if b - a > 1 else 0
@@ -38,21 +42,22 @@ def find(high: list, low: list, close: list, atr: float, p: int, c: dict) -> lis
         (a, first), (b, second) = bottoms[-2:]
         if abs(first - second) <= same and held(b, second) and peak(a, b):
             neck = peak(a, b)
-            add("double bottom", neck, min(first, second), neck - min(first, second))
+            add("double bottom", neck, min(first, second), neck - min(first, second), [(a, first), top_between(a, b), (b, second)])
     if len(bottoms) >= 3:
         (a, left), (b, head), (d, right) = bottoms[-3:]
         if head < min(left, right) - same and abs(left - right) <= 2 * same and held(d, right):
             neck = max(peak(a, b), peak(b, d))
-            add("inverse head and shoulders", neck, right, neck - head)
+            add("inverse head and shoulders", neck, right, neck - head,
+                [(a, left), top_between(a, b), (b, head), top_between(b, d), (d, right)])
     if len(tops) >= 2 and len(bottoms) >= 2:
         (a, one), (b, two) = tops[-2:]
         (c1, lower), (c2, higher) = bottoms[-2:]
         top, floor = max(one, two), min(lower, higher)
         if abs(one - two) <= same and max(high[b:]) <= top + same / 2:
             if higher > lower + same:
-                add("ascending triangle", top, higher, top - lower)
+                add("ascending triangle", top, higher, top - lower, [(a, one), (b, two), (c1, lower), (c2, higher)])
             elif abs(lower - higher) <= same and held(c2, floor):
-                add("rectangle (range)", top, floor, top - floor)
+                add("rectangle (range)", top, floor, top - floor, [(a, one), (b, two), (c1, lower), (c2, higher)])
     if tops:
         k, top = tops[-1]
         since = n - 1 - k
@@ -61,15 +66,47 @@ def find(high: list, low: list, close: list, atr: float, p: int, c: dict) -> lis
             foot = min(low[start:k + 1])
             pole, dip = top - foot, min(low[k + 1:])
             if pole >= c["pole_atr"] * atr and top - dip <= c["flag_retrace_at_most"] * pole:
-                add("bull flag", top, dip, pole)
+                add("bull flag", top, dip, pole, [(low.index(foot, start), foot), (k, top), (low.index(dip, k + 1), dip)])
     if len(tops) >= 2:
         (a, left), (b, right) = tops[-2:]
         if b - a >= c["cup_candles"] and abs(left - right) <= 2 * same and n - 1 - b >= c["flag_candles"][0]:
             depth = right - min(low[a:b + 1])
             dip = min(low[b + 1:])
             if depth >= c["cup_depth_atr"] * atr and right - dip <= depth / 2 and max(high[b + 1:]) <= right:
-                add("cup and handle", right, dip, depth)
+                bowl = min(range(a, b + 1), key=low.__getitem__)
+                add("cup and handle", right, dip, depth, [(a, left), (bowl, low[bowl]), (b, right), (low.index(dip, b + 1), dip)])
     return sorted(out, key=lambda s: s["level"])
+
+
+# the same shapes upside down
+MIRROR = {"double bottom": "double top", "inverse head and shoulders": "head and shoulders",
+          "ascending triangle": "descending triangle", "bull flag": "bear flag", "cup and handle": "rounded top"}
+RECENT = 3       # a breakout this many candles ago is still "happening"
+
+
+def read(times: list, high: list, low: list, close: list, atr: float, p: int, c: dict) -> list[dict]:
+    """What can be seen on a chart: patterns forming or just broken out, upward and downward.
+
+    Upward ones carry a buy entry, stop and target. Downward ones are warnings: the price under
+    which they confirm, and where they point to.
+    """
+    out, seen = [], set()
+    for sign in (1, -1):
+        h, l, cl = (high, low, close) if sign == 1 else ([-v for v in low], [-v for v in high], [-v for v in close])
+        for ago in range(RECENT + 1):
+            end = len(cl) - ago
+            for f in find(h[:end], l[:end], cl[:end], atr, p, c):
+                broke = cl[-1] > f["level"]
+                name = f["name"] if sign == 1 else MIRROR.get(f["name"])
+                if not name or name in seen or (ago and not broke):
+                    continue
+                seen.add(name)
+                level = sign * f["level"]
+                out.append({"name": name, "side": "up" if sign == 1 else "down",
+                            "status": ("broke out" if sign == 1 else "broke down") if broke else "forming",
+                            "level": level, "stop": sign * f["under"], "target": level + sign * f["height"],
+                            "points": [[times[k], sign * v] for k, v in f["points"]]})
+    return out
 
 
 def usual_range(high: list, low: list, days: int = 14) -> float:

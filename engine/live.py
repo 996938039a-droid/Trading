@@ -6,12 +6,14 @@ Reads quotes from Kite (read only), fills your own fake orders at them and publi
 
 import json
 import time as timer
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from engine.alerts import telegram
+from engine.ingest import candles, instruments
 from engine.ingest.candles import IST
-from engine.ingest.store import Store
+from engine.ingest.store import Store, utc
+from engine.intraday import runner
 from engine.kite import KiteError
 from engine.paper import broker, manual, morning
 from engine.publish import cloud, documents
@@ -84,6 +86,7 @@ def publish(data: dict, data_dir: Path, request=cloud.call, name: str = "live") 
 
 
 _SIM = {}
+_TOKENS = {}
 AT_ONCE = 3   # chart pages built in one round, so prices are never held up for long
 
 
@@ -110,6 +113,32 @@ def chart_pages(store: Store, config: dict, data_dir: Path, now: datetime, say=p
         store.query("update paper_requests set status = 'done' where side = 'chart' and symbol = ?", symbol)
 
 
+def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
+    """Today's 5-minute candles for stocks you opened in the app lately that are not on the intraday list."""
+    recent = utc(now - timedelta(minutes=30))
+    opened = [r[0] for r in store.query("select symbol from paper_requests where side = 'chart' and created_at >= ? "
+                                        "group by symbol order by max(created_at) desc", recent)]
+    try:
+        listed = {i["symbol"] for i in intraday_ideas(data_dir)["ideas"]}
+    except (OSError, ValueError, KeyError):
+        listed = set()
+    wanted = [s for s in opened if s not in listed][:AT_ONCE]
+    if not wanted:
+        return
+    today = now.astimezone(IST).date()
+    try:
+        if today not in _TOKENS:
+            _TOKENS[today] = {s: r["instrument_token"] for s, r in instruments.all_nse(client).items()}
+        for symbol in wanted:
+            if symbol in _TOKENS[today]:
+                got = client.candles(_TOKENS[today][symbol], "minute", f"{today} 09:00:00", f"{now.astimezone(IST):%Y-%m-%d %H:%M}:00")
+                five = runner.five_minute(candles.parse(got))
+                publish({"date": str(today), "as_of": now.astimezone(IST).isoformat(), "bars5": five,
+                         "shapes": runner.today_shapes(config, five)}, data_dir, request, name=f"today_{symbol}")
+    except (KiteError, cloud.CloudError, OSError, ValueError, KeyError) as error:
+        say(f"  today's candles for {', '.join(wanted)} failed: {error}")
+
+
 def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> bool:
     """One round. False if the market is shut or prices could not be read."""
     if not market_open(config, now):
@@ -129,6 +158,7 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
     except (cloud.CloudError, OSError) as error:
         say(f"  live prices not sent online: {error}")
     chart_pages(store, config, data_dir, now, say=say, request=request)
+    today_pages(store, client, config, data_dir, now, say=say, request=request)
     return True
 
 

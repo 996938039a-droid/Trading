@@ -18,6 +18,7 @@ from engine.paper.broker import previous_session
 from engine.regime import history as regime_history
 from engine.screeners.market import Market
 from engine.screeners.screen import vetoes
+from engine.strategies import shapes
 
 from .desk import MINUTE, chart, clock, run_day
 
@@ -226,6 +227,16 @@ def five_minute(bars: list[dict]) -> list[list]:
     return out
 
 
+def today_shapes(config: dict, five: list[list]) -> list[dict]:
+    """Patterns on today's finished 5-minute candles."""
+    done = five[:-1]          # the last one may still be forming
+    if not done:
+        return []
+    times, high, low, close = ([r[k] for r in done] for k in (0, 2, 3, 4))
+    return shapes.read(times, high, low, close, shapes.usual_range(high, low),
+                       config["strategies"]["levels"]["intraday"]["pivot"], config["strategies"]["levels"]["shapes"])
+
+
 def ideas(config: dict, bars: dict, result: dict, now: datetime, before: dict) -> dict:
     """Today's candidates with entry, stop and target read from the chart (D31)."""
     rules = config["rules"]["desks"]["intraday"]
@@ -245,7 +256,7 @@ def ideas(config: dict, bars: dict, result: dict, now: datetime, before: dict) -
         state = ("below the stop" if last <= stop else "above the range" if last > entry else "waiting")
         out.append({"symbol": symbol, "buy_above": entry, "stop": stop, "target": target, "price": last,
                     "state": state, "pattern": pattern, "gap_pct": found["gap_pct"], "relative_volume": found["relative_volume"],
-                    "bars5": five_minute(closed)})
+                    "bars5": five_minute(closed), "shapes": today_shapes(config, five_minute(closed))})
     out.sort(key=lambda i: (i["state"] != "above the range", i["state"] != "waiting", -i["relative_volume"]))
     return {"as_of": now.isoformat(), "date": str(now.date()), "no_entry_after": rules["no_entry_after"],
             "exit_at": rules["exit_at"], "ideas": out[:25]}

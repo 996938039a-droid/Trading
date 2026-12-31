@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from engine import control
-from engine.strategies import board, levels
+from engine.strategies import board, levels, shapes
 from engine.alerts import push
 from engine.ingest.store import Store, utc
 from engine.news import reports
@@ -99,6 +99,15 @@ def year_range(store: Store, symbol: str, cutoff) -> dict | None:
     return {"high": max(r[2] for r in rows), "low": min(r[3] for r in rows), "sessions": len(rows)} if rows else None
 
 
+def chart_shapes(store: Store, config: dict, symbol: str, cutoff) -> list[dict]:
+    rows = bars(store, symbol, cutoff, config["strategies"]["levels"]["shapes"]["lookback_candles"])
+    if not rows:
+        return []
+    days, high, low, close = ([r[k] for r in rows] for k in (0, 2, 3, 4))
+    return shapes.read([str(d) for d in days], high, low, close, levels.ind.atr_all(high, low, close)[-1],
+                       config["strategies"]["levels"]["pivot"], config["strategies"]["levels"]["shapes"])
+
+
 def chart_levels(store: Store, config: dict, symbol: str, cutoff) -> dict | None:
     rows = bars(store, symbol, cutoff, 260)
     if len(rows) < 2:
@@ -120,6 +129,7 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
                            "and published_at <= ? order by published_at desc limit 10",
                            "date title url tone importance", result.symbol, cutoff)}
     out["chart_levels"] = chart_levels(store, config, result.symbol, cutoff)
+    out["shapes"] = chart_shapes(store, config, result.symbol, cutoff)
     name = store.query("select name from companies where symbol = ?", result.symbol)
     out["name"] = name[0][0] if name else result.symbol
     if result.plan and mood and result.facts.get("atr"):

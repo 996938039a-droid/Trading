@@ -194,3 +194,23 @@ def test_a_chart_asked_for_in_the_app_is_built_and_published(tmp_path):
     page = json.loads((tmp_path / "publish" / "stock_UP.json").read_text())
     assert page["bars"] and page["plan"]["stop"] < page["plan"]["target"] and not said
     assert store.query("select status from paper_requests") == [("done",)]
+
+
+def test_an_opened_stock_gets_todays_candles(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from engine import live
+    from engine.ingest.candles import IST
+
+    store, sent = Store(), {}
+    now = datetime(2026, 12, 31, 11, 0, tzinfo=IST)
+    live.manual.add(store, [{"id": "c1", "symbol": "ABC", "side": "chart", "created_at": now.isoformat()}])
+    monkeypatch.setitem(live._TOKENS, now.date(), {"ABC": 1})
+    monkeypatch.setattr(live, "publish", lambda data, folder, request=None, name="": sent.update({name: data}))
+
+    class Client:
+        def candles(self, token, interval, start, end):
+            return [[f"2026-12-31T09:{15 + i}:00+05:30", 10, 11, 9, 10.5, 100] for i in range(12)]
+
+    live.today_pages(store, Client(), config.load(), tmp_path, now)
+    assert len(sent["today_ABC"]["bars5"]) == 3 and sent["today_ABC"]["shapes"] == []

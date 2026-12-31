@@ -197,8 +197,8 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
 
 
 def accounts(config: dict) -> list[str]:
-    """The automatic desks and the owner's own."""
-    return [*config["paper"]["desks"], config["paper"]["my_desk"]]
+    """The automatic desks, the chart-pattern strategies and the owner's own, which stays last."""
+    return [*config["paper"]["desks"], *config["strategies"]["daily"], config["paper"]["my_desk"]]
 
 
 def reconcile(store: Store, config: dict) -> list[str]:

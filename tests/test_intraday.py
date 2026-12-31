@@ -99,7 +99,7 @@ def test_replay_reads_stored_minutes_and_matches_the_expected_trade():
     store = Store()
     market(store)
     before = runner.earlier(store, ["X"], DAY, CONFIG)
-    assert before == {"X": {"close": 100.0, "volume": 7500.0}}
+    assert before == {"X": {"close": 100.0, "high": 101.0, "volume": 7500.0}}
     bars = runner.day_bars(store, ["X"], DAY)["X"]
     assert bars[0]["ts"] == at(9, 15) and len(bars) == 375
     [trade] = desk.run_day({"X": bars}, before, CONFIG, 500_000, "up")["trades"]

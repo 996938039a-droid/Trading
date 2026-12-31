@@ -331,6 +331,56 @@ function ReportUploads({ rows }: { rows: Any[] }) {
   );
 }
 
+const TERMS = [["intraday", "Intraday (same day)"], ["swing", "Swing (days to weeks)"], ["long", "Long term (months)"], ["yours", "Yours"]];
+
+const verdict = (r: Any) => !r.test ? (r.earlier ?? "Not tested on past prices yet.")
+  : r.test.passes === true ? "Passed the test on past prices."
+    : r.test.passes === false ? `Failed the test on past prices: ${r.test.failed.join("; ")}.`
+      : `Too little history to judge. Replay: ${r.test.note}`;
+
+export function Strategies({ name }: { name?: string }) {
+  return <Page<Any> name="strategies">{(d) => {
+    const row = d.rows.find((r: Any) => r.key === name);
+    if (row) return <Strategy r={row} />;
+    const traded = d.rows.filter((r: Any) => r.trades || r.open);
+    const up = traded.filter((r: Any) => r.change > 0).length;
+    return (
+      <>
+        <h1>{traded.length ? `${up} of ${traded.length} strategies that have traded are making money.` : "No strategy has traded yet."}</h1>
+        <p className="muted">Each has its own fake ₹5 lakh. A few weeks of results can be luck.</p>
+        {TERMS.map(([term, title]) => (
+          <Card wide key={term} title={title}>
+            {d.rows.filter((r: Any) => r.term === term).map((r: Any) => (
+              <div className="row" key={r.key}>
+                <span><a href={`#strategies/${r.key}`}><b>{r.name}</b></a><br />
+                  <span className="muted">{r.trades} closed{r.trades ? `, ${Math.round(100 * r.wins / r.trades)}% won` : ""}{r.open ? `, ${r.open} held` : ""}{r.nifty == null ? "" : `. Nifty ${signed(r.nifty, "%")}`}{r.key === "mine" ? "" : `. Past test: ${r.test?.passes === true ? "passed" : r.test?.passes === false ? "failed" : "not proven"}`}</span></span>
+                <b>{r.trades || r.open ? signed(r.change, "%") : "no trades"}</b>
+              </div>
+            ))}
+          </Card>
+        ))}
+      </>
+    );
+  }}</Page>;
+}
+
+function Strategy({ r }: { r: Any }) {
+  return (
+    <>
+      <p><a href="#strategies">All strategies</a></p>
+      <h1>{r.name}: {r.trades || r.open ? `${r.change >= 0 ? "up" : "down"} ${Math.abs(r.change).toFixed(1)}%` : "no trades yet"}.</h1>
+      <p className="muted">{r.says}</p>
+      <div className="grid">
+        <Card title="Past test"><p>{verdict(r)}</p>{r.test?.halves?.map((h: Any) => <p key={h.from} className="muted">{h.from} to {h.to}: {signed(h.per_year, "%")} a year. Nifty {signed(h.nifty, "%")}, picking at random {signed(h.pool, "%")}.</p>)}{r.test?.worst_fall != null && <p className="muted">Worst fall {r.test.worst_fall.toFixed(0)}%. {r.test.trades} trades, {r.test.win_pct.toFixed(0)}% won.</p>}</Card>
+        <Card title="Fake account now"><p>Worth {rupees(r.value)}. {r.trades} closed trades, {r.wins} won.{r.charges ? ` Charges ${rupees(r.charges)}.` : ""}</p></Card>
+        <Card wide title="Value (₹)"><Lines labels={r.curve.length ? [r.curve[0].date, r.curve.at(-1).date] : undefined} series={[{ name: r.name, color: "var(--blue)", values: r.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: r.curve.map((c: Any) => c.nifty) }]} /></Card>
+        <Card wide title="Holdings">{r.holdings.length ? <div className="scroll"><table><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th></tr></thead><tbody>{r.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)}</td><td>{h.qty}</td><td>{h.entry.toFixed(2)}</td><td>{h.last.toFixed(2)}</td><td>{h.stop.toFixed(2)}</td><td>{gain(h.pnl)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held.</p>}</Card>
+        <Card wide title="Closed trades">{r.closed.length ? <div className="scroll"><table><thead><tr><th>Stock</th><th>Sold</th><th>Why</th><th>Result</th></tr></thead><tbody>{[...r.closed].reverse().map((t: Any, i: number) => <tr key={i}><td>{stockLink(t.symbol)}</td><td>{t.exit_day}</td><td>{t.why}</td><td>{gain(t.pnl)}</td></tr>)}</tbody></table></div> : <p className="muted">None yet.</p>}</Card>
+      </div>
+    </>
+  );
+}
+
 export function Journal() {
   const { data, error, reload } = useLoad(journal, "journal");
   const [symbol, set] = useState("");

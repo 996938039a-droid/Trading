@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from engine import control
+from engine.strategies import board
 from engine.alerts import push
 from engine.ingest.store import Store, utc
 from engine.news import reports
@@ -240,6 +241,9 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                      "date symbol type", now.date(), cutoff)
     quadrant = sector_quadrant(market)
     globe = world(store, cutoff)
+    strategy_board = board.build(store, config, book, data_dir)
+    # the pattern strategies have their own screen, so portfolio and today keep the other accounts
+    book = book | {"desks": [d for d in book["desks"] if d["desk"] not in config["strategies"]["daily"]]}
     documents |= {
         "today": {"as_of": now, "prices_up_to": market.bars[market.benchmark]["date"][-1], "headline": headline,
                   "mood": mood, "inputs": market.shared()["regime_inputs"], "paused": control.paused(),
@@ -249,6 +253,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                   "events": events, "flows": flows, "world": globe, "sectors": quadrant},
         "ideas": {"ideas": cards, "rejected": rejected, "long_term": long_ideas},
         "portfolio": book,
+        "strategies": strategy_board,
         "performance": performance(store, data_dir),
         "macro": {"releases": records(store, "select indicator, period, arg_max(value, published_at) from macro_releases "
                                       "where published_at <= ? group by indicator, period order by indicator, period",

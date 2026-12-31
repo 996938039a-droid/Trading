@@ -17,6 +17,7 @@ from engine import control, jobs
 from engine.alerts import telegram
 from engine.intraday import runner as intraday
 from engine.publish import cloud, server
+from engine.strategies import daily as strategies
 from engine.paper import broker, manual, morning
 from engine.simulate import calibration, engine as simulator
 from engine.kite import KiteClient, KiteError, RefusedCommand
@@ -190,6 +191,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("resume", help="turn new signals back on")
     commands.add_parser("telegram-id", help="find your Telegram chat id for .env")
     commands.add_parser("experiment", help="try rule changes on early years, judge the best on later years")
+    commands.add_parser("strategies", help="test every chart-pattern strategy on past prices (slow)")
     commands.add_parser("check-charges", help="compare our charges with Kite's calculator (read only)")
     args = parser.parse_args(argv)
     client = client or KiteClient()
@@ -262,6 +264,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0
         if args.command == "paper":
             print("\n".join(broker.run(store, loaded, now, say=say)))
+            strategies.run(store, loaded, now, say=say)
             return 0
         if args.command == "daily":
             failed = world.update(store, loaded["data"], now, say=say)
@@ -272,6 +275,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             cloud.pull_pause(say=say)
             take_from_app(store, say)
             print("\n".join(broker.run(store, loaded, now, say=say)))
+            strategies.run(store, loaded, now, say=say)
             manual.settle(store, loaded, now, say=say)
             problems = broker.reconcile(store, loaded)
             for line in problems:
@@ -316,6 +320,22 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             alerting = True
             return intraday.live(store, client, loaded, say=say, take=lambda: (manual.from_file(store, DATA_DIR),
                                                                              cloud.pull_orders(store, say=say)))
+        if args.command == "strategies":
+            results = strategies.test(store, loaded, now, say=say)
+            lines = [f"Chart-pattern strategies, tested {now:%d %b %Y}. Rules and pass mark: docs/STRATEGIES.md."]
+            lines += [f"{loaded['strategies']['daily'][k]['name']}: {strategies.describe(r)}" for k, r in results.items()]
+            days = [r[0] for r in store.query("select distinct cast(ts as date) from candles_minute order by 1")]
+            if days:
+                names = {"orb": "Opening range breakout"} | {k: v["name"] for k, v in loaded["strategies"]["intraday"].items()}
+                for kind, title in names.items():
+                    say(f"Replaying {title}")
+                    got = intraday.replay(store, loaded, days[0], days[-1], now, say=say, kind=kind)
+                    lines += [f"{title} (too little history to pass or fail): {got[0]} {got[1]}"]
+                    results[kind] = {"passes": None, "note": got[1], "days": len(days)}
+            strategies.save_test(results, DATA_DIR, now)
+            (DATA_DIR / f"strategies-{now:%Y%m%d-%H%M}.txt").write_text("\n".join(lines), encoding="utf-8")
+            print("\n" + "\n".join(lines))
+            return 0
         if args.command == "calibrate":
             text = "\n".join(calibration.run(store, loaded, now, say=say))
             DATA_DIR.mkdir(exist_ok=True)

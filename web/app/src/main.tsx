@@ -1,10 +1,10 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { cloud } from "./data.ts";
-import { Desks, Health, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Today } from "./screens.tsx";
+import { Desks, Health, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Strategies, Today } from "./screens.tsx";
 import "./style.css";
 
-const MENU = [["today", "Today"], ["desks", "Desks"], ["portfolio", "Portfolio"], ["journal", "Journal"],
+const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Desks"], ["portfolio", "Portfolio"], ["journal", "Journal"],
   ["macro", "Macro and news"], ["scenario", "Scenario lab"], ["performance", "Performance"], ["health", "Reports and data"], ["settings", "Settings"]];
 
 function route() {
@@ -21,7 +21,7 @@ function App() {
     return () => removeEventListener("hashchange", move);
   }, []);
   const screen = page === "stock" && arg ? <Stock symbol={arg} /> : page === "scenario" ? <Scenario symbol={arg} />
-    : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
+    : page === "strategies" ? <Strategies name={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
     : page === "macro" ? <Macro /> : page === "performance" ? <Performance /> : page === "health" ? <Health />
     : page === "settings" ? <Settings /> : <Today />;
   return (

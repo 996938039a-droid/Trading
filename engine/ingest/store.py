@@ -44,6 +44,11 @@ TABLES = {
                         " last double, high double", "desk, symbol"),
     "paper_trades": ("desk text, symbol text, entry_day date, exit_day date, qty bigint, entry double, exit double,"
                      " why text, pnl double", "desk, symbol, entry_day"),
+    "strategy_orders": ("desk text, symbol text, signal_day date, created_at timestamp, side text, close double,"
+                        " stop double, target double, score double, status text, note text", "desk, symbol, signal_day"),
+    "intraday_strategy_trades": ("strategy text, day date, symbol text, qty bigint, entry_at timestamp, entry double,"
+                                 " exit_at timestamp, exit double, why text, charges double, pnl double",
+                                 "strategy, day, symbol"),
     "paper_equity": ("desk text, date date, value double", "desk, date"),
     "paper_forecasts": ("desk text, symbol text, signal_day date, p_target double, p_stop double, ev double,"
                         " passed boolean", "desk, symbol, signal_day"),

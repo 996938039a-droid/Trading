@@ -50,8 +50,9 @@ def earlier(store: Store, symbols: list[str], day: date, config: dict) -> dict[s
     marks = ", ".join("?" * len(symbols))
     # only yesterday's close will do: an older one would invent a gap
     previous = previous_session(day, set(config["data"]["holidays"]))
-    closes = dict(store.query(f"select symbol, arg_max(close, date) from candles_day where date < ? and date >= ? "
-                              f"and symbol in ({marks}) group by symbol", day, previous, *symbols))
+    last = store.query(f"select symbol, arg_max(close, date), arg_max(high, date) from candles_day where date < ? "
+                       f"and date >= ? and symbol in ({marks}) group by symbol", day, previous, *symbols)
+    closes, highs = {r[0]: r[1] for r in last}, {r[0]: r[2] for r in last}
     opens = clock(settings["market_open"])
     first = opens.hour * 60 + opens.minute - 330   # stored in UTC, India is 5:30 ahead
     since = utc(datetime.combine(day - timedelta(days=settings["volume_days"] * 2), opens, IST))
@@ -65,7 +66,7 @@ def earlier(store: Store, symbols: list[str], day: date, config: dict) -> dict[s
     for symbol, _, total in rows:
         if len(volumes.setdefault(symbol, [])) < settings["volume_days"]:
             volumes[symbol].append(total)
-    return {s: {"close": closes[s], "volume": sum(v) / len(v)} for s, v in volumes.items()
+    return {s: {"close": closes[s], "high": highs[s], "volume": sum(v) / len(v)} for s, v in volumes.items()
             if s in closes and len(v) >= settings["min_volume_days"]}
 
 
@@ -84,7 +85,25 @@ def equity(store: Store, config: dict, day: date) -> float:
     return config["rules"]["risk"]["starting_cash_per_desk"] + past
 
 
-def replay(store: Store, config: dict, first: date, last: date, now: datetime, say=print) -> list[str]:
+def strategy_equity(store: Store, config: dict, name: str, day: date) -> float:
+    past = store.query("select coalesce(sum(pnl), 0) from intraday_strategy_trades where strategy = ? and day < ?", name, day)
+    return config["rules"]["risk"]["starting_cash_per_desk"] + past[0][0]
+
+
+def record(store: Store, name: str, title: str, today: date, result: dict, now: datetime, say) -> None:
+    for symbol, p in result["open"].items():
+        telegram.once(store, f"in-{name}-{today}-{symbol}", f"{title}: fake buy {p['qty']} {symbol} at {p['entry']:,.2f}, "
+                      f"stop {p['stop']:,.2f}, target {p['target']:,.2f}", now, say=say)
+    for t in result["trades"]:
+        telegram.once(store, f"out-{name}-{today}-{t['symbol']}", f"{title}: fake sell {t['symbol']} at {t['exit']:,.2f} "
+                      f"({t['why']}), result Rs {t['pnl']:+,.0f}", now, say=say)
+    store.query("delete from intraday_strategy_trades where strategy = ? and day = ?", name, today)
+    store.put("intraday_strategy_trades", [{k: v for k, v in t.items() if k not in ("stop", "target")} |
+                                           {"strategy": name, "day": today, "entry_at": utc(t["entry_at"]),
+                                            "exit_at": utc(t["exit_at"])} for t in result["trades"]])
+
+
+def replay(store: Store, config: dict, first: date, last: date, now: datetime, say=print, kind: str = "orb") -> list[str]:
     """Run recorded days one after another. Nothing is saved."""
     moods = regime_history.build(store, config, utc(now))
     symbols = pool(store)
@@ -99,7 +118,8 @@ def replay(store: Store, config: dict, first: date, last: date, now: datetime, s
     for day in days:
         known = sorted(d for d in moods if d < day)
         result = run_day(day_bars(store, allowed(store, config, symbols, day), day),
-                         earlier(store, symbols, day, config), config, money, moods[known[-1]] if known else None)
+                         earlier(store, symbols, day, config), config, money, moods[known[-1]] if known else None,
+                         kind=kind)
         money += result["pnl"]
         peak, fall = max(peak, money), min(fall, money / max(peak, money) - 1)
         halted += bool(result["halted"])
@@ -173,6 +193,10 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
             watch = watch[: settings["max_watched"]]
             bars = {s: bars[s] for s in watch}
         report(store, today, result, now, say)
+        for name, strategy in config["strategies"]["intraday"].items():
+            other = run_day(bars, before, config, strategy_equity(store, config, name, today), mood, now=now, kind=name,
+                            watched=lambda m: any(timedelta(0) <= s - m <= limit for s in seen))
+            record(store, name, strategy["name"], today, other, now, say)
         if now >= end:
             break
         sleep(max(1, settings["poll_seconds"] - (clock_now() - now).total_seconds()))

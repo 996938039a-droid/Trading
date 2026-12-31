@@ -379,6 +379,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         if args.stage == "sectors":
             unknown = sectors.update(store, now, say=say)
             say(f"Finished. No sector found for {len(unknown)}: {', '.join(unknown[:30]) or 'none'}")
+            unknown = sectors.update(store, now, get=sectors.lookup_industry, say=say, table="industries", column="industry")
+            say(f"Finished. No industry found for {len(unknown)}: {', '.join(unknown[:30]) or 'none'}")
             return 0
         failed = []
         if args.stage in ("all", "global"):

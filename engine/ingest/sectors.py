@@ -1,4 +1,4 @@
-"""Each company's sector, from Yahoo through yfinance (unofficial, personal use only)."""
+"""Each company's sector and finer industry, from Yahoo through yfinance (unofficial, personal use only)."""
 
 from datetime import datetime
 
@@ -11,10 +11,16 @@ def lookup(symbol: str) -> str | None:
     return yfinance.Ticker(f"{symbol}.NS").info.get("sector")
 
 
-def update(store: Store, now: datetime, get=lookup, say=print) -> list[str]:
-    """Look up pool stocks that have no sector yet. Returns those still without one."""
+def lookup_industry(symbol: str) -> str | None:
+    import yfinance
+
+    return yfinance.Ticker(f"{symbol}.NS").info.get("industry")
+
+
+def update(store: Store, now: datetime, get=lookup, say=print, table: str = "sectors", column: str = "sector") -> list[str]:
+    """Look up pool stocks that have no sector (or industry) yet. Returns those still without one."""
     wanted = [r[0] for r in store.query("select distinct symbol from pools where symbol not in "
-                                        "(select symbol from sectors) order by symbol")]
+                                        f"(select symbol from {table}) order by symbol")]
     unknown, errors = [], 0
     for number, symbol in enumerate(wanted, 1):
         try:
@@ -27,10 +33,10 @@ def update(store: Store, now: datetime, get=lookup, say=print) -> list[str]:
                 unknown += wanted[number - 1:]
                 break
         if sector:
-            store.put("sectors", [{"symbol": symbol, "sector": sector, "source": "yahoo via yfinance",
+            store.put(table, [{"symbol": symbol, column: sector, "source": "yahoo via yfinance",
                                    "published_at": utc(now)}])
         else:
             unknown.append(symbol)
         if number % 100 == 0 or number == len(wanted):
-            say(f"  sectors: {number} of {len(wanted)} done")
+            say(f"  {table}: {number} of {len(wanted)} done")
     return unknown

@@ -126,6 +126,57 @@ function TermTag({ term }: { term?: string | null }) {
   return term ? <span className={`tag term-${term.split(" ")[0].toLowerCase()}`}>{TERM_NAMES[term] ?? term}</span> : null;
 }
 
+/** Every stock with its industry and figures, read once and shared. */
+let industryRead: Promise<Any> | undefined;
+function useIndustries(): Record<string, Any> {
+  const [stocks, set] = useState<Record<string, Any>>({});
+  useEffect(() => {
+    let on = true;
+    industryRead ??= doc<Any>("industries").catch((e) => { industryRead = undefined; throw e; });
+    industryRead.then((d) => on && set(d.stocks), () => {});
+    return () => { on = false; };
+  }, []);
+  return stocks;
+}
+
+/** The stock's industry; opens the list of stocks in it. */
+function Industry({ symbol }: { symbol: string }) {
+  const found = useIndustries()[symbol];
+  const name = found?.industry ?? found?.sector;
+  return name ? <a className="tag industry" href={`#industry/${encodeURIComponent(name)}`}>{name}</a> : null;
+}
+
+const COLUMNS: [string, string, (v: number) => string][] = [["close", "Price", price], ["d1", "Today", (v) => signed(v, "%")], ["m1", "1 month", (v) => signed(v, "%")],
+  ["m3", "3 months", (v) => signed(v, "%")], ["y1", "1 year", (v) => signed(v, "%")], ["off_high", "From 52-week high", (v) => signed(v, "%")],
+  ["traded_cr", "Traded a day, ₹ crore", (v) => v.toLocaleString("en-IN", { maximumFractionDigits: 0 })], ["score", "Score", (v) => v.toFixed(0)]];
+
+export function IndustryList({ name }: { name?: string }) {
+  const stocks = useIndustries();
+  const { live } = useLive();
+  const [by, setBy] = useState("m3");
+  const all = Object.entries(stocks).map(([symbol, v]) => {
+    const q = live?.prices[symbol];
+    return { symbol, ...v, close: q?.last ?? v.close, d1: q?.prev ? 100 * (q.last / q.prev - 1) : v.d1 } as Any;
+  });
+  const rows = all.filter((r) => !name || r.industry === name || r.sector === name).sort((a, b) => (b[by] ?? -1e18) - (a[by] ?? -1e18));
+  if (!all.length) return <p className="muted">Industry names are not loaded yet.</p>;
+  if (!name) {
+    const names = [...new Set(all.map((r) => r.industry ?? r.sector))].sort();
+    return <><h1>Industries</h1><Card>{names.map((n) => <a className="row" key={n} href={`#industry/${encodeURIComponent(n)}`}><span>{n}</span><span className="muted">{all.filter((r) => (r.industry ?? r.sector) === n).length} stocks</span></a>)}</Card></>;
+  }
+  const up = rows.filter((r) => r.m3 > 0).length;
+  const sector = rows[0]?.sector;
+  return (
+    <>
+      <h1>{name}: {up} of {rows.length} stocks are up over 3 months.</h1>
+      <p className="muted">{sector && sector !== name && <>Part of <a href={`#industry/${encodeURIComponent(sector)}`}>{sector}</a>. </>}<a href="#industry">All industries</a>. Among the most traded stocks only. Tap a column to sort.</p>
+      <Card full><div className="scroll"><table className="holdings"><thead><tr><th>Stock</th>{COLUMNS.map(([key, title]) => <th key={key}><button className="sort" onClick={() => setBy(key)}>{title}{by === key ? " ▼" : ""}</button></th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.symbol}><td>{stockLink(r.symbol)}</td>{COLUMNS.map(([key, title, show]) => <td key={key} data-label={title} className={["d1", "m1", "m3", "y1"].includes(key) ? tone(r[key] ?? 0) : ""}>{r[key] == null ? "none" : show(r[key])}</td>)}</tr>)}</tbody></table></div></Card>
+      <div className="tabs phone-sort">{COLUMNS.map(([key, title]) => <button key={key} className={by === key ? "on" : ""} onClick={() => setBy(key)}>{title}</button>)}</div>
+    </>
+  );
+}
+
 export function Today() {
   return <Page<Any> name="today">{(t) => (
     <>
@@ -206,6 +257,7 @@ export function Desks() {
           <h1>{d.ideas.filter((i: Any) => i.status === "signal").length} swing idea(s) passed today. All fake money.</h1>
           <div className="grid">{d.ideas.map((i: Any) => (
             <Card key={i.symbol} title={<>{stockLink(i.symbol)} <span className="tag">{i.status === "signal" ? "passed" : "watch only"}</span></>}>
+              <Industry symbol={i.symbol} />
               <Now symbol={i.symbol} close={i.spark?.at(-1)} />
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={i.spark ?? []} /></a>
               {i.levels?.pattern && <p>Pattern: <b>{i.levels.pattern}</b></p>}
@@ -226,7 +278,7 @@ export function Desks() {
       ) : tab === "long" ? (
         <>
           <h1>{d.long_term.length ? `${d.long_term.length} long-term ideas to review.` : "No long-term idea: company figures are mostly missing."}</h1>
-          <Card>{d.long_term.map((i: Any) => <div className="row" key={i.symbol}><span>{stockLink(i.symbol)} · {i.status}, score {i.score?.toFixed(0)}</span><Now symbol={i.symbol} /></div>)}<p className="muted">The long-term desk shows no target chance. It is reviewed monthly.</p></Card>
+          <Card>{d.long_term.map((i: Any) => <div className="row" key={i.symbol}><span>{stockLink(i.symbol)} · {i.status}, score {i.score?.toFixed(0)} <Industry symbol={i.symbol} /></span><Now symbol={i.symbol} /></div>)}<p className="muted">The long-term desk shows no target chance. It is reviewed monthly.</p></Card>
         </>
       ) : <Intraday />}</Page>
     </>
@@ -288,7 +340,7 @@ function Holding() {
     <Card wide title="Your open fake trades">
       {holdings.map((h: Any) => {
         const last = live?.prices[h.symbol]?.last ?? h.last;
-        return <div className="row" key={h.symbol}><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /><br /><span className="muted">{h.qty} at {price(h.entry)}, now {price(last)}</span></span><span className="end"><b className={tone(last - h.entry)}>{gain(h.qty * (last - h.entry))}</b><SellButton symbol={h.symbol} /></span></div>;
+        return <div className="row" key={h.symbol}><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /> <Industry symbol={h.symbol} /><br /><span className="muted">{h.qty} at {price(h.entry)}, now {price(last)}</span></span><span className="end"><b className={tone(last - h.entry)}>{gain(h.qty * (last - h.entry))}</b><SellButton symbol={h.symbol} /></span></div>;
       })}
       {!holdings.length && <p className="muted">You hold nothing. A Sell button shows here after a fake buy.</p>}
     </Card>
@@ -314,6 +366,7 @@ function IntradayIdeas() {
           <p className="muted">{fresh ? "Updating" : "Last updated"} {data.date} at {data.as_of.slice(11, 16)}. No new buys after {data.no_entry_after}. An approved auto-buy is sold by {data.exit_at}; an ordinary fake buy is not. Entry, stop and target are read from the chart. The automatic intraday account still uses the first 15 minutes' high and low.</p>
           <div className="grid">{data.ideas.map((i: Any) => (
             <Card key={i.symbol} title={<>{i.symbol} <span className="tag">{i.state}</span></>}>
+              <Industry symbol={i.symbol} />
               <Now symbol={i.symbol} close={i.price} />
               <dl><div><dt>Today's entry</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={(i.bars5 ?? []).map((x: Any) => x[4])} /></a>
@@ -435,6 +488,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
   return (
     <>
       <h1>{s.symbol}: {s.status === "signal" ? "passed the screen." : s.status === "watch" ? "watch only." : "not an idea today."}</h1>
+      <p><Industry symbol={s.symbol} /></p>
       <p className="muted">{s.name} · score {s.score?.toFixed(0) ?? "none"}, {s.missing?.toFixed(0)}% of it missing · fake money</p>
       <div className="grid">
         <Card wide title={chart ? "Swing (days to weeks): daily candles" : "Price"}>
@@ -671,7 +725,7 @@ export function Portfolio() {
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
           <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
-          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)} <TermTag term={h.term} />{d.desk === "mine" && <><br /><SellButton symbol={h.symbol} /></>}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop ? h.stop.toFixed(2) : "none"}</td><td data-label="Result" className={tone(h.pnl)}>{gain(h.pnl)}</td><td data-label="%" className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
+          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)} <TermTag term={h.term} /> <Industry symbol={h.symbol} />{d.desk === "mine" && <><br /><SellButton symbol={h.symbol} /></>}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop ? h.stop.toFixed(2) : "none"}</td><td data-label="Result" className={tone(h.pnl)}>{gain(h.pnl)}</td><td data-label="%" className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
           {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
           {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
         </div>

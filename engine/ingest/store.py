@@ -30,6 +30,7 @@ TABLES = {
     "global_series": ("series text, date date, value double, source text, published_at timestamp", "series, date"),
     "macro_releases": ("indicator text, period date, value double, previous double, source text, published_at timestamp", "indicator, period, published_at"),
     "sectors": ("symbol text, sector text, source text, published_at timestamp", "symbol, published_at"),
+    "industries": ("symbol text, industry text, source text, published_at timestamp", "symbol, published_at"),
     "shareholding": ("symbol text, quarter_end date, promoter_pct double, institution_pct double, pledge_pct double,"
                      " insider_net_qty bigint, source text, published_at timestamp", "symbol, quarter_end, published_at"),
     "news_items": ("id text, symbol text, title text, url text, tone integer, importance integer, source text, published_at timestamp", "id"),

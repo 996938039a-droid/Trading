@@ -16,7 +16,7 @@ from engine.simulate import calibration
 
 ROOT = Path(__file__).resolve().parents[1]
 KEPT = ("paper_", "intraday_trades", "scan_results", "news_items", "checks", "events", "flows", "macro_releases",
-        "sectors", "shareholding", "fundamentals", "sent_alerts")
+        "sectors", "industries", "shareholding", "fundamentals", "sent_alerts")
 BACKUPS_KEPT = 8
 
 

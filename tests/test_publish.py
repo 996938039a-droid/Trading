@@ -214,3 +214,20 @@ def test_an_opened_stock_gets_todays_candles(tmp_path, monkeypatch):
 
     live.today_pages(store, Client(), config.load(), tmp_path, now)
     assert len(sent["today_ABC"]["bars5"]) == 3 and sent["today_ABC"]["shapes"] == []
+
+
+def test_industry_list_carries_the_figures_to_compare():
+    from datetime import date, timedelta
+
+    from engine.ingest.store import utc
+
+    store = Store()
+    seen = utc(NOW)
+    store.put("sectors", [{"symbol": "A", "sector": "Healthcare", "source": "t", "published_at": seen}])
+    store.put("industries", [{"symbol": "A", "industry": "Drug Manufacturers", "source": "t", "published_at": seen}])
+    store.put("candles_day", [{"symbol": "A", "date": NOW.date() - timedelta(days=30 - i), "open": 100 + i, "high": 101 + i,
+                               "low": 99 + i, "close": 100 + i, "volume": 1_000_000, "source": "t", "published_at": seen}
+                              for i in range(30)])
+    got = documents.industry_list(store, seen, {"A": 71.0})["A"]
+    assert got["industry"] == "Drug Manufacturers" and got["score"] == 71.0 and got["y1"] is None
+    assert got["d1"] == pytest.approx(100 * (129 / 128 - 1)) and got["traded_cr"] > 10

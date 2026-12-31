@@ -138,3 +138,8 @@ th:not(:first-child), td:not(:first-child) { text-align:right; }
 .card p.now { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; margin:.1rem 0 .5rem; } .now b { font-size:1.35rem; }
 .row p.now { margin:0; justify-content:flex-end; }
 .tag.term-intraday { color:var(--orange); } .tag.term-long { color:var(--violet); } .tag.term-own { color:var(--muted); }
+
+.tag.industry { display:inline-block; text-decoration:none; color:var(--aqua); align-self:flex-start; margin:0 0 .25rem; }
+button.sort { min-height:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-transform:inherit; letter-spacing:inherit; }
+.phone-sort { display:none; }
+@media (max-width:600px) { .phone-sort { display:flex; } }

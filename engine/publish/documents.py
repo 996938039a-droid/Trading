@@ -93,6 +93,29 @@ def stock_list(store: Store, cutoff) -> list[list]:
     return [[s, names.get(s, ""), close] for s, close, _ in rows if not s.startswith(("NIFTY", "INDIA VIX"))]
 
 
+def industry_list(store: Store, cutoff, ideas: dict) -> dict:
+    """Every stock with a known sector: its industry and the figures to compare it with its neighbours."""
+    groups = {}
+    for table, column in (("sectors", "sector"), ("industries", "industry")):
+        for symbol, value in store.query(f"select symbol, arg_max({column}, published_at) from {table} "
+                                         "where published_at <= ? group by symbol", cutoff):
+            groups.setdefault(symbol, {})[column] = value
+    names = dict(store.query("select symbol, name from companies"))
+    out = {}
+    for symbol, found in groups.items():
+        rows = bars(store, symbol, cutoff, 252)
+        if len(rows) < 2 or rows[-1][0] < cutoff.date() - timedelta(days=10):
+            continue
+        close = [r[4] for r in rows]
+        change = lambda n: 100 * (close[-1] / close[-n - 1] - 1) if len(close) > n else None
+        traded = sorted(r[4] * r[5] for r in rows[-20:])
+        out[symbol] = {"sector": found.get("sector"), "industry": found.get("industry"), "name": names.get(symbol, ""),
+                       "close": close[-1], "d1": change(1), "m1": change(21), "m3": change(63), "y1": change(251),
+                       "off_high": 100 * (close[-1] / max(r[2] for r in rows) - 1),
+                       "traded_cr": traded[len(traded) // 2] / 1e7, "score": ideas.get(symbol)}
+    return out
+
+
 def year_range(store: Store, symbol: str, cutoff) -> dict | None:
     """Highest and lowest price of the last 252 sessions."""
     rows = bars(store, symbol, cutoff, 252)
@@ -314,6 +337,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                   "events": events, "flows": flows, "world": globe, "sectors": quadrant},
         "ideas": {"ideas": cards, "rejected": rejected, "long_term": long_ideas},
         "portfolio": book,
+        "industries": {"as_of": now, "stocks": industry_list(store, cutoff, {r.symbol: r.total for r in results})},
         "strategies": strategy_board,
         # every stock that can be fake bought: its last close and name
         "symbols": {"rows": stock_list(store, cutoff)},

@@ -185,7 +185,7 @@ export function Desks() {
               <Now symbol={i.symbol} close={i.spark?.at(-1)} />
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={i.spark ?? []} /></a>
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
-              {i.levels ? <dl><div><dt>Buy above</dt><dd>{price(i.levels.entry)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.levels.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.levels.target)}</dd></div></dl> : i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
+              {i.levels ? <dl><div><dt>Swing entry</dt><dd>{price(i.levels.entry)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.levels.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.levels.target)}</dd></div></dl> : i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
               {i.qty != null && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
               {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average {gain(i.ev)}. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}
               {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}
@@ -290,7 +290,7 @@ function IntradayIdeas() {
           <div className="grid">{data.ideas.map((i: Any) => (
             <Card key={i.symbol} title={<>{i.symbol} <span className="tag">{i.state}</span></>}>
               <Now symbol={i.symbol} close={i.price} />
-              <dl><div><dt>Buy above</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
+              <dl><div><dt>Today's entry</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={(i.bars5 ?? []).map((x: Any) => x[4])} /></a>
               <p className="muted">Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p>
               <Actions chart symbol={i.symbol} entry={i.buy_above} stop={i.stop} target={i.target} now={i.price} intraday />

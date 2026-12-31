@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from engine import control
-from engine.strategies import board
+from engine.strategies import board, levels
 from engine.alerts import push
 from engine.ingest.store import Store, utc
 from engine.news import reports
@@ -99,6 +99,15 @@ def year_range(store: Store, symbol: str, cutoff) -> dict | None:
     return {"high": max(r[2] for r in rows), "low": min(r[3] for r in rows), "sessions": len(rows)} if rows else None
 
 
+def chart_levels(store: Store, config: dict, symbol: str, cutoff) -> dict | None:
+    rows = bars(store, symbol, cutoff, 260)
+    if len(rows) < 2:
+        return None
+    high, low, close = ([r[k] for r in rows] for k in (2, 3, 4))
+    atr = levels.ind.atr_all(high, low, close)[-1]
+    return levels.levels(high, low, close, len(rows) - 1, atr, config["strategies"]["levels"])
+
+
 def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     """Everything about one stock: chart, plan, reasons, layers, simulation and news."""
     mood = market.shared()["regime"]
@@ -110,6 +119,7 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
            "news": records(store, "select published_at, title, url, tone, importance from news_items where symbol = ? "
                            "and published_at <= ? order by published_at desc limit 10",
                            "date title url tone importance", result.symbol, cutoff)}
+    out["chart_levels"] = chart_levels(store, config, result.symbol, cutoff)
     name = store.query("select name from companies where symbol = ?", result.symbol)
     out["name"] = name[0][0] if name else result.symbol
     if result.plan and mood and result.facts.get("atr"):
@@ -215,6 +225,13 @@ def health(store: Store, config: dict, now: datetime) -> list[dict]:
     return out
 
 
+def levels_result(data_dir: Path) -> str | None:
+    try:
+        return (data_dir / "levels_test.txt").read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
 def analyse(store: Store, config: dict, symbols: list[str], now: datetime, sim=None) -> tuple[dict, object]:
     """Stock pages for any symbols with stored prices, built the same way as the picks' pages."""
     cutoff = utc(now)
@@ -251,7 +268,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
             base = (page.get("sim") or {}).get("variants", {}).get("same_mood", {})
             cards.append({k: page.get(k) for k in ("symbol", "name", "status", "score", "missing", "plan", "qty", "risk_rs",
                                                     "unchecked", "against")} | base |
-                         {"spark": [b[4] for b in page["bars"][-60:]]} |
+                         {"spark": [b[4] for b in page["bars"][-60:]], "levels": page["chart_levels"]} |
                          {"passes": (page.get("sim") or {}).get("passes")})
     try:
         _, long_term = screen.scan(store, config, "long_term", now)
@@ -299,7 +316,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                                   "published_at <= ? order by published_at desc limit 60",
                                   "date symbol title url tone importance", cutoff)},
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
-        "settings": {"paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
+        "settings": {"levels_test": levels_result(data_dir), "paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
                      "desks": config["rules"]["desks"],
                      "costs": config["costs"], "slippage_pct": config["backtest"]["slippage_pct"],
                      "push_key": push.public_key(data_dir), "cash": config["rules"]["risk"]["starting_cash_per_desk"]},

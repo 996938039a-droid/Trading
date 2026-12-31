@@ -140,3 +140,18 @@ def test_joined_share_histories_are_cut_but_crashes_are_kept():
     out = daily.unbroken(data, 100)
     assert out["A#1"] == {"close": [0.1, 0.2], "volume": [1, 2]} and out["A"] == {"close": [500.0, 510.0], "volume": [3, 4]}
     assert out["B"] == data["B"] and set(out) == {"A", "A#1", "B"}
+
+
+def test_chart_levels_come_from_peaks_and_lows_and_see_no_future():
+    from engine.strategies import levels
+
+    closes = [100 + (i % 40 if i % 40 < 20 else 40 - i % 40) for i in range(300)] + [112]
+    high, low = [c + 1 for c in closes], [c - 1 for c in closes]
+    found = levels.levels(high, low, closes, 300, 2.0, CONFIG["strategies"]["levels"])
+    assert found["stop"] < closes[300] < found["entry"] < found["target"]
+    assert found["entry"] == 121                                   # the earlier peak (high 121) above the price
+    assert levels.levels(high + [999] * 9, low + [1] * 9, closes + [500] * 9, 300, 2.0, CONFIG["strategies"]["levels"]) == found
+    days_ = days(301)
+    data = {"A": {"date": days_, "open": closes, "high": high, "low": low, "close": closes}}
+    result = levels.backtest(data, days_[-60:], {days_[-59]: [{"symbol": "A", "score": 80, "atr": 2.0}]}, {}, CONFIG)
+    assert result["curve"] and result["start"] == 500_000

@@ -18,6 +18,7 @@ from engine.alerts import telegram
 from engine.intraday import runner as intraday
 from engine.publish import cloud, server
 from engine.strategies import daily as strategies
+from engine.strategies import levels as chart_levels
 from engine.paper import broker, manual, morning
 from engine.simulate import calibration, engine as simulator
 from engine.kite import KiteClient, KiteError, RefusedCommand
@@ -193,6 +194,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("experiment", help="try rule changes on early years, judge the best on later years")
     commands.add_parser("live", help="live prices and your fake orders until the market closes (needs your Kite sign-in)")
     commands.add_parser("strategies", help="test every chart-pattern strategy on past prices (slow)")
+    commands.add_parser("levels", help="test chart-based entry, stop and target on past prices (slow)")
     commands.add_parser("check-charges", help="compare our charges with Kite's calculator (read only)")
     args = parser.parse_args(argv)
     client = client or KiteClient()
@@ -349,6 +351,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             if not live.wait_for_sign_in(client, loaded, say=say):
                 return 0
             live.watch(store, client, loaded, DATA_DIR, say=say)
+            return 0
+        if args.command == "levels":
+            text = "\n".join(chart_levels.describe(chart_levels.test(store, loaded, now, say=say)))
+            DATA_DIR.mkdir(exist_ok=True)
+            (DATA_DIR / "levels_test.txt").write_text(text, encoding="utf-8")
+            print("\n" + text)
             return 0
         if args.command == "calibrate":
             text = "\n".join(calibration.run(store, loaded, now, say=say))

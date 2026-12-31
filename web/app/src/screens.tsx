@@ -145,8 +145,8 @@ export function Desks() {
             <Card key={i.symbol} title={<>{stockLink(i.symbol)} <span className="tag">{i.status === "signal" ? "passed" : "watch only"}</span></>}>
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={i.spark ?? []} /></a>
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
-              {i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
-              <div className="tabs"><a className="button" href={`#stock/${encodeURIComponent(i.symbol)}`}>Candle chart and analysis</a>{i.plan?.stop && <AutoBuy symbol={i.symbol} entry={i.plan.entry_about} stop={i.plan.stop} target={i.plan.target} qty={i.qty} />}</div>
+              {i.levels ? <dl><div><dt>Buy above</dt><dd>{price(i.levels.entry)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.levels.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.levels.target)}</dd></div></dl> : i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
+              <div className="tabs"><a className="button" href={`#stock/${encodeURIComponent(i.symbol)}`}>Candle chart and analysis</a>{i.levels ? <AutoBuy symbol={i.symbol} entry={i.levels.entry} stop={i.levels.stop} target={i.levels.target} qty={i.qty} /> : i.plan?.stop && <AutoBuy symbol={i.symbol} entry={i.plan.entry_about} stop={i.plan.stop} target={i.plan.target} qty={i.qty} />}</div>
               {i.qty != null && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
               {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average {gain(i.ev)}. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}
               {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}
@@ -296,9 +296,12 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
   const { live, fresh } = useLive();
   const q = live?.prices[s.symbol];
   const mine = saved?.[s.symbol];
-  const levels = useMemo<Level[]>(() => s.plan?.stop ? [
-    { price: s.plan.entry_about, title: "entry", color: "--muted" }, { price: mine?.stop ?? s.plan.stop, title: mine ? "my stop" : "stop", color: "--red" },
-    { price: mine?.target ?? s.plan.target, title: mine ? "my target" : "target", color: "--aqua" }] : [], [s, mine]);
+  const chart = s.chart_levels;
+  const levels = useMemo<Level[]>(() => {
+    const entry = chart?.entry ?? s.plan?.entry_about, stop = mine?.stop ?? chart?.stop ?? s.plan?.stop, target = mine?.target ?? chart?.target ?? s.plan?.target;
+    return stop ? [{ price: entry, title: chart ? "buy above" : "entry", color: "--blue" }, { price: stop, title: mine ? "my stop" : "stop", color: "--down" },
+      { price: target, title: mine ? "my target" : "target", color: "--up" }] : [];
+  }, [s, mine]);
   return (
     <>
       <h1>{s.symbol}: {s.status === "signal" ? "passed the screen." : s.status === "watch" ? "watch only." : "not an idea today."}</h1>
@@ -310,7 +313,13 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
           <Candles bars={s.bars} levels={levels} days={days} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
-        <Card title="Plan">
+        {chart && <Card title="Levels from the chart">
+          <dl><div><dt>Buy above</dt><dd>{price(chart.entry)}</dd></div><div><dt>Stop</dt><dd>{price(chart.stop)}</dd></div><div><dt>Target</dt><dd>{price(chart.target)}</dd></div></dl>
+          <ul className="facts"><li><b>Entry:</b> {chart.entry_why}.</li><li><b>Stop:</b> {chart.stop_why}.</li><li><b>Target:</b> {chart.target_why}.</li></ul>
+          <p className="muted">Gain {((chart.target - chart.entry) / (chart.entry - chart.stop)).toFixed(1)} rupees for each rupee risked. <LevelsTest /></p>
+          <AutoBuy symbol={s.symbol} entry={chart.entry} stop={chart.stop} target={chart.target} qty={s.qty} />
+        </Card>}
+        <Card title="Plan from the daily range">
           {s.plan?.stop ? <><p>Planned from the last close {price(s.plan.entry_about)} (a buy fills at the live price). Stop {price(s.plan.stop)}, target {price(s.plan.target)}. {s.qty} shares, {rupees(s.risk_rs)} at risk.</p><p><b>Cancel if</b> {s.cancel}.</p>{mine && <p><b>Your plan:</b> stop {price(mine.stop)}, target {price(mine.target)}, {mine.qty} shares.</p>}<div className="tabs"><AutoBuy symbol={s.symbol} entry={s.plan.entry_about} stop={mine?.stop ?? s.plan.stop} target={mine?.target ?? s.plan.target} qty={mine?.qty ?? s.qty} /><a className="button ghost" href={`#scenario/${s.symbol}`}>{mine ? "Change my plan" : "Set my own stop and target"}</a></div></> : <p className="muted">No trade plan.</p>}
         </Card>
         <Card title="Reasons for"><ul className="facts">{s.for.map((r: string) => <li key={r}>✓ {r}</li>)}</ul></Card>
@@ -322,6 +331,11 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
       </div>
     </>
   );
+}
+
+function LevelsTest() {
+  const { data } = useLoad<Any>(() => doc("settings"), "settings");
+  return <>{data?.levels_test ? data.levels_test.split("\n").at(-1) : "These levels have not been tested on past prices yet."}</>;
 }
 
 function PriceHead({ s, live, fresh, levels }: { s: Any; live?: Live; fresh: boolean; levels: Level[] }) {

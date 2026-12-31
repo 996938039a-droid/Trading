@@ -319,10 +319,19 @@ export function Stock({ symbol }: { symbol: string }) {
   }, [symbol]);
   return (
     <>
+      <Entries symbol={symbol} swing={page?.chart_levels?.entry} />
       <IntradayChart symbol={symbol} />
       {page ? <StockView s={page} days={days} setDays={setDays} /> : <><p className="notice">{asked || "Loading…"}</p>{asked && <Buy pick={symbol} />}</>}
     </>
   );
+}
+
+/** A stock can be bought two ways, each with its own entry. Say which is which before anything else. */
+function Entries({ symbol, swing }: { symbol: string; swing?: number }) {
+  const [today, set] = useState<number>();
+  useEffect(() => { doc<Any>("intraday").then((d) => set(d.ideas.find((i: Any) => i.symbol === symbol)?.buy_above), () => {}); }, [symbol]);
+  if (!today || !swing) return null;
+  return <p className="notice"><b>{symbol} has two entries because they are two different trades.</b> Intraday, sold today: buy above {price(today)}. Swing, held days to weeks: buy above {price(swing)}. Pick one.</p>;
 }
 
 /** Today's 5-minute candles with the intraday levels, for a stock on today's intraday list. */
@@ -339,8 +348,8 @@ function IntradayChart({ symbol }: { symbol: string }) {
   const levels = useMemo<Level[]>(() => idea ? [{ price: idea.buy_above, title: "buy above", color: "--blue" }, { price: idea.stop, title: "stop", color: "--down" }, { price: idea.target, title: "target", color: "--up" }] : [], [idea?.buy_above, idea?.stop, idea?.target]);
   if (!idea?.bars5?.length) return null;
   return (
-    <Card wide title={`${symbol} today, 5-minute candles (${data.date})`}>
-      <p><b>Entry {price(idea.buy_above)} · Target {price(idea.target)} · Stop {price(idea.stop)}</b> <span className="tag">{idea.state}</span></p>
+    <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${data.date}`}>
+      <p><b>Today's buy above {price(idea.buy_above)} · Target {price(idea.target)} · Stop {price(idea.stop)}</b> <span className="tag">{idea.state}</span></p>
       <Candles bars={idea.bars5} levels={levels} days={idea.bars5.length} />
       <Actions symbol={symbol} entry={idea.buy_above} stop={idea.stop} target={idea.target} now={idea.price} intraday />
     </Card>
@@ -355,7 +364,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
   const chart = s.chart_levels;
   const levels = useMemo<Level[]>(() => {
     const entry = chart?.entry ?? s.plan?.entry_about, stop = mine?.stop ?? chart?.stop ?? s.plan?.stop, target = mine?.target ?? chart?.target ?? s.plan?.target;
-    return stop ? [{ price: entry, title: chart ? "buy above" : "entry", color: "--blue" }, { price: stop, title: mine ? "my stop" : "stop", color: "--down" },
+    return stop ? [{ price: entry, title: chart ? "swing buy above" : "entry", color: "--blue" }, { price: stop, title: mine ? "my stop" : "stop", color: "--down" },
       { price: target, title: mine ? "my target" : "target", color: "--up" }] : [];
   }, [s, mine]);
   return (
@@ -363,20 +372,26 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
       <h1>{s.symbol}: {s.status === "signal" ? "passed the screen." : s.status === "watch" ? "watch only." : "not an idea today."}</h1>
       <p className="muted">{s.name} · score {s.score?.toFixed(0) ?? "none"}, {s.missing?.toFixed(0)}% of it missing · fake money</p>
       <div className="grid">
-        <Card wide title="Price">
+        <Card wide title={chart ? "Swing (days to weeks): daily candles" : "Price"}>
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
           <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
           <Candles bars={s.bars} levels={levels} days={days} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
-        {chart && <Card title="Levels from the chart">
+        {chart && <Card title="Swing levels (days to weeks)">
           <dl><div><dt>Buy above</dt><dd>{price(chart.entry)}</dd></div><div><dt>Stop</dt><dd>{price(chart.stop)}</dd></div><div><dt>Target</dt><dd>{price(chart.target)}</dd></div></dl>
           <ul className="facts"><li><b>Entry:</b> {chart.entry_why}.</li><li><b>Stop:</b> {chart.stop_why}.</li><li><b>Target:</b> {chart.target_why}.</li></ul>
           <p className="muted">Gain {((chart.target - chart.entry) / (chart.entry - chart.stop)).toFixed(1)} rupees for each rupee risked. <LevelsTest /></p>
           <AutoBuy symbol={s.symbol} entry={chart.entry} stop={chart.stop} target={chart.target} qty={s.qty} />
         </Card>}
-        <Card title={chart ? "Older method, for comparison" : "Plan from the daily range"}>
-          {s.plan?.stop ? <><p>Planned from the last close {price(s.plan.entry_about)} (a buy fills at the live price). Stop {price(s.plan.stop)}, target {price(s.plan.target)}. {s.qty} shares, {rupees(s.risk_rs)} at risk.</p><p><b>Cancel if</b> {s.cancel}.</p>{mine && <p><b>Your plan:</b> stop {price(mine.stop)}, target {price(mine.target)}, {mine.qty} shares.</p>}<div className="tabs">{!chart && <AutoBuy symbol={s.symbol} entry={s.plan.entry_about} stop={mine?.stop ?? s.plan.stop} target={mine?.target ?? s.plan.target} qty={mine?.qty ?? s.qty} />}<a className="button ghost" href={`#scenario/${s.symbol}`}>{mine ? "Change my plan" : "Set my own stop and target"}</a></div></> : <p className="muted">No trade plan.</p>}
+        <Card title={chart ? "If you buy right now" : "Plan from the daily range"}>
+          {s.plan?.stop ? <>
+            {chart ? <><p>Buying at today's price without waiting: stop {price(mine?.stop ?? s.plan.stop)}, target {price(mine?.target ?? s.plan.target)}, {mine?.qty ?? s.qty} shares.</p>
+              <details><summary>How the automatic fake accounts plan it</summary><p className="muted">They use the last close {price(s.plan.entry_about)}, stop {price(s.plan.stop)}, target {price(s.plan.target)}, {s.qty} shares, {rupees(s.risk_rs)} at risk. This is not a second entry for you.</p></details></>
+              : <p>Planned from the last close {price(s.plan.entry_about)} (a buy fills at the live price). Stop {price(s.plan.stop)}, target {price(s.plan.target)}. {s.qty} shares, {rupees(s.risk_rs)} at risk.</p>}
+            <p><b>Cancel if</b> {s.cancel}.</p>{!chart && mine && <p><b>Your plan:</b> stop {price(mine.stop)}, target {price(mine.target)}, {mine.qty} shares.</p>}
+            <div className="actions">{!chart && <AutoBuy symbol={s.symbol} entry={s.plan.entry_about} stop={mine?.stop ?? s.plan.stop} target={mine?.target ?? s.plan.target} qty={mine?.qty ?? s.qty} />}<a className="button ghost" href={`#scenario/${s.symbol}`}>{mine ? "Change my plan" : "Set my own stop and target"}</a></div>
+          </> : <p className="muted">No trade plan.</p>}
         </Card>
         <Card title="Reasons for"><ul className="facts">{s.for.map((r: string) => <li key={r}>✓ {r}</li>)}</ul></Card>
         <Card title="Reasons against"><ul className="facts">{s.against.map((r: string) => <li key={r}>✗ {r}</li>)}{s.unchecked.map((r: string) => <li key={r}>? not checked: {r}</li>)}</ul></Card>

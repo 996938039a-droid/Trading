@@ -20,6 +20,23 @@ from engine.paper import broker
 from .patterns import SETUPS, Stock, exit_signal
 
 
+def unbroken(data: dict, rise_pct: float) -> dict:
+    """Cut a stock's candles where the close more than doubles in a session: two share histories were joined.
+
+    Each piece counts as its own stock and the newest keeps the name. Falls are never cut, because real
+    crashes look the same as unadjusted demergers and leaving them out would flatter the results.
+    """
+    out = {}
+    for symbol, bars in data.items():
+        close = bars["close"]
+        cuts = [i for i in range(1, len(close)) if close[i] > close[i - 1] * (1 + rise_pct / 100)]
+        edges = [0, *cuts, len(close)]
+        for n, (a, b) in enumerate(zip(edges, edges[1:]), 1):
+            name = symbol if b == len(close) else f"{symbol}#{n}"
+            out[name] = {field: values[a:b] for field, values in bars.items()} if cuts else bars
+    return out
+
+
 class Market:
     """Prices plus what each day allows: the pool of its month, strength ranks and the Nifty filter."""
 
@@ -243,6 +260,7 @@ def judge(result: dict, pool: list[tuple], benchmark: dict, config: dict) -> dic
 def test(store: Store, config: dict, now: datetime, say=print) -> dict:
     say("Loading prices")
     data, benchmark, _, _ = report.load(store, config, now)
+    data = unbroken(data, config["data"]["broken_series_rise_pct"])
     first = date.fromisoformat(config["strategies"]["test"]["halves"][0][0])
     days = [d for d in benchmark["date"] if d >= first]
     if len(days) < 500:
@@ -279,7 +297,8 @@ def recent(store: Store, config: dict, now: datetime) -> tuple[dict, dict]:
             series[f].append(value)
     name, vix = [s.split(":", 1)[1] for s in config["universe"]["indices"]]
     data.pop(vix, None)
-    return data, data.pop(name, {f: [] for f in report.FIELDS})
+    benchmark = data.pop(name, {f: [] for f in report.FIELDS})
+    return unbroken(data, config["data"]["broken_series_rise_pct"]), benchmark
 
 
 def run(store: Store, config: dict, now: datetime, say=print) -> None:

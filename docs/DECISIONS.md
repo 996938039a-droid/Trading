@@ -229,3 +229,30 @@ Later on 30 December the owner confirmed they have a Kite account, so Kite CLI s
 - A fake sell asked for in market hours is filled by the intraday task at the latest minute price (so an alert can be
   acted on). A stop that the day's prices had already reached counts first. Buys, and stop or target changes, still
   apply from the next open, because daily bars cannot say what came first.
+
+## D29. Two share histories joined under one name, and the strategy retest
+
+- The first test of the five daily strategies gave an impossible pool return, +52.0% a year for 2019-2026. The cause
+  was price data, not a rule: some symbols appear to hold two different share histories joined together, so the close
+  jumps many times over in one session (PRIVISCL in 2020 is the worst; WEWIN and a few others are smaller cases).
+  This is read from the prices; no exchange record was checked.
+- Fix: a stock's candles are cut wherever one close is more than double the last one (`broken_series_rise_pct` in
+  `config/data.yaml`), and each piece is treated as its own stock. No strategy rule, number or pass mark changed. The
+  limit was chosen after seeing the first result, to repair the comparison; it did not change any verdict.
+- Known limits: a genuine doubling in one session is cut too. Large falls are left in, because real crashes and
+  demergers missing from the price adjustments look alike, so some falls counted against the strategies are not real
+  losses.
+- Yearly return in 2011-2018 / 2019-2026, before and after the fix. All five fail, before and after.
+
+| | First test | After the fix | Worst fall | Trades | Luck, first / after |
+|---|---|---|---|---|---|
+| Nifty | +7.4% / +11.0% | +7.4% / +11.0% | | | |
+| Equal-share pool | +12.7% / +52.0% | +10.0% / +16.7% | | | |
+| Volatility contraction breakout | +0.3% / +1.4% | +0.3% / +1.4% | 26% | 277 | 1.000 / 0.998 |
+| Flag pullback | -6.2% / -7.1% | -6.2% / -7.1% | 70% | 2520 | 1.000 / 1.000 |
+| Double bottom | -0.3% / +0.8% | +0.1% / +0.5% | 26% | 770 | 1.000 / 1.000 |
+| Stage 2 breakout | +0.7% / +6.4% | +0.7% / +6.4% | 22% | 240 | 1.000 / 0.998 |
+| Pullback to the 40-week average | +8.1% / +14.7% | +8.1% / +14.7% | 41% | 253 | 0.913 / 0.775 |
+
+- Worst fall and trades are after the fix. Cross-check: leaving the affected stocks out completely instead of cutting
+  them gives a pool of +10.4% / +16.5%, and all five still fail.

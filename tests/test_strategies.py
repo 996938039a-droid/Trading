@@ -133,3 +133,10 @@ def test_intraday_triggers():
     assert desk.trigger("prior_high", bar, past, 100.6, 1.0, found, {"high": 101.2}, CONFIG) == 100.0
     assert desk.trigger("vwap", bar, past, 100.1, 0.9, found, {}, CONFIG) == 100.0
     assert desk.trigger("vwap", bar, past, 100.1, 0.5, found, {}, CONFIG) is None
+
+
+def test_joined_share_histories_are_cut_but_crashes_are_kept():
+    data = {"A": {"close": [0.1, 0.2, 500.0, 510.0], "volume": [1, 2, 3, 4]}, "B": {"close": [100.0, 30.0, 45.0], "volume": [1, 2, 3]}}
+    out = daily.unbroken(data, 100)
+    assert out["A#1"] == {"close": [0.1, 0.2], "volume": [1, 2]} and out["A"] == {"close": [500.0, 510.0], "volume": [3, 4]}
+    assert out["B"] == data["B"] and set(out) == {"A", "A#1", "B"}

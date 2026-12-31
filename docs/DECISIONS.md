@@ -199,3 +199,11 @@ Later on 30 December the owner confirmed they have a Kite account, so Kite CLI s
 - Long only. Relative volume is the first 15 minutes against the same window over the last 20 days. One trade a
   stock a day. An entry counts only if the program was watching, with signals on, when the signal bar closed.
 - "Nifty 100" is the 100 most traded stocks (D10). Stocks with results or a red flag close by are left out.
+
+## D26. Annual report PDFs
+
+- The owner asked to download annual reports and keep them for the program. They go in data/reports (never
+  committed) as SYMBOL-FYyyyy.pdf. `tr reports`, the Data health screen and the Saturday message list what is needed
+  and say when a newer year is out (expected by 30 September). `/collect` reads them; each figure records its pages.
+- Figures from a report count from the day they are read, and stay current for 450 days (was 200, which would
+  have dropped an annual figure before the next report existed). pe and valuation history are not in a report.

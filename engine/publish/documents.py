@@ -9,6 +9,7 @@ import numpy as np
 
 from engine import control
 from engine.ingest.store import Store, utc
+from engine.news import reports
 from engine.paper import broker
 from engine.screeners import screen
 from engine.simulate import engine as simulator, paths
@@ -180,7 +181,7 @@ def health(store: Store, config: dict, now: datetime) -> list[dict]:
                                       ("fund flows", "flows", 5, "flows score"),
                                       ("economic releases", "macro_releases", 60, "India macro score"),
                                       ("news checks", "checks", 3, "news score and red flags"),
-                                      ("company figures", "fundamentals", 200, "fundamentals score, long-term screen"),
+                                      ("company figures", "fundamentals", 450, "fundamentals score, long-term screen"),
                                       ("shareholding", "shareholding", 140, "ownership score")):
         newest = store.query(f"select max(published_at) from {table}")[0][0]
         status = "missing" if not newest else "ok" if utc(now) - newest <= timedelta(days=days) else "old"
@@ -250,7 +251,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                   "news": records(store, "select published_at, symbol, title, url, tone, importance from news_items where "
                                   "published_at <= ? order by published_at desc limit 60",
                                   "date symbol title url tone importance", cutoff)},
-        "health": {"sources": health(store, config, now)},
+        "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
         "settings": {"paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
                      "desks": config["rules"]["desks"],
                      "costs": config["costs"], "slippage_pct": config["backtest"]["slippage_pct"]},

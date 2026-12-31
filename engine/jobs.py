@@ -8,6 +8,7 @@ from pathlib import Path
 from engine import control
 from engine.alerts import telegram
 from engine.ingest.store import TABLES, Store
+from engine.news import reports
 from engine.paper import broker
 from engine.publish import cloud, documents
 from engine.screeners import report, screen
@@ -64,6 +65,10 @@ def weekly(store: Store, config: dict, now: datetime, data_dir: Path, say=print)
         (data_dir / f"long-term-{now:%Y%m}.txt").write_text(text, encoding="utf-8")
         say(text)
     publish(store, config, now, data_dir, say=say)
+    wanted = reports.needed(store, now.date())
+    say("\n".join(reports.lines(wanted)))
+    if wanted:
+        summary = [*summary, "Annual reports to download: " + ", ".join(r["file"] for r in wanted)]
     verdict = next((line for line in lines if line.startswith("Verdict:")), "")
     telegram.send("\n".join(["Weekly report (fake money)", *summary, *problems, verdict,
                              "New signals are paused." if control.paused() else ""]), say=say)

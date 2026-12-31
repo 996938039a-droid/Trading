@@ -96,7 +96,7 @@ layers:
     company: {roce_pct: 20, sales_growth_3y_pct: 15, profit_growth_3y_pct: 15, debt_to_equity: -15, cash_flow_to_profit: 15, pe: -20}
     bank: {roa_pct: 25, gross_npa_pct: -25, capital_adequacy_pct: 15, loan_growth_pct: 15, pb: -20}
     min_peers: 5            # fewer companies in the sector than this: no score
-    stale_after_days: 200
+    stale_after_days: 450
   ownership: {start: 50, any_pledge: -15, promoter_change: 10, institution_change: 10, insider_buying: 10, stale_after_days: 140}
   news: {start: 50, step: 10, half_life_sessions: 2, look_back_sessions: 20, checked_within_days: 3}
 

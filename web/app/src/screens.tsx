@@ -91,6 +91,7 @@ export function Desks() {
             <Card key={i.symbol} title={<>{stockLink(i.symbol)} <span className="tag">{i.status === "signal" ? "passed" : "watch only"}</span></>}>
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
               {i.plan?.stop && <dl><div><dt>Buy near</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
+              <a className="button" href={`#stock/${encodeURIComponent(i.symbol)}`}>View candle chart</a>
               {i.qty != null && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
               {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average {gain(i.ev)}. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}
               {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}
@@ -275,6 +276,7 @@ export function Health() {
     return (
       <>
         <h1>{bad.length ? `All sources are fresh except ${bad.map((s: Any) => s.name).join(", ")}.` : "All sources are fresh."}</h1>
+        {h.reports?.length > 0 && <Card title={`Annual reports needed (${h.reports.length})`}><p className="muted">Download from the company's investor page or bseindia.com and save in data\\reports on your computer with this exact name.</p><ul className="facts">{h.reports.map((r: Any) => <li key={r.symbol}><b>{r.file}</b><br /><span className="muted">{r.name}: {r.status}</span></li>)}</ul></Card>}
         <Card>{h.sources.map((s: Any) => <div className="row" key={s.name}><span><b>{s.name}</b><br /><span className="muted">{s.message}</span></span><span className="right">{s.status === "ok" ? "✓ ok" : `⚠ ${s.status}`}<br /><span className="muted">{s.updated?.slice(0, 10) ?? "never"}</span></span></div>)}</Card>
       </>
     );

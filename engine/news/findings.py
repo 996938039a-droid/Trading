@@ -8,11 +8,13 @@ import hashlib
 import json
 import re
 from datetime import date, datetime
+from pathlib import Path
 from urllib.parse import urlparse
 
 from engine.ingest.candles import IST
 from engine.ingest.imports import _published
 from engine.ingest.store import Store, utc
+from engine.news import reports
 
 EVENT_TYPES = {"results", "fraud_or_forensic_audit", "auditor_resignation", "debt_default",
                "regulatory_ban", "surveillance_list"}
@@ -85,6 +87,30 @@ def need(record: dict, *names: str) -> list:
     return [record[n] for n in names]
 
 
+def figures_of(record: dict, config: dict) -> dict:
+    figures = {k: (None if record.get(k) is None else in_range(record[k], limits, k))
+               for k, limits in config["collect"]["ranges"]["fundamentals"].items()}
+    if not any(v is not None for v in figures.values()):
+        raise Refused("no figures")
+    return figures
+
+
+def from_report(record: dict, config: dict, symbol: str, now: datetime) -> dict:
+    """Figures read from an annual report PDF the owner saved. They count from when they were read."""
+    name = str(record["file"])
+    if Path(name).name != name or not re.fullmatch(rf"{re.escape(symbol)}-FY\d{{4}}\.pdf", name):
+        raise Refused("the file must be named SYMBOL-FYyyyy.pdf for this company")
+    if not (reports.FOLDER / name).is_file():
+        raise Refused(f"{name} is not in data/reports")
+    if not record.get("pages"):
+        raise Refused("say which pages the figures came from")
+    period = date.fromisoformat(need(record, "period_end")[0])
+    if period.year != int(name[-8:-4]):
+        raise Refused("period_end does not match the year in the file name")
+    return figures_of(record, config) | {"symbol": symbol, "period_end": period, "published_at": utc(now),
+                                         "source": f"annual report {name} pages {record['pages']}"}
+
+
 def convert(record: dict, config: dict, symbols: set, now: datetime) -> tuple[str, dict]:
     """Return (table, row) or raise Refused."""
     kind = record.get("kind")
@@ -101,6 +127,8 @@ def convert(record: dict, config: dict, symbols: set, now: datetime) -> tuple[st
             raise Refused(f"unknown check {what}")
         return "checks", {"symbol": symbol, "kind": what, "source": "web search", "published_at": utc(now)}
 
+    if kind == "fundamentals" and record.get("file"):
+        return "fundamentals", from_report(record, config, symbol, now)
     found = sources(record, config, now)
     newest = max(s["at"] for s in found)  # usable only once every source existed
     row = {"source": " ".join(s["url"] for s in found), "published_at": utc(newest)}
@@ -148,10 +176,7 @@ def convert(record: dict, config: dict, symbols: set, now: datetime) -> tuple[st
         return "shareholding", row | figures | {"symbol": symbol, "quarter_end": quarter, "insider_net_qty": None}
     if kind == "fundamentals":
         period = date.fromisoformat(need(record, "period_end")[0])
-        figures = {k: (None if record.get(k) is None else in_range(record[k], limits, k))
-                   for k, limits in ranges["fundamentals"].items()}
-        if not any(v is not None for v in figures.values()):
-            raise Refused("no figures")
+        figures = figures_of(record, config)
         if not record.get("company_source") and len({s["host"] for s in found}) < 2:
             raise Refused("company figures need the company's own report or two sites")
         return "fundamentals", row | figures | {"symbol": symbol, "period_end": period}

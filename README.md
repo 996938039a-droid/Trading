@@ -26,6 +26,7 @@ Dashboard, phone alerts and schedules: see docs/SETUP.md.
 
 ```
 uv run tr web                        # dashboard on this computer
+uv run tr reports                    # annual report PDFs to save in data/reports
 uv run tr pause                      # kill switch (tr resume to undo)
 uv run tr replay 2026-12-01 2026-12-30   # intraday desk on recorded days
 ```

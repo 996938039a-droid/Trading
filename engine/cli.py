@@ -12,7 +12,7 @@ from engine.backtest import charges as charge_check, experiments, report as back
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store, utc as store_time
-from engine.news import findings, worklist
+from engine.news import findings, reports, worklist
 from engine import control, jobs
 from engine.alerts import telegram
 from engine.intraday import runner as intraday
@@ -159,6 +159,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("daily", help="fetch new prices, check them, then run the fake accounts")
     commands.add_parser("morning", help="wait for your Kite sign-in, then fetch, check and scan")
     commands.add_parser("calibrate", help="test how honest the simulator's chances were on past signals")
+    commands.add_parser("reports", help="list the annual report PDFs to download")
     commands.add_parser("publish", help="rebuild the dashboard data and send it online if set up")
     commands.add_parser("weekly", help="backup, calibration and report (and the monthly long-term scan)")
     commands.add_parser("backup", help="save everything that cannot be downloaded again")
@@ -261,6 +262,10 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
                 telegram.send("Morning run needs a look. " + " ".join(problems) +
                               (f" Failed downloads: {', '.join(failed[:10])}" if failed else ""), say=say)
             say(f"Failed downloads: {', '.join(failed) or 'none'}")
+            return 0
+        if args.command == "reports":
+            reports.FOLDER.mkdir(parents=True, exist_ok=True)
+            print("\n".join(reports.lines(reports.needed(store, now.date()))))
             return 0
         if args.command == "publish":
             jobs.publish(store, loaded, now, DATA_DIR, say=say)

@@ -158,6 +158,18 @@ def test_chart_levels_come_from_peaks_and_lows_and_see_no_future():
     assert result["curve"] and result["start"] == 500_000
 
 
+def test_chart_level_trades_can_be_measured():
+    from engine.backtest import simulate
+    from engine.strategies import levels
+
+    closes = [100 + (i % 40 if i % 40 < 20 else 40 - i % 40) for i in range(300)] + [112 + 2 * i for i in range(30)]
+    high, low, days_ = [c + 1 for c in closes], [c - 1 for c in closes], days(330)
+    data = {"A": {"date": days_, "open": closes, "high": high, "low": low, "close": closes}}
+    result = levels.backtest(data, days_[-30:], {days_[300]: [{"symbol": "A", "score": 80, "atr": 2.0}]}, {}, CONFIG)
+    assert len(result["trades"]) == 1 and result["trades"][0]["risk"] > 0
+    assert simulate.measure(result)["trades"] == 1
+
+
 def test_shapes_are_found_only_while_unbroken():
     from engine.strategies import shapes
 

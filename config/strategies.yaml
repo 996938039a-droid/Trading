@@ -1,0 +1,90 @@
+# Chart-pattern strategies. Written down and committed BEFORE any of them was tested; docs/STRATEGIES.md
+# says each one in words. Changing a number after seeing results makes it a new trial: record it.
+common:
+  risk_per_trade_pct: 1          # money lost if the stop is hit, as a share of the account
+  max_position_pct: 10
+  max_chase_pct: 3               # skip if the next open is this far above the signal close
+  min_median_value_traded_rs: 100000000
+  market_filter_sma: 200         # no new buys unless Nifty is above its own average
+daily:                           # swing and long term, on daily and weekly candles
+  vcp:
+    term: swing
+    name: "Volatility contraction breakout"
+    max_open_positions: 8
+    strength_at_least: 70
+    rising_200_over: 21
+    above_year_low_pct: 25
+    below_year_high_pct: 25
+    window: 10
+    last_range_pct_at_most: 10
+    breakout_volume: 1.5
+    max_stop_pct: 8
+    exit_below_sma: 50
+    max_sessions: 60
+  flag:
+    term: swing
+    name: "Flag pullback with reversal candle"
+    max_open_positions: 8
+    impulse_pct_at_least: 15
+    impulse_sessions: 20
+    pullback_sessions: [3, 10]
+    retrace_at_most: 0.5
+    near_ema_pct: 2
+    max_stop_pct: 8
+    target_r: 2
+    max_sessions: 20
+  double_bottom:
+    term: swing
+    name: "Double bottom neckline breakout"
+    max_open_positions: 8
+    lookback: 90
+    pivot: 5
+    apart: [10, 60]
+    lows_within_pct: 3
+    depth_pct_at_least: 8
+    breakout_volume: 1.5
+    max_stop_pct: 8
+    reward_r_at_least: 1.5
+    max_sessions: 60
+  stage2:
+    term: long
+    name: "Stage 2 base breakout (weekly)"
+    max_open_positions: 10
+    base_weeks: 26
+    base_depth_pct_at_most: 35
+    average_weeks: 30
+    breakout_volume: 2
+    max_stop_pct: 15
+  pullback40:
+    term: long
+    name: "Pullback to the 40-week average (weekly)"
+    max_open_positions: 10
+    average_weeks: 40
+    rising_over_weeks: 10
+    touch_pct: 3
+    year_gain_pct_at_least: 20
+    max_stop_pct: 15
+    exit_below_pct: 5
+intraday:                        # one-minute candles; long only; out by the desk's exit time
+  vwap:
+    name: "VWAP pullback"
+    wait_minutes: 30
+    above_vwap_share: 0.8
+    pullback_minutes: 10
+    touch_pct: 0.2
+    trigger_minutes: 5
+    target_r: 2
+    min_stop_pct: 0.3
+  prior_high:
+    name: "Yesterday's high breakout"
+    volume_multiple: 2
+    stop_minutes: 10
+    target_r: 2
+    min_stop_pct: 0.3
+test:
+  halves: [["2011-01-01", "2018-12-31"], ["2019-01-01", "2030-12-31"]]
+  min_trades: 100
+  worst_fall_pct_at_most: 35
+  significance: 0.01             # 0.05 shared over the 5 daily strategies
+  block_months: 6
+  resamples: 5000

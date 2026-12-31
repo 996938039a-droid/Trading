@@ -8,6 +8,7 @@ from datetime import datetime, time, timedelta
 
 from engine.backtest import costs as charges
 from engine.ingest.candles import IST
+from engine.strategies import shapes
 
 MINUTE = timedelta(minutes=1)
 
@@ -54,6 +55,19 @@ def chart(past: list[dict], found: dict, before: dict, config: dict) -> tuple[fl
     c, support = all_rules["intraday"], all_rules["support_buffer_pct"] / 100
     lows = [min(b["low"] for b in past[i:i + 5]) for i in range(0, len(past), 5)]
     highs = [max(b["high"] for b in past[i:i + 5]) for i in range(0, len(past), 5)]
+    whole = len(past) // 5       # patterns are read from finished 5-minute candles only
+    closes = [past[i + 4]["close"] for i in range(0, whole * 5, 5)]
+    seen = shapes.find(highs[:whole], lows[:whole], closes, shapes.usual_range(highs[:whole], lows[:whole]), c["pivot"],
+                       all_rules["shapes"])
+    if seen:
+        f = seen[0]
+        entry = f["level"] * (1 + c["breakout_buffer_pct"] / 100)
+        stop = min(f["under"] * (1 - support / 5), entry * (1 - c["min_stop_pct"] / 100))
+        risk = entry - stop
+        target = entry + f["height"]
+        if target < entry + all_rules["reward_r_at_least"] * risk:
+            target = entry + all_rules["fallback_target_r"] * risk
+        return entry, stop, target, f["name"]
     p, high = c["pivot"], before.get("high")
     last = past[-1]["close"] if past else 0
     peaks_today = [(highs[k], k) for k in range(p, len(highs) - p) if highs[k] == max(highs[k - p:k + p + 1]) and highs[k] > last]

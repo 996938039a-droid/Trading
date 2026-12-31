@@ -156,3 +156,24 @@ def test_chart_levels_come_from_peaks_and_lows_and_see_no_future():
     data = {"A": {"date": days_, "open": closes, "high": high, "low": low, "close": closes}}
     result = levels.backtest(data, days_[-60:], {days_[-59]: [{"symbol": "A", "score": 80, "atr": 2.0}]}, {}, CONFIG)
     assert result["curve"] and result["start"] == 500_000
+
+
+def test_shapes_are_found_only_while_unbroken():
+    from engine.strategies import shapes
+
+    rules = CONFIG["strategies"]["levels"]["shapes"]
+
+    def candles(points, step=5):
+        closes = [a + (b - a) * k / step for a, b in zip(points, points[1:]) for k in range(step)] + [points[-1]]
+        return [c + 0.5 for c in closes], [c - 0.5 for c in closes], closes
+
+    def names(points):
+        high, low, close = candles(points)
+        return {f["name"]: f for f in shapes.find(high, low, close, 1.0, 2, rules)}
+
+    double = names([110, 100, 108, 100.2, 105])["double bottom"]
+    assert double["level"] == 108.5 and double["under"] == 99.5
+    assert "inverse head and shoulders" in names([110, 102, 108, 96, 108, 102.3, 106])
+    assert "ascending triangle" in names([100, 110, 102, 110.2, 105, 108])
+    assert "bull flag" in names([100, 100, 112, 108, 109])
+    assert "double bottom" not in names([110, 100, 108, 100.2, 112])     # already broken out

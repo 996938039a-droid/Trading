@@ -102,6 +102,16 @@ levels:                          # entry, stop and target read from the chart (D
   height_days: 60
   valid_sessions: 5              # the buy waits this long for the price to reach the entry
   max_sessions: 20
+  shapes:                        # chart patterns, sizes in usual candle ranges (engine/strategies/shapes.py)
+    lookback_candles: 120
+    same_level_atr: 0.5          # two highs or lows this close are "the same level"
+    min_height_atr: 2
+    pole_atr: 4                  # a flag follows a sharp rise of at least this
+    pole_candles: 12
+    flag_candles: [3, 15]
+    flag_retrace_at_most: 0.5
+    cup_candles: 20
+    cup_depth_atr: 4
   intraday:                      # the same idea on one day's chart (D31)
     pivot: 2                     # 5-minute candles each side of a swing low
     min_stop_pct: 0.4

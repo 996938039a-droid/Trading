@@ -300,4 +300,10 @@ nearest resistance above the last price, named for its pattern, 0.1% through it:
    sides of it are within 0.3% of each other, otherwise a pullback (flag) high;
 2. with no such peak, the top of the first 15 minutes, or yesterday's high when that sits less than 1% above it.
 
+Added after the owner asked for any useful chart pattern, again before any test (`levels.shapes`). Daily and
+5-minute candles are searched for: double bottom, inverse head and shoulders, ascending triangle, rectangle,
+bull flag, and cup and handle. The nearest unbroken one gives: entry through its breakout level, stop 0.5% under
+its own floor (swing: at most 8% away), and target the pattern's height added to the entry, if that pays 1.5
+times the risk (otherwise the target rule above). With no pattern, the rules above apply.
+
 The automatic intraday account keeps the opening-range rule until this is shown to earn more.

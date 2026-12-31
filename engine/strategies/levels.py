@@ -13,7 +13,7 @@ from engine.backtest.costs import delivery
 from engine.features import indicators as ind
 from engine.ingest.store import Store
 
-from . import daily
+from . import daily, shapes
 
 
 def pivots(values: list, p: int, start: int, end: int, pick) -> list[int]:
@@ -26,6 +26,12 @@ def levels(high: list, low: list, close: list, i: int, atr: float, c: dict) -> d
     if i < c["lookback"] or not atr:
         return None
     now = close[i]
+    start = max(0, i + 1 - c["shapes"]["lookback_candles"])
+    near = now * (1 + c["resistance_within_pct"] / 100)
+    found = [f for f in shapes.find(high[start:i + 1], low[start:i + 1], close[start:i + 1], atr, p, c["shapes"])
+             if f["level"] <= near]
+    if found:
+        return from_shape(high, i, found[0], c)
     highs = [high[k] for k in pivots(high, p, i - c["lookback"], i, max)]
     above = sorted(h for h in highs if now < h <= now * (1 + c["resistance_within_pct"] / 100))
     if above:
@@ -53,8 +59,24 @@ def levels(high: list, low: list, close: list, i: int, atr: float, c: dict) -> d
         target, target_why = height, "the height of the recent pattern added to the entry"
     else:
         target, target_why = entry + c["fallback_target_r"] * risk, "twice the risk: nothing on the chart above"
-    return {"entry": entry, "stop": stop, "target": target, "entry_why": entry_why, "stop_why": stop_why,
-            "target_why": target_why}
+    return {"entry": entry, "stop": stop, "target": target, "pattern": None, "entry_why": entry_why,
+            "stop_why": stop_why, "target_why": target_why}
+
+
+def from_shape(high: list, i: int, f: dict, c: dict) -> dict:
+    entry = f["level"] * (1 + c["breakout_buffer_pct"] / 100)
+    floor = f["under"] * (1 - c["support_buffer_pct"] / 100)
+    stop = max(floor, entry * (1 - c["max_stop_pct"] / 100))
+    risk = entry - stop
+    least = entry + c["reward_r_at_least"] * risk
+    target, target_why = entry + f["height"], f"the height of the {f['name']} added to the entry"
+    if target < least:
+        older = sorted(high[k] for k in pivots(high, c["pivot"], i - 251, i, max) if high[k] >= least)
+        target, target_why = ((older[0], "the next resistance from the past year") if older
+                              else (entry + c["fallback_target_r"] * risk, "twice the risk: the pattern is too small"))
+    return {"entry": entry, "stop": stop, "target": target, "pattern": f["name"],
+            "entry_why": f"breakout of the {f['name']}", "target_why": target_why,
+            "stop_why": f"just under the {f['name']}" if stop == floor else f"the {c['max_stop_pct']}% limit"}
 
 
 def backtest(data: dict, days: list, picks: dict, moods: dict, config: dict) -> dict:

@@ -332,6 +332,17 @@ export function Stock({ symbol }: { symbol: string }) {
   );
 }
 
+/** The newest price drawn into the 5-minute candle now forming. Candle times are India clock time. */
+function withTick(bars: Any[] | undefined, live: Live | undefined, symbol: string): Any[] {
+  const q = live?.prices[symbol];
+  if (!bars?.length || !q) return bars ?? [];
+  const at = Math.floor((new Date(live!.as_of).getTime() / 1000 + 19800) / 300) * 300;
+  const last = bars[bars.length - 1];
+  if (at < last[0]) return bars;
+  if (at > last[0]) return [...bars, [at, q.last, q.last, q.last, q.last, 0]];
+  return [...bars.slice(0, -1), [at, last[1], Math.max(last[2], q.last), Math.min(last[3], q.last), q.last, last[5]]];
+}
+
 /** A stock can be bought two ways, each with its own entry. Say which is which before anything else. */
 function Entries({ symbol, swing }: { symbol: string; swing?: number }) {
   const [today, set] = useState<number>();
@@ -351,12 +362,15 @@ function IntradayChart({ symbol }: { symbol: string }) {
     return () => { on = false; clearInterval(timer); };
   }, []);
   const idea = data?.ideas.find((i: Any) => i.symbol === symbol);
+  const { live, fresh } = useLive();
+  const bars = withTick(idea?.bars5, live?.date === data?.date ? live : undefined, symbol);
   const levels = useMemo<Level[]>(() => idea ? [{ price: idea.buy_above, title: "buy above", color: "--blue" }, { price: idea.stop, title: "stop", color: "--down" }, { price: idea.target, title: "target", color: "--up" }] : [], [idea?.buy_above, idea?.stop, idea?.target]);
   if (!idea?.bars5?.length) return null;
   return (
     <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${data.date}`}>
       <p><b>Today's buy above {price(idea.buy_above)} · Target {price(idea.target)} · Stop {price(idea.stop)}</b> <span className="tag">{idea.state}</span>{idea.pattern && <><br /><span className="muted">Entry is above: {idea.pattern}.</span></>}</p>
-      <Candles bars={idea.bars5} levels={levels} days={idea.bars5.length} />
+      {live?.prices[symbol] && <p className="muted">{fresh ? "● Live" : "Last seen"} {price(live.prices[symbol].last)} at {live.as_of.slice(11, 19)}. The last candle moves with it.</p>}
+      <Candles bars={bars} levels={levels} days={80} />
       <Actions symbol={symbol} entry={idea.buy_above} stop={idea.stop} target={idea.target} now={idea.price} intraday />
     </Card>
   );

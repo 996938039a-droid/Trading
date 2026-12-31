@@ -178,29 +178,32 @@ export type Level = { price: number; title: string; color: string };
 export function Candles({ bars, levels, days, today }: { bars: [string | number, number, number, number, number, number][]; levels: Level[]; days: number; today?: { time: string; open: number; high: number; low: number; close: number } }) {
   const box = useRef<HTMLDivElement>(null);
   const series = useRef<any>(null);
+  const timed = typeof bars[0]?.[0] === "number";
+  // the chart is built once per set of lines; new candles are fed in without rebuilding, so zoom and scroll stay put
   useEffect(() => {
     if (!box.current) return;
     const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
     const chart = createChart(box.current, {
       autoSize: true, layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: v("--ink") },
-      grid: { vertLines: { color: v("--grid") }, horzLines: { color: v("--grid") } }, timeScale: { borderColor: v("--grid"), timeVisible: typeof bars[0]?.[0] === "number", secondsVisible: false },
+      grid: { vertLines: { color: v("--grid") }, horzLines: { color: v("--grid") } }, timeScale: { borderColor: v("--grid"), timeVisible: timed, secondsVisible: false },
     });
     const candles = chart.addSeries(CandlestickSeries, { upColor: v("--up"), borderUpColor: v("--up"), wickUpColor: v("--up"), downColor: v("--down"), borderDownColor: v("--down"), wickDownColor: v("--down") });
-    candles.setData(bars.map(([time, open, high, low, close]) => ({ time: time as any, open, high, low, close })));
-    const average = chart.addSeries(LineSeries, { color: v("--orange"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, title: typeof bars[0]?.[0] === "number" ? "20-candle average" : "20-day average" });
-    average.setData(bars.slice(19).map((b, i) => ({ time: b[0] as any, value: bars.slice(i, i + 20).reduce((a, x) => a + x[4], 0) / 20 })));
+    const average = chart.addSeries(LineSeries, { color: v("--orange"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, title: timed ? "20-candle average" : "20-day average" });
     const volume = chart.addSeries(HistogramSeries, { priceScaleId: "volume", color: v("--grid"), priceLineVisible: false, lastValueVisible: false });
     chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-    volume.setData(bars.map((b) => ({ time: b[0] as any, value: b[5] })));
     levels.forEach((l) => candles.createPriceLine({ price: l.price, title: l.title, color: v(l.color), lineStyle: 2, lineWidth: 2, axisLabelVisible: true }));
-    chart.timeScale().setVisibleLogicalRange({ from: bars.length - days, to: bars.length + 2 });
-    series.current = candles;
+    series.current = { chart, candles, average, volume, ranged: 0 };
     return () => { series.current = null; chart.remove(); };
-  }, [bars, levels, days]);
-  // today's candle moves without redrawing the chart, so zoom and scroll stay put
+  }, [levels, timed]);
   useEffect(() => {
-    if (today && series.current && bars.length && today.time >= (bars[bars.length - 1][0] as string)) series.current.update(today);
-  }, [today?.time, today?.open, today?.high, today?.low, today?.close, bars, levels, days]);
+    const s = series.current;
+    if (!s) return;
+    s.candles.setData(bars.map(([time, open, high, low, close]) => ({ time: time as any, open, high, low, close })));
+    s.average.setData(bars.slice(19).map((b, i) => ({ time: b[0] as any, value: bars.slice(i, i + 20).reduce((a, x) => a + x[4], 0) / 20 })));
+    s.volume.setData(bars.map((b) => ({ time: b[0] as any, value: b[5] })));
+    if (today && bars.length && today.time >= (bars[bars.length - 1][0] as string)) s.candles.update(today);
+    if (s.ranged !== days) { s.chart.timeScale().setVisibleLogicalRange({ from: bars.length - days, to: bars.length + 2 }); s.ranged = days; }
+  }, [bars, levels, days, today?.time, today?.open, today?.high, today?.low, today?.close]);
   return <div ref={box} className="candles" />;
 }
 

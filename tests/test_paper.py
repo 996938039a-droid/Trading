@@ -105,6 +105,12 @@ def test_first_run_writes_orders_once_and_takes_no_history():
     assert store.query("select count(*) from paper_trades") == [(0,)]
     assert any(line.startswith("current") for line in lines)
 
+    # the same stock signalling again while its buy still waits does not add a second buy
+    store.db.execute("update paper_orders set signal_day = signal_day - 1, created_at = created_at - interval 1 day")
+    store.db.execute("update paper_levels set signal_day = signal_day - 1, entry = 1e9")
+    broker.run(store, loaded, NOW, say=lambda line: None)
+    assert store.query("select symbol, status from paper_orders where desk = 'current'") == [("UP", "waiting")]
+
 
 def test_a_chart_level_order_waits_for_the_price_to_reach_the_entry():
     for high, expect in ((103.0, "waiting"), (106.0, "filled")):

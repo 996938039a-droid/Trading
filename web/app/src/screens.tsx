@@ -6,7 +6,7 @@ import { GLOSSARY } from "./glossary.ts";
 import { Card, Page, Term, Updated, useLoad , useLive } from "./ui.tsx";
 
 type Any = any; // published documents are checked by the engine's tests
-const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (current rules)", patient: "Swing (patient rules)" };
+const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (chart levels)", patient: "Swing (patient rules)" };
 const price = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const stockLink = (s: string) => <a href={`#stock/${encodeURIComponent(s)}`}>{s}</a>;
 
@@ -195,6 +195,21 @@ export function IndustryList({ name }: { name?: string }) {
   );
 }
 
+/** Sectors on Today: the chart shows numbers, and the table beside it names them in the same order. */
+function SectorCard({ rows }: { rows: Any[] }) {
+  const ranked = [...rows].sort((a, b) => b.strength - a.strength).map((x, i) => ({ ...x, n: i + 1 }));
+  return (
+    <Card full title="Sectors">
+      <div className="sectors">
+        <Quadrant rows={ranked} />
+        <table><thead><tr><th>Sector</th><th>Stocks</th><th>3 months</th><th>Momentum</th></tr></thead>
+          <tbody>{ranked.map((x) => <tr key={x.name}><td><a href={`#industry/${encodeURIComponent(x.name)}`}><span className="dot">{x.n}</span>{x.name}</a></td><td>{x.stocks}</td><td className={tone(x.strength)}>{signed(x.strength, "%")}</td><td className={tone(x.momentum)}>{signed(x.momentum, "%")}</td></tr>)}</tbody></table>
+      </div>
+      <p className="muted">{rows.length ? "3 months: how the middle stock of the sector moved. Momentum: how that figure changed in the last month. Tap a sector to see its stocks." : "No sectors stored yet."}</p>
+    </Card>
+  );
+}
+
 export function Today() {
   return <Page<Any> name="today">{(t) => (
     <>
@@ -230,13 +245,10 @@ export function Today() {
               <span>{w.name.replaceAll("_", " ")}</span><b>{signed(w.change_5d, "%")}</b>
             </div>))}</div>
         </Card>
-        <Card title="Big investors' net buying (₹ crore)">
+        <Card wide title="Big investors' net buying (₹ crore)">
           {t.flows.length ? <Bars rows={t.flows.slice(-12).map((f: Any) => ({ label: `${f.date.slice(5)} ${f.category}`, value: f.net }))} format={(v) => signed(v, "", 0)} /> : <p className="muted">No figures stored.</p>}
         </Card>
-        <Card title="Sectors: strength across, momentum up"><Quadrant rows={t.sectors} />
-          <p className="muted">Tap a sector to see its stocks.</p>
-          {[...t.sectors].sort((a: Any, b: Any) => b.strength - a.strength).map((x: Any) => <a className="row" key={x.name} href={`#industry/${encodeURIComponent(x.name)}`}><span>{x.name}<br /><span className="muted">{x.stocks} stocks</span></span><span className="right"><b className={tone(x.strength)}>{x.strength > 0 ? "stronger" : "weaker"}</b><br /><span className="muted">{x.momentum > 0 ? "improving" : "fading"}</span></span></a>)}
-        </Card>
+        <SectorCard rows={t.sectors} />
       </div>
     </>
   )}</Page>;

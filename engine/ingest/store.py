@@ -40,6 +40,8 @@ TABLES = {
     "paper_accounts": ("desk text, cash double, peak double, halted_on date, last_day date, started date", "desk"),
     "paper_orders": ("desk text, symbol text, signal_day date, created_at timestamp, close double, atr double,"
                      " score double, status text, note text", "desk, symbol, signal_day"),
+    "paper_levels": ("desk text, symbol text, signal_day date, entry double, stop double, target double",
+                     "desk, symbol, signal_day"),
     "paper_positions": ("desk text, symbol text, day date, ref_day date, ref_close double, qty bigint, entry double,"
                         " stop double, first_stop double, target double, atr double, sessions integer, charges double,"
                         " last double, high double", "desk, symbol"),

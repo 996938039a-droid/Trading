@@ -104,3 +104,17 @@ def test_first_run_writes_orders_once_and_takes_no_history():
     assert store.query("select count(*) from paper_orders where desk = 'current'") == [(1,)]
     assert store.query("select count(*) from paper_trades") == [(0,)]
     assert any(line.startswith("current") for line in lines)
+
+
+def test_a_chart_level_order_waits_for_the_price_to_reach_the_entry():
+    for high, expect in ((103.0, "waiting"), (106.0, "filled")):
+        store = Store()
+        price(store, "A", D1, 100, 101, 99, 100)
+        price(store, "A", D2, 102, high, 101, 102)
+        store.put("paper_orders", [{"desk": "current", "symbol": "A", "signal_day": D1, "created_at": utc(datetime(2026, 1, 1, tzinfo=IST)),
+                                    "close": 100.0, "atr": 2.0, "score": 80.0, "status": "waiting", "note": "up"}])
+        store.put("paper_levels", [{"desk": "current", "symbol": "A", "signal_day": D1, "entry": 105.0, "stop": 99.0, "target": 120.0}])
+        broker.settle(store, "current", CONFIG, [D2], utc(datetime(2030, 1, 1, tzinfo=IST)), CONFIG["paper"]["desks"]["current"], lambda s: None)
+        assert store.query("select status from paper_orders") == [(expect,)]
+        if expect == "filled":
+            assert broker.positions(store, "current")["A"]["entry"] == pytest.approx(105.0 * 1.001, rel=0.001)

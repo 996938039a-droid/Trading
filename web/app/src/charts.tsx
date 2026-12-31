@@ -125,7 +125,7 @@ export function Histogram({ values }: { values: number[] }) {
   );
 }
 
-export function Quadrant({ rows }: { rows: { name: string; strength: number; momentum: number }[] }) {
+export function Quadrant({ rows }: { rows: { name: string; strength: number; momentum: number; n?: number }[] }) {
   if (!rows.length) return <p className="muted">No sectors stored yet.</p>;
   const sx = Math.max(1, ...rows.map((r) => Math.abs(r.strength))), sy = Math.max(1, ...rows.map((r) => Math.abs(r.momentum)));
   return (
@@ -135,8 +135,8 @@ export function Quadrant({ rows }: { rows: { name: string; strength: number; mom
         <text key={t as string} x={x as number} y={y as number} textAnchor={a as "end"} fontSize="11" fill="var(--muted)">{t as string}</text>)}
       {rows.map((r) => {
         const x = 200 + (150 * r.strength) / sx, y = 150 - (120 * r.momentum) / sy;
-        return <a key={r.name} href={`#industry/${encodeURIComponent(r.name)}`}><circle cx={x} cy={y} r="5" fill="var(--blue)"><title>{`${r.name}: 3 months ${signed(r.strength, "%")}, change ${signed(r.momentum, "%")}`}</title></circle>
-          <text x={x} y={y - 8} textAnchor="middle" fontSize="9" fill="var(--ink)">{r.name.slice(0, 16)}</text></a>;
+        return <a key={r.name} href={`#industry/${encodeURIComponent(r.name)}`}><circle cx={x} cy={y} r="9" fill="var(--blue)" stroke="var(--surface)" strokeWidth="1.5"><title>{`${r.name}: 3 months ${signed(r.strength, "%")}, change ${signed(r.momentum, "%")}`}</title></circle>
+          <text x={x} y={y + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">{r.n ?? ""}</text></a>;
       })}
     </svg>
   );

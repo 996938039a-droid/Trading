@@ -12,6 +12,7 @@ from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.screeners import screen
+from engine.strategies import levels
 
 POSITION = ("symbol", "day", "ref_day", "ref_close", "qty", "entry", "stop", "first_stop", "target", "atr",
             "sessions", "charges", "last", "high")
@@ -48,6 +49,36 @@ def adjust_for_splits(store: Store, symbol: str, p: dict) -> None:
     p["qty"], p["ref_close"] = round(p["qty"] / factor), found[0][0]
 
 
+def sessions_between(first: date, last: date, holidays: set) -> int:
+    day, count = first, 0
+    while day < last:
+        day += timedelta(days=1)
+        count += day.weekday() < 5 and str(day) not in holidays
+    return count
+
+
+def factor(store: Store, symbol: str, day: date, close: float) -> float:
+    """How far stored prices have been rewritten (split or bonus) since an order was written."""
+    found = store.query("select close from candles_day where symbol = ? and date = ?", symbol, day)
+    ratio = found[0][0] / close if found else 1.0
+    return ratio if abs(ratio - 1) > 0.005 else 1.0
+
+
+def chart_position(found, levels_: tuple, scale: float, equity: float, risk: float, cash: float, config: dict) -> dict | None:
+    """A buy through the chart entry, sized like the past test of chart levels."""
+    entry_at, stop, target = (v * scale for v in levels_)
+    open_ = found[0]
+    entry = max(open_, entry_at) * (1 + config["backtest"]["slippage_pct"] / 100)
+    if open_ > entry_at * 1.03 or entry <= stop:
+        return None
+    qty = min(int(equity * risk // (entry - stop)), int(equity * config["rules"]["risk"]["max_position_pct"] / 100 // entry))
+    fee = delivery(qty * entry, "buy", config["costs"])["total"] if qty > 0 else 0
+    if qty <= 0 or qty * entry + fee > cash:
+        return None
+    return {"qty": qty, "entry": entry, "stop": stop, "first_stop": stop, "target": target, "atr": entry - stop,
+            "sessions": 0, "charges": fee, "last": entry, "high": entry}
+
+
 def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, variant: dict, say) -> None:
     """Play each new finished session: fill waiting orders at its open, then apply exits."""
     swing, costs = config["rules"]["desks"]["swing"], config["costs"]
@@ -75,7 +106,34 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
             risk = swing["risk_per_trade_pct"] / 100
             if mood == "down":
                 risk *= config["rules"]["regime"]["effects"]["down"]["risk_multiplier"]
-            if created >= utc(datetime.combine(day, opens_at, IST)):
+            chart = store.query("select entry, stop, target from paper_levels where desk = ? and symbol = ? "
+                                "and signal_day = ?", desk, symbol, signal_day)
+            if chart:
+                if created >= utc(datetime.combine(day, opens_at, IST)):
+                    continue
+                waited = sessions_between(signal_day, day, set(config["data"]["holidays"]))
+                if state["halted_on"]:
+                    finish("cancelled", "desk halted")
+                elif found is not None and symbol not in held and len(held) < swing["max_open_positions"] \
+                        and found[1] >= chart[0][0] * factor(store, symbol, signal_day, close):
+                    new = chart_position(found, chart[0], factor(store, symbol, signal_day, close), equity, risk,
+                                         state["cash"], config)
+                    sector = sectors.get(symbol)
+                    in_sector = sum(p["qty"] * p["last"] for s, p in held.items() if sector and sectors.get(s) == sector)
+                    if new is None:
+                        finish("cancelled", "jumped past the entry, or not affordable")
+                    elif sector and in_sector + new["qty"] * new["entry"] > equity * config["rules"]["risk"]["max_sector_pct"] / 100:
+                        finish("cancelled", f"sector limit ({sector})")
+                    else:
+                        state["cash"] -= new["qty"] * new["entry"] + new["charges"]
+                        held[symbol] = new | {"day": day, "ref_day": signal_day, "ref_close": close * factor(store, symbol, signal_day, close)}
+                        finish("filled", f"{new['qty']} at {new['entry']:.2f}")
+                        store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": day, "side": "buy",
+                                                   "qty": new["qty"], "price": new["entry"], "charges": new["charges"]}])
+                        say(f"  {desk}: fake bought {new['qty']} {symbol} at {new['entry']:,.2f}")
+                elif waited >= config["strategies"]["levels"]["valid_sessions"]:
+                    finish("cancelled", "the entry price was not reached")
+            elif created >= utc(datetime.combine(day, opens_at, IST)):
                 finish("cancelled", "written after that day's open")
             elif state["halted_on"]:
                 finish("cancelled", "desk halted")
@@ -184,6 +242,15 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
         # an order can only be written once for a signal day
         known = {r[0] for r in store.query("select symbol from paper_orders where desk = ? and signal_day = ?", desk, latest)}
         fresh = [p for p in chosen if p["symbol"] not in known and p["symbol"] not in positions(store, desk)]
+        if variant.get("chart_levels"):
+            rules, found = config["strategies"]["levels"], {}
+            for p in fresh:
+                b = market.bars[p["symbol"]]
+                if got := levels.levels(b["high"], b["low"], b["close"], len(b["close"]) - 1, p["atr"], rules):
+                    found[p["symbol"]] = got
+            fresh = [p for p in fresh if p["symbol"] in found]      # no readable chart, no order (as tested)
+            store.put("paper_levels", [{"desk": desk, "symbol": s, "signal_day": latest, "entry": v["entry"],
+                                        "stop": v["stop"], "target": v["target"]} for s, v in found.items()])
         store.put("paper_orders", [{"desk": desk, "symbol": p["symbol"], "signal_day": latest, "created_at": cutoff,
                                     "close": p["close"], "atr": p["atr"], "score": p["score"], "status": "waiting",
                                     "note": mood} for p in fresh])

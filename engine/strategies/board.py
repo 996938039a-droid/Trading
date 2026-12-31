@@ -6,7 +6,7 @@ from pathlib import Path
 from engine.ingest.store import Store
 
 SAYS = {
-    "current": "The swing screen's ideas: trend, strength, then a breakout or pullback. Stop and target from the usual daily range.",
+    "current": "The swing screen's ideas: trend, strength, then a breakout or pullback. Entry, stop and target from the chart.",
     "patient": "The same ideas, only in rising markets and the strongest stocks, held longer.",
     "vcp": "A strong uptrend whose swings get tighter and quieter, bought when it breaks out on volume.",
     "flag": "A sharp rise, a short quiet pullback to the 20-day average, bought on a turning candle.",
@@ -21,8 +21,9 @@ SAYS = {
 RULES = {
     "current": ["Looks at: the 500 most traded stocks.", "Trend: price above its 50-day average, and that above the 200-day.",
                 "Strength: rose more than 70 in 100 stocks over three months.", "Buy when: it breaks its 20-day high on 1.5 times usual volume, or dips to its 20-day average and holds. The total score must be 65 or more.",
-                "Stop: 2 usual daily moves below. Target: twice the risk. The stop rises as the price rises.", "Sell after 20 trading days if neither is reached. Half size when the market is falling."],
-    "patient": ["The same ideas as the current rules, with four changes.", "Only while the market is rising.", "Only the strongest 10 in 100 stocks.",
+                "Buy: only if the price rises through the chart pattern's breakout or the nearest resistance, within 5 days.",
+                "Stop: under the pattern or the nearest support, at most 8% away. Target: from the pattern or the next resistance.", "Sell at the stop, the target or after 20 trading days. Half size when the market is falling."],
+    "patient": ["The same swing ideas, bought at the next open, with four changes.", "Only while the market is rising.", "Only the strongest 10 in 100 stocks.",
                 "Wider stop (3 usual daily moves) and a target 3 times the risk, with no rising stop.", "Held up to 60 trading days."],
     "vcp": ["Trend: price above the 50, 150 and 200-day averages in that order, the 200-day rising, near the year's high.",
             "Pattern: three 10-day ranges, each tighter than the one before, on quieter volume.", "Buy when: it closes above the last 10 days' high on 1.5 times usual volume.",
@@ -46,7 +47,7 @@ RULES = {
     "mine": ["Your own choices. In market hours a fake buy or sell fills at the live price within a minute.",
              "At most 10% of the account in one stock and 8 stocks at once.", "A stop or target you set sells automatically while your computer is running."],
 }
-EARLIER = {"current": "Lost about 80% from 2011 to 2026 in the first backtest.",
+EARLIER = {"current": "Past test of the chart levels: lost 10% a year (2011-2018) and 3% a year (2019-2026), while Nifty rose 7% and 11%.",
            "patient": "Best of 14 changes tried, but did not beat Nifty 50 on the later years.",
            "orb": "Lost 2.1% over the last 60 days, and 87% over 2015 to 2026."}
 
@@ -59,7 +60,7 @@ def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:
     start = config["rules"]["risk"]["starting_cash_per_desk"]
     strategies = config["strategies"]
     accounts = {d["desk"]: d for d in book["desks"]}
-    names = {"current": "Swing screen (current rules)", "patient": "Swing screen (patient rules)",
+    names = {"current": "Swing screen (chart levels)", "patient": "Swing screen (patient rules)",
              "orb": "Opening range breakout", "mine": "My fake trades"}
     names |= {k: v["name"] for k, v in (strategies["daily"] | strategies["intraday"]).items()}
     terms = {"current": "swing", "patient": "swing", "orb": "intraday", "mine": "yours"}

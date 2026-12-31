@@ -13,7 +13,7 @@ const ICONS: Record<string, string> = {
 };
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Ideas"], ["portfolio", "Portfolio"], ["buy", "Buy a stock"], ["industry", "Industries"], ["journal", "Journal"],
+const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Ideas"], ["portfolio", "Portfolio"], ["buy", "Buy a stock"], ["journal", "Journal"],
   ["macro", "Macro and news"], ["scenario", "Scenario lab"], ["performance", "Performance"], ["health", "Reports and data"], ["settings", "Settings"]];
 
 function route() {

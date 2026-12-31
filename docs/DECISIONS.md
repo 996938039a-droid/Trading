@@ -307,3 +307,10 @@ its own floor (swing: at most 8% away), and target the pattern's height added to
 times the risk (otherwise the target rule above). With no pattern, the rules above apply.
 
 The automatic intraday account keeps the opening-range rule until this is shown to earn more.
+
+## D32. The swing fake account moves to chart levels
+
+After the D31 test (swing: chart levels -10.0% and -3.1% a year against -12.7% and -3.9%, worst fall smaller,
+both still losing; intraday: worse than the opening range), the owner chose on 2026-12-31 to move the swing
+account "current" to chart levels. Orders written before the change finish the old way. The "patient" account
+and the intraday account are unchanged.

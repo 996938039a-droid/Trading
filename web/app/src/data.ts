@@ -122,3 +122,8 @@ export async function turnOnNotifications(publicKey: string): Promise<void> {
   const { error } = await cloud.from("push_subscriptions").insert({ endpoint: made.endpoint, p256dh: made.keys!.p256dh, auth: made.keys!.auth });
   if (error) throw new Error(error.message);
 }
+
+export type Live = {
+  as_of: string; date: string; prices: Record<string, { last: number; open: number; high: number; low: number }>;
+  mine: { cash: number; value: number; holdings: { symbol: string; qty: number; entry: number; last: number; stop: number; pnl: number }[]; requests: { symbol: string; side: string; qty: number | null; status: string; note: string; created_at: string }[] };
+};

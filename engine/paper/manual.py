@@ -139,6 +139,12 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
             p, found = held[symbol], broker.bar(store, symbol, day, cutoff)
             if found is None or day < p["day"]:
                 continue
+            if day == p["day"] and store.query("select count(*) from paper_requests where symbol = ? and side = 'buy' "
+                                               "and note like 'live%' and created_at >= ? and created_at < ?", symbol,
+                                               utc(datetime.combine(day, opens, IST)),
+                                               utc(datetime.combine(day, time.max, IST)))[0][0]:
+                p["last"], p["sessions"] = found[3], p["sessions"] + 1
+                continue
             if not p["stop"]:
                 p["last"] = found[3]     # no automatic exit: held until you sell
                 continue
@@ -153,35 +159,113 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
     store.put("paper_accounts", [{"desk": desk} | state])
 
 
-def sell_now(store: Store, config: dict, symbol: str, bars: list[dict], now: datetime, say=print) -> str | None:
-    """A fake sell asked for while the market is open, filled at the latest minute price.
+def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> list[str]:
+    """Market hours: fill your fake buys and sells at the live price, and act on your stops and targets.
 
-    A stop that today's prices had already reached counts first. Returns what happened, or None.
+    `quotes` is {symbol: {"last", "open", "high", "low"}} for today. Returns what happened, in words.
+    Requests made before today's open wait for the morning run, which fills them at the open.
     """
-    desk, today = config["paper"]["my_desk"], now.astimezone(IST).date()
+    desk, costs = config["paper"]["my_desk"], config["costs"]
+    swing, risk = config["rules"]["desks"]["swing"], config["rules"]["risk"]
+    slip = config["backtest"]["slippage_pct"] / 100
+    today = now.astimezone(IST).date()
     opened = utc(datetime.combine(today, time.fromisoformat(config["paper"]["market_opens_at"]), IST))
-    asked = store.query("select id from paper_requests where status = 'waiting' and side = 'sell' and symbol = ? "
-                        "and created_at >= ? and created_at <= ?", symbol, opened, utc(now))
-    held = broker.positions(store, desk)
-    state = broker.account(store, desk, config)
-    # only a holding that the morning run has brought up to date
-    if not asked or symbol not in held or not bars \
-            or state["last_day"] != broker.previous_session(today, set(config["data"]["holidays"])):
-        return None
-    p = held[symbol]
-    broker.adjust_for_splits(store, symbol, p)
-    price, why = bars[-1]["close"], "you sold"
-    if p["stop"] and min(b["low"] for b in bars) <= p["stop"]:
-        price, why = min(p["stop"], bars[0]["open"]), "stop"
-    price *= 1 - config["backtest"]["slippage_pct"] / 100
-    fee = delivery(p["qty"] * price, "sell", config["costs"])["total"]
-    pnl = p["qty"] * (price - p["entry"]) - fee - p["charges"]
-    state["cash"] += p["qty"] * price - fee
-    store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": today, "side": "sell", "qty": p["qty"],
-                               "price": price, "charges": fee}])
-    store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": today,
-                                "qty": p["qty"], "entry": p["entry"], "exit": price, "why": why, "pnl": pnl}])
-    store.query("delete from paper_positions where desk = ? and symbol = ?", desk, symbol)
-    store.put("paper_accounts", [{"desk": desk} | state])
-    store.query("update paper_requests set status = 'filled', note = ? where id = ?", f"at {price:.2f}", asked[0][0])
-    return f"Fake sold {p['qty']} {symbol} at {price:,.2f} ({why}), result Rs {pnl:+,.0f}."
+    state, held = broker.account(store, desk, config), broker.positions(store, desk)
+    state["started"] = state["started"] or today
+    state["last_day"] = state["last_day"] or broker.previous_session(today, set(config["data"]["holidays"]))
+    for symbol, p in held.items():
+        broker.adjust_for_splits(store, symbol, p)
+    done, changed = [], False
+
+    def finish(key, status, note=""):
+        store.query("update paper_requests set status = ?, note = ? where id = ?", status, note, key)
+
+    def sell(symbol, price, why):
+        p = held.pop(symbol)
+        price *= 1 - slip
+        fee = delivery(p["qty"] * price, "sell", costs)["total"]
+        state["cash"] += p["qty"] * price - fee
+        pnl = p["qty"] * (price - p["entry"]) - fee - p["charges"]
+        store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": today, "side": "sell", "qty": p["qty"],
+                                   "price": price, "charges": fee}])
+        store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": today,
+                                    "qty": p["qty"], "entry": p["entry"], "exit": price, "why": why, "pnl": pnl}])
+        done.append(f"Fake sold {p['qty']} {symbol} at {price:,.2f} ({why}), result Rs {pnl:+,.0f}.")
+
+    # stops and targets first: a price already reached counts before anything asked for now
+    for symbol in list(held):
+        p, q = held[symbol], quotes.get(symbol)
+        if not q:
+            continue
+        p["last"], changed = q["last"], True
+        if not p["stop"]:
+            continue
+        older = p["day"] < today     # a holding from before today was exposed to the whole day
+        if (q["low"] if older else q["last"]) <= p["stop"]:
+            sell(symbol, min(p["stop"], q["open"] if older else q["last"]), "stop")
+        elif q["last"] >= p["target"]:
+            sell(symbol, q["last"], "target")
+
+    for key, symbol, side, qty, stop, target in store.query(
+            "select id, symbol, side, qty, stop, target from paper_requests where status = 'waiting' "
+            "and side in ('buy', 'sell') and created_at >= ? and created_at <= ? order by created_at, id", opened, utc(now)):
+        q = quotes.get(symbol)
+        if not q:
+            continue
+        changed = True
+        if side == "sell":
+            if symbol in held:
+                sell(symbol, q["last"], "you sold")
+                finish(key, "filled", f"at {q['last'] * (1 - slip):.2f}")
+            else:
+                finish(key, "cancelled", "not held")
+            continue
+        price = q["last"] * (1 + slip)
+        equity = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
+        value = (qty or 0) * price
+        fee = delivery(value, "buy", costs)["total"] if value else 0
+        close = store.query("select date, close from candles_day where symbol = ? and date < ? order by date desc limit 1",
+                            symbol, today)
+        traded = store.query("select count(*) from paper_fills where desk = ? and symbol = ? and date = ?",
+                             desk, symbol, today)[0][0]
+        if control.paused():
+            refused = "new buys are paused"
+        elif symbol in held:
+            refused = "already held"
+        elif traded:
+            refused = "already traded today"
+        elif not qty:
+            refused = "no quantity"
+        elif not close:
+            refused = "no stored prices for this stock"
+        elif value > equity * risk["max_position_pct"] / 100:
+            refused = f"more than {risk['max_position_pct']}% of the account in one stock"
+        elif value + fee > state["cash"]:
+            refused = "not enough fake cash"
+        elif len(held) >= swing["max_open_positions"]:
+            refused = "no free slot"
+        elif stop and q["last"] <= stop:
+            refused = "already below your stop"
+        else:
+            refused = None
+        if refused:
+            finish(key, "cancelled", refused)
+            done.append(f"Fake buy of {symbol} not done: {refused}.")
+            continue
+        state["cash"] -= value + fee
+        held[symbol] = {"day": today, "ref_day": close[0][0], "ref_close": close[0][1], "qty": qty, "entry": price,
+                        "stop": stop or 0.0, "first_stop": stop or 0.0, "target": target or float("inf"),
+                        "atr": (price - stop) / swing["stop_atr_multiple"] if stop else 0.0,
+                        "sessions": 0, "charges": fee, "last": q["last"], "high": price}
+        store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": today, "side": "buy", "qty": qty,
+                                   "price": price, "charges": fee}])
+        finish(key, "filled", f"live, {qty} at {price:.2f}")
+        done.append(f"Fake bought {qty} {symbol} at {price:,.2f}.")
+
+    if changed:
+        store.query("delete from paper_positions where desk = ?", desk)
+        store.put("paper_positions", [{"desk": desk, "symbol": s} | {k: p[k] for k in broker.POSITION[1:]} for s, p in held.items()])
+        store.put("paper_accounts", [{"desk": desk} | state])
+    for line in done:
+        say(f"  {line}")
+    return done

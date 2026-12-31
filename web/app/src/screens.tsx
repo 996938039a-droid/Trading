@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan } from "./data.ts";
+import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live } from "./data.ts";
 import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, type Level } from "./charts.tsx";
 import { walk } from "./sim.ts";
 import { GLOSSARY } from "./glossary.ts";
-import { Card, Page, Term, Updated, useLoad } from "./ui.tsx";
+import { Card, Page, Term, Updated, useLoad , useLive } from "./ui.tsx";
 
 type Any = any; // published documents are checked by the engine's tests
 const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (current rules)", patient: "Swing (patient rules)" };
@@ -130,6 +130,8 @@ export function Stock({ symbol }: { symbol: string }) {
 
 function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: number) => void }) {
   const { data: saved } = useLoad(plans, "plans");
+  const { live, fresh } = useLive();
+  const q = live?.prices[s.symbol];
   const mine = saved?.[s.symbol];
   const levels = useMemo<Level[]>(() => s.plan?.stop ? [
     { price: s.plan.entry_about, title: "entry", color: "--muted" }, { price: mine?.stop ?? s.plan.stop, title: mine ? "my stop" : "stop", color: "--red" },
@@ -141,8 +143,11 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
       <div className="grid">
         <Card wide title="Price">
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
-          <Candles bars={s.bars} levels={levels} days={days} />
+          {q ? <p><b>{price(q.last)}</b> <span className="muted">{fresh ? "live" : "last seen"} at {live!.as_of.slice(11, 19)}</span></p>
+            : <p className="muted">No live price. It shows in market hours while your computer is running and signed in to Kite.</p>}
+          <Candles bars={s.bars} levels={levels} days={days} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
         </Card>
+        <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
         <Card title="Plan">
           {s.plan?.stop ? <><p>Buy near {price(s.plan.entry_about)}, stop {price(s.plan.stop)}, target {price(s.plan.target)}. {s.qty} shares, {rupees(s.risk_rs)} at risk.</p><p><b>Cancel if</b> {s.cancel}.</p>{mine && <p><b>Your plan:</b> stop {price(mine.stop)}, target {price(mine.target)}, {mine.qty} shares.</p>}<a className="button" href={`#scenario/${s.symbol}`}>{mine ? "Change my plan" : "Set my own stop and target"}</a></> : <p className="muted">No trade plan.</p>}
         </Card>
@@ -151,14 +156,13 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
         <Card title="Score by layer"><Radar rows={s.layers} /><Bars max={100} rows={s.layers.map((l: Any) => ({ label: l.name.replace("_", " "), value: l.score, note: l.note }))} /></Card>
         <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
         <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
-        <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} /></Card>
-        <Card title="Your decision"><Decide symbol={s.symbol} /></Card>
+        <Card title="Your note (this does not buy anything)"><Decide symbol={s.symbol} /></Card>
       </div>
     </>
   );
 }
 
-function FakeBuy({ s, mine }: { s: Any; mine?: Plan }) {
+function FakeBuy({ s, mine, live }: { s: Any; mine?: Plan; live?: number }) {
   const [qty, setQty] = useState<number>(mine?.qty ?? (s.qty || 1));
   const exit = mine ?? s.plan;
   const [auto, setAuto] = useState(true);
@@ -168,7 +172,9 @@ function FakeBuy({ s, mine }: { s: Any; mine?: Plan }) {
     setBusy(true);
     const exits = (side === "update" || (side === "buy" && auto)) && exit?.stop ? { stop: exit.stop, target: exit.target } : {};
     fakeOrder({ symbol: s.symbol, side, ...(side === "buy" ? { qty } : {}), ...exits })
-      .then(() => say(side === "cancel" ? "Waiting orders for this stock will be cancelled." : side === "update" ? "Recorded. Your holding uses these numbers from the next market open." : side === "sell" ? "Fake sell recorded. Between about 9:30 and 3:10, with your computer watching, it fills within a minute or two. Otherwise at the next open." : `Fake ${side} recorded. It fills at the next market open and shows in Portfolio after the morning run that follows.`),
+      .then(() => say(side === "cancel" ? "Waiting orders for this stock will be cancelled." : side === "update" ? "Recorded. Your holding uses these numbers from the next market open."
+        : live ? `Fake ${side} sent. It fills at the live price within a minute. Check Portfolio, My fake trades.`
+          : `Fake ${side} recorded, not filled yet: your computer is not sending live prices. It fills when they start in market hours today, or else at the next open.`),
         (e: Error) => say(e.message))
       .finally(() => setBusy(false));
   };
@@ -177,7 +183,7 @@ function FakeBuy({ s, mine }: { s: Any; mine?: Plan }) {
       <label>Shares <input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value))))} /></label>
       {s.facts?.close && <p className="muted">About {rupees(qty * s.facts.close)} at the last close.</p>}
       {exit?.stop && <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sell automatically at {mine ? "my" : "the"} stop {price(exit.stop)} or target {price(exit.target)}</label>}
-      <div className="tabs"><button disabled={busy} onClick={() => send("buy")}>Fake buy</button><button disabled={busy} onClick={() => send("sell")}>Fake sell</button><button disabled={busy} onClick={() => send("cancel")}>Cancel waiting</button>{exit?.stop && <button disabled={busy} onClick={() => send("update")}>Apply to my holding</button>}</div>
+      <div className="tabs"><button disabled={busy} onClick={() => send("buy")}>{live ? `Fake buy now at about ${price(live)}` : "Fake buy"}</button><button disabled={busy} onClick={() => send("sell")}>Fake sell</button><button disabled={busy} onClick={() => send("cancel")}>Cancel waiting</button>{exit?.stop && <button disabled={busy} onClick={() => send("update")}>Apply to my holding</button>}</div>
       <p className="muted">{said || "Pretend money only. Nothing is sent to Zerodha."}</p>
     </>
   );
@@ -255,7 +261,7 @@ function LabBody({ s, cfg, saved }: { s: Any; cfg: Any; saved?: Plan }) {
           {field("shock", "Try a sudden fall on day one, %", 0, 15, 1)}
           <div className="tabs"><button disabled={!ok} onClick={keep}>Save as my plan</button><button onClick={() => set(system)}>Back to the system's numbers</button></div>
           {said && <p role="status">{said}</p>}
-          <a className="button" href={`#stock/${encodeURIComponent(s.symbol)}`}>Fake buy with my plan</a>
+          <a className="button" href={`#stock/${encodeURIComponent(s.symbol)}`}>Go to the Fake buy button</a>
         </Card>
         <Card wide title="What your numbers change">
           <div className="scroll"><table><thead><tr><th /><th>Yours</th><th>System's</th></tr></thead><tbody>{mine.map(([label, value], i) => <tr key={label}><th>{label}</th><td><b>{value}</b></td><td>{theirs[i][1]}</td></tr>)}</tbody></table></div>
@@ -272,9 +278,19 @@ function LabBody({ s, cfg, saved }: { s: Any; cfg: Any; saved?: Plan }) {
   );
 }
 
+/** Your own account first, with the newest figures the computer has sent. */
+function withLive(p: Any, live?: Live): Any {
+  const newer = live && live.date >= (p.desks[0]?.curve.at(-1)?.date ?? "");
+  const desks = p.desks.map((d: Any) => d.desk === "mine" && newer ? { ...d, ...live.mine, waiting: live.mine.requests.filter((r) => r.status === "waiting"), sectors: live.mine.holdings.length ? { "in stocks": live.mine.value - live.mine.cash } : {} }
+    : { ...d, holdings: d.holdings.map((h: Any) => live?.prices[h.symbol] && newer ? { ...h, last: live.prices[h.symbol].last, pnl: h.qty * (live.prices[h.symbol].last - h.entry) } : h) });
+  return { ...p, desks: [...desks.filter((d: Any) => d.desk === "mine"), ...desks.filter((d: Any) => d.desk !== "mine")] };
+}
+
 export function Portfolio() {
   const [desk, set] = useState(0);
-  return <Page<Any> name="portfolio">{(p) => {
+  const { live, fresh } = useLive();
+  return <Page<Any> name="portfolio">{(published) => {
+    const p = withLive(published, live);
     const d = p.desks[desk];
     const last = d.curve.at(-1);
     const peak = d.curve.reduce((acc: number[], c: Any) => [...acc, Math.max(acc.at(-1) ?? d.start, c.value)], []);
@@ -282,6 +298,7 @@ export function Portfolio() {
       <>
         <div className="tabs">{p.desks.map((x: Any, i: number) => <button key={x.desk} className={desk === i ? "on" : ""} onClick={() => set(i)}>{DESKS[x.desk] ?? x.desk}</button>)}</div>
         <h1>{d.value >= d.start ? "Up" : "Down"} {Math.abs(100 * (d.value / d.start - 1)).toFixed(1)}% since the start{last?.nifty ? `; Nifty is ${signed(100 * (last.nifty / d.start - 1), "%")}` : ""}.</h1>
+        {live && <p className="muted">Prices {fresh ? "live" : "last seen"} at {live.as_of.slice(11, 19)}.</p>}
         <div className="grid">
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
@@ -302,7 +319,7 @@ function MyOrders({ processed }: { processed: Any[] }) {
   return (
     <>
       {error && <p className="notice">{error}</p>}
-      {pending.map((o, i) => <p key={i}>{o.side} {o.qty ?? ""} {stockLink(o.symbol)} · waiting for the next morning run</p>)}
+      {pending.map((o, i) => <p key={i}>{o.side} {o.qty ?? ""} {stockLink(o.symbol)} · sent, not yet picked up by your computer</p>)}
       {processed.map((r, i) => <p key={`p${i}`}>{r.side} {r.qty ?? ""} {stockLink(r.symbol)} · {r.status}{r.note ? `: ${r.note}` : ""}</p>)}
       {!pending.length && !processed.length && <p className="muted">None yet. Open a stock from Desks and press Fake buy.</p>}
     </>

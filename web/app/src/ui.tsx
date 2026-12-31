@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { doc } from "./data.ts";
+import { doc, type Live } from "./data.ts";
 import { GLOSSARY } from "./glossary.ts";
 
 export function useLoad<T>(load: () => Promise<T>, key: string): { data?: T; error?: string; reload: () => void } {
@@ -37,4 +37,17 @@ export function Term({ word, children }: { word: string; children?: ReactNode })
 export function Updated({ at }: { at: string }) {
   const old = Date.now() - new Date(at).getTime() > 3.5 * 24 * 3600 * 1000;
   return <p className={old ? "updated old" : "updated"}>{old ? "Old data: " : ""}updated {new Date(at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>;
+}
+
+/** The live document, re-read every ten seconds. `fresh` is false when the computer has stopped sending. */
+export function useLive(): { live?: Live; fresh: boolean } {
+  const [state, set] = useState<{ live?: Live; fresh: boolean }>({ fresh: false });
+  useEffect(() => {
+    let on = true;
+    const read = () => doc<Live>("live").then((live) => on && set({ live, fresh: Date.now() - new Date(live.as_of).getTime() < 90_000 }), () => {});
+    read();
+    const timer = setInterval(read, 10_000);
+    return () => { on = false; clearInterval(timer); };
+  }, []);
+  return state;
 }

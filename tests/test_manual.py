@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 import pytest
 
-from engine import config, env
+from engine import config, env, live
 from engine.ingest.candles import IST
 from engine.ingest.store import Store
 from engine.news import reports
@@ -124,23 +124,53 @@ def test_your_new_stop_applies_from_the_next_open():
     assert broker.positions(store, "mine") == {} and store.query("select exit from paper_trades")[0][0] < 99
 
 
-def test_a_sell_in_market_hours_fills_at_the_live_price():
+def quote(last, low=None, open_=101.0):
+    return {"last": last, "open": open_, "high": max(last, open_), "low": low if low is not None else min(last, open_)}
+
+
+def test_a_buy_in_market_hours_fills_at_once_and_is_not_stopped_by_earlier_prices():
     store = Store()
     market(store)
-    manual.add(store, [request("1", "buy", at(SIGNAL, 12), 10, stop=90.0, target=200.0)])
-    settle(store, at(D2, 8))                               # the morning run that fills the buy at D1's open
-    manual.add(store, [request("2", "sell", at(D2, 11))])
-    bars = [{"open": 101.0, "low": 100.0, "close": 104.0}]
-    done = manual.sell_now(store, CONFIG, "A", bars, at(D2, 11).replace(minute=5), say=lambda s: None)
-    assert "you sold" in done and broker.positions(store, "mine") == {}
-    assert manual.sell_now(store, CONFIG, "A", bars, at(D2, 11).replace(minute=6)) is None and broker.reconcile(store, CONFIG) == []
+    price(store, "A", D2, 100, 112, 80, 105)
+    manual.add(store, [request("1", "buy", at(D2, 11), 10, stop=90.0, target=200.0)])
+    manual.tick(store, CONFIG, {"A": quote(104.0, low=80.0)}, at(D2, 11).replace(minute=1), **quiet)
+    held = broker.positions(store, "mine")["A"]
+    assert held["day"] == D2 and held["entry"] == pytest.approx(104.104) and broker.reconcile(store, CONFIG) == []
+    settle(store, at(date(2027, 1, 2), 8))       # the day's low of 80 came before the buy
+    assert "A" in broker.positions(store, "mine")
 
 
-def test_a_stop_already_reached_counts_before_your_sell():
+def test_sells_and_stops_in_market_hours():
     store = Store()
     market(store)
     manual.add(store, [request("1", "buy", at(SIGNAL, 12), 10, stop=90.0, target=200.0)])
     settle(store, at(D2, 8))
-    manual.add(store, [request("2", "sell", at(D2, 11))])
-    bars = [{"open": 101.0, "low": 88.0, "close": 104.0}]
-    assert "(stop)" in manual.sell_now(store, CONFIG, "A", bars, at(D2, 11).replace(minute=5), say=lambda s: None)
+    done = manual.tick(store, CONFIG, {"A": quote(104.0, low=88.0)}, at(D2, 11), **quiet)
+    assert "(stop)" in done[0] and broker.positions(store, "mine") == {} and broker.reconcile(store, CONFIG) == []
+    manual.add(store, [request("2", "buy", at(D2, 12), 10)])
+    assert "already traded today" in manual.tick(store, CONFIG, {"A": quote(104.0)}, at(D2, 13), **quiet)[0]
+
+
+def test_a_request_made_before_the_open_waits_for_the_morning_run():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(D2, 8), 10)])
+    assert manual.tick(store, CONFIG, {"A": quote(104.0)}, at(D2, 11), **quiet) == []
+
+
+def test_live_round_reads_quotes_and_publishes(tmp_path):
+    env.ENV.write_text("")
+
+    class Client:
+        def ohlc(self, instruments):
+            return {"data": {i: {"last_price": 104.0, "ohlc": {"open": 101.0, "high": 103.0, "low": 100.0, "close": 99.0}}
+                             for i in instruments}}
+
+    store = Store()
+    market(store)
+    manual.from_file(store, tmp_path)
+    (tmp_path / "fake_orders.json").write_text(__import__("json").dumps([request("1", "buy", at(D2, 11), 10)]))
+    assert live.tick(store, Client(), CONFIG, tmp_path, at(D2, 11).replace(minute=2), say=lambda s: None)
+    sent = __import__("json").loads((tmp_path / "publish" / "live.json").read_text())
+    assert sent["mine"]["holdings"][0]["symbol"] == "A" and sent["prices"]["A"]["high"] == 104.0
+    assert not live.tick(store, Client(), CONFIG, tmp_path, at(D2, 16), say=lambda s: None)

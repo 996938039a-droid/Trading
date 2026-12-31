@@ -1,0 +1,118 @@
+"""Live prices during market hours, for your fake account and the app's charts.
+
+Reads quotes from Kite (read only), fills your own fake orders at them and publishes a small
+"live" document the app re-reads every few seconds. No order is ever sent.
+"""
+
+import json
+import time as timer
+from datetime import datetime, time
+from pathlib import Path
+
+from engine.alerts import telegram
+from engine.ingest.candles import IST
+from engine.ingest.store import Store
+from engine.kite import KiteError
+from engine.paper import broker, manual
+from engine.publish import cloud
+
+
+def market_open(config: dict, now: datetime) -> bool:
+    now = now.astimezone(IST)
+    settings = config["paper"]
+    return (now.weekday() < 5 and str(now.date()) not in config["data"]["holidays"]
+            and time.fromisoformat(settings["market_opens_at"]) <= now.time()
+            <= time.fromisoformat(settings["live"]["market_closes_at"]))
+
+
+def symbols(store: Store, data_dir: Path) -> list[str]:
+    """Stocks with a page in the app, plus anything held or asked for."""
+    found = {p.stem.removeprefix("stock_") for p in (data_dir / "publish").glob("stock_*.json")}
+    found |= {r[0] for r in store.query("select symbol from paper_positions union "
+                                        "select symbol from paper_requests where status = 'waiting'")}
+    return sorted(found)
+
+
+def quotes(client, wanted: list[str]) -> dict:
+    out = {}
+    for start in range(0, len(wanted), 200):
+        reply = client.ohlc([f"NSE:{s}" for s in wanted[start:start + 200]])
+        rows = reply.get("data", reply) if isinstance(reply, dict) else {}
+        for key, row in rows.items():
+            day = (row or {}).get("ohlc") or {}
+            last = (row or {}).get("last_price")
+            if last and day.get("open"):
+                out[key.split(":", 1)[-1]] = {"last": last, "open": day["open"], "high": max(day["high"], last),
+                                              "low": min(day["low"], last)}
+    return out
+
+
+def document(store: Store, config: dict, prices: dict, now: datetime) -> dict:
+    desk = config["paper"]["my_desk"]
+    state, held = broker.account(store, desk, config), broker.positions(store, desk)
+    requests = [dict(zip(("symbol", "side", "qty", "status", "note", "created_at"), row)) for row in store.query(
+        "select symbol, side, qty, status, note, created_at from paper_requests order by created_at desc limit 30")]
+    return {"as_of": now.astimezone(IST).isoformat(), "date": str(now.astimezone(IST).date()), "prices": prices,
+            "mine": {"cash": state["cash"], "value": state["cash"] + sum(p["qty"] * p["last"] for p in held.values()),
+                     "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
+                                   "pnl": p["qty"] * (p["last"] - p["entry"])} for s, p in held.items()],
+                     "requests": requests}}
+
+
+def publish(data: dict, data_dir: Path, request=cloud.call) -> None:
+    body = json.dumps(data, default=str)
+    (data_dir / "publish").mkdir(parents=True, exist_ok=True)
+    (data_dir / "publish" / "live.json").write_text(body, encoding="utf-8")
+    if cloud.settings():
+        request("POST", "documents?on_conflict=name", [{"name": "live", "data": json.loads(body), "updated_at": data["as_of"]}],
+                "resolution=merge-duplicates,return=minimal")
+
+
+def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> bool:
+    """One round. False if the market is shut or prices could not be read."""
+    if not market_open(config, now):
+        return False
+    manual.from_file(store, data_dir)
+    cloud.pull_orders(store, say=say)
+    try:
+        prices = quotes(client, symbols(store, data_dir))
+    except KiteError as error:
+        say(f"  live prices: {error}")
+        return False
+    today = now.astimezone(IST).date()
+    for n, line in enumerate(manual.tick(store, config, prices, now, say=say)):
+        telegram.once(store, f"live-{today}-{now:%H%M%S}-{n}", line, now, say=say, path="portfolio")
+    try:
+        publish(document(store, config, prices, now), data_dir, request)
+    except (cloud.CloudError, OSError) as error:
+        say(f"  live prices not sent online: {error}")
+    return True
+
+
+def sleeper(store: Store, client, config: dict, data_dir: Path, say=print, clock=lambda: datetime.now(IST), sleep=timer.sleep):
+    """A replacement for sleep that keeps the live prices coming while it waits."""
+    every = config["paper"]["live"]["every_seconds"]
+
+    def nap(seconds: float) -> None:
+        end = clock().timestamp() + seconds
+        while True:
+            tick(store, client, config, data_dir, clock(), say=say)
+            left = end - clock().timestamp()
+            if left <= 0:
+                return
+            sleep(min(every, left))
+
+    return nap
+
+
+def watch(store: Store, client, config: dict, data_dir: Path, say=print, clock=lambda: datetime.now(IST), sleep=timer.sleep) -> None:
+    """Until the market closes."""
+    nap = sleeper(store, client, config, data_dir, say, clock, sleep)
+    closes = time.fromisoformat(config["paper"]["live"]["market_closes_at"])
+    now = clock()
+    if now.weekday() >= 5 or str(now.date()) in config["data"]["holidays"] or now.time() > closes:
+        say("The market is closed.")
+        return
+    say("Live prices: on until the market closes. Fake money only.")
+    while clock().time() <= closes:
+        nap(config["paper"]["live"]["every_seconds"])

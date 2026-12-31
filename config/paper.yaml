@@ -9,7 +9,10 @@ desks:
     max_sessions: 60
     trailing_stop_atr_multiple: 0
 my_desk: mine              # your own fake account: buys and sells you ask for in the app
-market_opens_at: "09:15"   # an order made after this cannot fill that day
+market_opens_at: "09:15"   # an order made after this cannot fill that day's open
+live:
+  every_seconds: 15
+  market_closes_at: "15:30"
 morning:
   wait_for_sign_in_until: "08:30"
   check_every_minutes: 5

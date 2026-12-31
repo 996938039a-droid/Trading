@@ -256,3 +256,12 @@ Later on 30 December the owner confirmed they have a Kite account, so Kite CLI s
 
 - Worst fall and trades are after the fix. Cross-check: leaving the affected stocks out completely instead of cutting
   them gives a pool of +10.4% / +16.5%, and all five still fail.
+
+## D30. Live prices, and fake buys that fill at once
+
+- In market hours (9:15 to 15:30) `tr intraday` (or `tr live`) reads Kite quotes every 15 seconds, fills the owner's
+  fake buys and sells at the last price with slippage, acts on the owner's stops and targets, and publishes a small
+  "live" document the app re-reads. It replaces the minute-candle selling of D28.
+- On the day of a live buy the daily candle cannot stop it out, because its low may be from before the buy.
+- Requests made outside market hours, or while the computer is off, still fill at the next open. The automatic
+  strategies are unchanged: they only act at opens, as they were tested.

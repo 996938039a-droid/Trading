@@ -7,7 +7,7 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from engine import __version__, config
+from engine import __version__, live, config
 from engine.backtest import charges as charge_check, experiments, report as backtest_report
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
@@ -191,6 +191,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     commands.add_parser("resume", help="turn new signals back on")
     commands.add_parser("telegram-id", help="find your Telegram chat id for .env")
     commands.add_parser("experiment", help="try rule changes on early years, judge the best on later years")
+    commands.add_parser("live", help="live prices and your fake orders until the market closes (needs your Kite sign-in)")
     commands.add_parser("strategies", help="test every chart-pattern strategy on past prices (slow)")
     commands.add_parser("check-charges", help="compare our charges with Kite's calculator (read only)")
     args = parser.parse_args(argv)
@@ -318,8 +319,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0
         if args.command == "intraday":
             alerting = True
-            return intraday.live(store, client, loaded, say=say, take=lambda: (manual.from_file(store, DATA_DIR),
-                                                                             cloud.pull_orders(store, say=say)))
+            try:
+                intraday.live(store, client, loaded, say=say, sleep=live.sleeper(store, client, loaded, DATA_DIR, say=say))
+            except ValueError as error:
+                say(f"Intraday desk not run: {error}")
+            live.watch(store, client, loaded, DATA_DIR, say=say)
+            return 0
         if args.command == "strategies":
             results = strategies.test(store, loaded, now, say=say)
             lines = [f"Chart-pattern strategies, tested {now:%d %b %Y}. Rules and pass mark: docs/STRATEGIES.md."]
@@ -335,6 +340,10 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             strategies.save_test(results, DATA_DIR, now)
             (DATA_DIR / f"strategies-{now:%Y%m%d-%H%M}.txt").write_text("\n".join(lines), encoding="utf-8")
             print("\n" + "\n".join(lines))
+            return 0
+        if args.command == "live":
+            alerting = True
+            live.watch(store, client, loaded, DATA_DIR, say=say)
             return 0
         if args.command == "calibrate":
             text = "\n".join(calibration.run(store, loaded, now, say=say))

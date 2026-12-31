@@ -175,8 +175,9 @@ export function Heat({ symbols, matrix }: { symbols: string[]; matrix: number[][
 
 export type Level = { price: number; title: string; color: string };
 
-export function Candles({ bars, levels, days }: { bars: [string, number, number, number, number, number][]; levels: Level[]; days: number }) {
+export function Candles({ bars, levels, days, today }: { bars: [string, number, number, number, number, number][]; levels: Level[]; days: number; today?: { time: string; open: number; high: number; low: number; close: number } }) {
   const box = useRef<HTMLDivElement>(null);
+  const series = useRef<any>(null);
   useEffect(() => {
     if (!box.current) return;
     const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
@@ -193,7 +194,12 @@ export function Candles({ bars, levels, days }: { bars: [string, number, number,
     volume.setData(bars.map((b) => ({ time: b[0], value: b[5] })));
     levels.forEach((l) => candles.createPriceLine({ price: l.price, title: l.title, color: v(l.color), lineStyle: 2, lineWidth: 2, axisLabelVisible: true }));
     chart.timeScale().setVisibleLogicalRange({ from: bars.length - days, to: bars.length + 2 });
-    return () => chart.remove();
+    series.current = candles;
+    return () => { series.current = null; chart.remove(); };
   }, [bars, levels, days]);
+  // today's candle moves without redrawing the chart, so zoom and scroll stay put
+  useEffect(() => {
+    if (today && series.current && bars.length && today.time >= bars[bars.length - 1][0]) series.current.update(today);
+  }, [today?.time, today?.open, today?.high, today?.low, today?.close, bars, levels, days]);
   return <div ref={box} className="candles" />;
 }

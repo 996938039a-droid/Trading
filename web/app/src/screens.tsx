@@ -45,6 +45,8 @@ function Earnings() {
 /** Approve a pick: it is fake bought by your computer when the price reaches the entry. */
 function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: string; entry: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
   const [said, say] = useState("");
+  const [sent, setSent] = useState(false);
+  const { cancel } = useCancels();
   const { live } = useLive();
   const price_ = live?.prices[symbol]?.last ?? now ?? entry;
   const shares = Math.max(1, Math.min(qty || Infinity, Math.floor(50000 / entry)));
@@ -53,14 +55,28 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
     say("Sending…");
     fakeOrder({ symbol, side: "buy", qty: shares, entry: Math.round(entry * 100) / 100, trigger_when: when, valid_days: intraday ? 0 : 5, term: intraday ? "intraday" : "swing",
       ...(stop && target ? { stop: Math.round(stop * 100) / 100, target: Math.round(target * 100) / 100 } : {}) })
-      .then(() => say(`Approved. ${shares} shares are fake bought when the price ${when === "above" ? "rises" : "falls"} to ${price(entry)}${intraday ? " today, and sold by 3:10" : ", within 5 trading days"}. Nothing real is ordered.`), (e: Error) => say(e.message));
+      .then(() => setSent(true)).then(() => say(`Approved. ${shares} shares are fake bought when the price ${when === "above" ? "rises" : "falls"} to ${price(entry)}${intraday ? " today, and sold by 3:10" : ", within 5 trading days"}. Nothing real is ordered.`), (e: Error) => say(e.message));
   };
   return (
     <>
-      <button className="approve" disabled={!!said} onClick={approve}>Auto-buy at {price(entry)}</button>
+      {sent ? <button onClick={() => { cancel(symbol); setSent(false); say("Cancelled. It will not be bought."); }}>Cancel this auto-buy</button>
+        : <button className="approve" disabled={said === "Sending…"} onClick={approve}>Auto-buy at {price(entry)}</button>}
       {said && <p role="status" className="muted">{said}</p>}
     </>
   );
+}
+
+const stamp = (t?: string) => (t ? new Date(/[Z+]/.test(t.slice(10)) ? t : `${t.replace(" ", "T")}Z`).getTime() : 0);
+
+/** Has a cancel been sent for this stock since the order was made? Read from what you sent, not only from what the computer has picked up. */
+function useCancels() {
+  const { data } = useLoad(fakeOrders, "fake-orders");
+  const [sent, set] = useState<Record<string, number>>({});
+  return {
+    cancelled: (symbol: string, since?: string) => (!!sent[symbol] && sent[symbol] >= stamp(since))
+      || !!data?.some((o) => o.symbol === symbol && o.side === "cancel" && stamp(o.created_at) >= stamp(since)),
+    cancel: (symbol: string) => { set((x) => ({ ...x, [symbol]: Date.now() })); fakeOrder({ symbol, side: "cancel" }).catch(() => set((x) => ({ ...x, [symbol]: 0 }))); },
+  };
 }
 
 /** Sell what your own account holds, at the live price. */
@@ -78,12 +94,15 @@ function Actions({ chart, ...pick }: { chart?: boolean; symbol: string; entry?: 
   const held = account.holdings.find((h) => h.symbol === pick.symbol);
   const waiting = account.requests.find((r) => r.symbol === pick.symbol && r.side === "buy" && r.status === "waiting");
   const last = live?.prices[pick.symbol]?.last ?? held?.last;
+  const { cancelled, cancel } = useCancels();
+  const off = !!waiting && cancelled(pick.symbol, waiting.created_at);
   return (
     <div className="actions">
       {held && <p>You hold {held.qty} bought at {price(held.entry)}{last ? <> · <b className={tone(last - held.entry)}>{gain(held.qty * (last - held.entry))}</b></> : null}</p>}
+      {off && <p className="muted">Cancelled. It will not be bought.</p>}
       {chart && <a className="button ghost" href={`#stock/${encodeURIComponent(pick.symbol)}`}>Chart and analysis</a>}
       {held ? <SellButton symbol={pick.symbol} />
-        : waiting ? <button onClick={() => fakeOrder({ symbol: pick.symbol, side: "cancel" }).catch(() => undefined)}>Cancel buy{waiting.entry ? ` at ${price(waiting.entry)}` : ""}</button>
+        : waiting && !off ? <button onClick={() => cancel(pick.symbol)}>Cancel buy{waiting.entry ? ` at ${price(waiting.entry)}` : ""}</button>
           : pick.entry ? <AutoBuy {...pick} entry={pick.entry} /> : null}
     </div>
   );
@@ -663,14 +682,15 @@ export function Portfolio() {
 
 function MyOrders({ processed }: { processed: Any[] }) {
   const { data, error } = useLoad(fakeOrders, "fake-orders");
+  const { cancelled, cancel } = useCancels();
   const seen = processed.map((r) => new Date(`${r.created_at}Z`).getTime());
   const pending = (data ?? []).filter((o) => !seen.some((t) => Math.abs(t - new Date(o.created_at!).getTime()) < 1500));
   return (
     <>
       {error && <p className="notice">{error}</p>}
-      {pending.filter((o) => o.side !== "chart").map((o, i) => <div className="row" key={i}><span>{o.side} {o.qty ?? ""} {stockLink(o.symbol)} <TermTag term={o.term} /><br /><span className="muted">sent, not yet picked up by your computer</span></span></div>)}
-      {processed.map((r, i) => <div className="row" key={`p${i}`}><span>{r.side} {r.qty ?? ""} {stockLink(r.symbol)} <TermTag term={r.term} /><br /><span className="muted">{r.status === "waiting" && r.entry ? `waiting for ${price(r.entry)}` : r.status}{r.note ? `: ${r.note}` : ""}</span></span>
-        {r.status === "waiting" && <button className="small" onClick={() => fakeOrder({ symbol: r.symbol, side: "cancel" }).catch(() => undefined)}>Cancel</button>}</div>)}
+      {pending.filter((o) => o.side !== "chart" && o.side !== "cancel" && !(o.side === "buy" && cancelled(o.symbol, o.created_at))).map((o, i) => <div className="row" key={i}><span>{o.side} {o.qty ?? ""} {stockLink(o.symbol)} <TermTag term={o.term} /><br /><span className="muted">sent, not yet picked up by your computer</span></span>{o.side === "buy" && <button className="small" onClick={() => cancel(o.symbol)}>Cancel</button>}</div>)}
+      {processed.filter((r) => r.side !== "cancel").map((r) => (r.status === "waiting" && cancelled(r.symbol, r.created_at) ? { ...r, status: "cancelled", note: "cancelled by you" } : r)).map((r, i) => <div className="row" key={`p${i}`}><span>{r.side} {r.qty ?? ""} {stockLink(r.symbol)} <TermTag term={r.term} /><br /><span className="muted">{r.status === "waiting" && r.entry ? `waiting for ${price(r.entry)}` : r.status}{r.note ? `: ${r.note}` : ""}</span></span>
+        {r.status === "waiting" && <button className="small" onClick={() => cancel(r.symbol)}>Cancel</button>}</div>)}
       {!pending.length && !processed.length && <p className="muted">None yet. Open a stock from Desks and press Fake buy.</p>}
     </>
   );

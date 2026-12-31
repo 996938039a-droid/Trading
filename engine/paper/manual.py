@@ -75,6 +75,17 @@ def from_file(store: Store, data_dir: Path) -> int:
         return 0
 
 
+def cancel(store: Store) -> int:
+    """Cancellations act at once on anything asked for before them."""
+    found = store.query("select id, symbol, created_at from paper_requests where side = 'cancel' "
+                        "and status = 'waiting' order by created_at")
+    for key, symbol, made in found:
+        store.query("update paper_requests set status = 'cancelled', note = 'cancelled by you' where symbol = ? "
+                    "and status = 'waiting' and side != 'cancel' and created_at <= ?", symbol, made)
+        store.query("update paper_requests set status = 'done', note = '' where id = ?", key)
+    return len(found)
+
+
 def settle(store: Store, config: dict, now: datetime, say=print) -> None:
     desk, costs, cutoff = config["paper"]["my_desk"], config["costs"], utc(now)
     swing, risk = config["rules"]["desks"]["swing"], config["rules"]["risk"]
@@ -105,12 +116,7 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
                                     "qty": p["qty"], "entry": p["entry"], "exit": price, "why": why, "pnl": pnl}])
         say(f"  {desk}: fake sold {symbol} at {price:,.2f} ({why}), result Rs {pnl:+,.0f}")
 
-    # cancellations act at once on anything asked for before them
-    for key, symbol, made in store.query("select id, symbol, created_at from paper_requests where side = 'cancel' "
-                                         "and status = 'waiting' order by created_at"):
-        store.query("update paper_requests set status = 'cancelled', note = 'cancelled by you' where symbol = ? "
-                    "and status = 'waiting' and side != 'cancel' and created_at <= ?", symbol, made)
-        finish(key, "done")
+    cancel(store)
 
     if state["last_day"]:
         new_days = [d for d in sessions if d > state["last_day"]]
@@ -246,6 +252,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
         elif q["last"] >= p["target"]:
             sell(symbol, q["last"], "target")
 
+    cancel(store)
     holidays = set(config["data"]["holidays"])
     exit_at = time.fromisoformat(config["rules"]["desks"]["intraday"]["exit_at"])
     # intraday buys are sold the same day, or at the first price seen afterwards

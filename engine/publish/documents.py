@@ -148,7 +148,7 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
 def requests_shown(store: Store) -> list[dict]:
     """Your recent fake orders, newest first, with the entry price of any that are waiting for one."""
     return records(store, "select symbol, side, qty, status, note, created_at, entry, trigger_when, term from paper_requests r "
-                   "left join paper_triggers t on t.id = r.id left join paper_terms k on k.id = r.id where side != 'chart' order by created_at desc limit 30",
+                   "left join paper_triggers t on t.id = r.id left join paper_terms k on k.id = r.id where side not in ('chart', 'cancel') order by created_at desc limit 30",
                    "symbol side qty status note created_at entry trigger_when term")
 
 

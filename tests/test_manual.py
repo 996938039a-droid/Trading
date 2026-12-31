@@ -238,3 +238,12 @@ def test_a_buy_carries_its_trade_type_and_an_intraday_one_is_sold_the_same_day()
         assert bought.startswith(f"[{name}] Fake bought") and manual.label(store, CONFIG, "mine", "A") == name
         later = manual.tick(store, CONFIG, {"A": quote(105.0)}, at(D2, 15).replace(minute=11), **quiet)
         assert bool(later) == sold_same_day
+
+
+def test_cancel_works_in_market_hours_before_the_price_gets_there():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(D2, 10), 10, entry=110.0, trigger_when="above", valid_days=5),
+                       request("2", "cancel", at(D2, 11))])
+    assert manual.tick(store, CONFIG, {"A": quote(111.0)}, at(D2, 12), **quiet) == []
+    assert store.query("select status from paper_requests order by id") == [("cancelled",), ("done",)]

@@ -79,7 +79,11 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
                     "and status = 'waiting' and side != 'cancel' and created_at <= ?", symbol, made)
         finish(key, "done")
 
-    new_days = [d for d in sessions if d > state["last_day"]] if state["last_day"] else []
+    if state["last_day"]:
+        new_days = [d for d in sessions if d > state["last_day"]]
+    else:  # first use: start at the first open after the earliest request, even if a run was missed
+        first = store.query("select min(created_at) from paper_requests where status = 'waiting'")[0][0]
+        new_days = [d for d in sessions if first and utc(datetime.combine(d, opens, IST)) > first]
     for day in new_days:
         start = utc(datetime.combine(day, opens, IST))
         for key, symbol, side, qty, stop, target, made in store.query(

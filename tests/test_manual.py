@@ -103,3 +103,11 @@ def test_pdf_reader_makes_page_numbered_text(tmp_path):
     assert reports.extract(tmp_path, say=said.append) == ["INFY-FY2026.txt"]
     assert "=== page 1 ===" in (tmp_path / "text" / "INFY-FY2026.txt").read_text()
     assert any("no text" in s for s in said) and any("could not read TCS" in s for s in said)
+
+
+def test_a_missed_first_run_does_not_skip_the_open():
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(SIGNAL, 12), 10)])
+    settle(store, at(date(2027, 1, 2), 8))        # the run on D1 morning and D2 morning were both missed
+    assert broker.positions(store, "mine")["A"]["day"] == D1 and broker.reconcile(store, CONFIG) == []

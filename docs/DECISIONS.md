@@ -282,3 +282,13 @@ The owner asked for levels that come from the chart, not from the last close. Ru
 Test: the same swing signals and costs as the current method, 2011-2018 and 2019 onwards. The automatic accounts
 switch only if the chart levels earn more a year in both periods with no larger worst fall. Until then they are shown
 for the owner to use, labelled with the result.
+
+Intraday, same date and also before testing (`levels.intraday`):
+
+- Entry: the top of the first 15 minutes; yesterday's high instead when it sits less than 1% above that.
+- Stop: just under the last swing low of today's 5-minute candles before the breakout, at least 0.4% under the
+  entry; never below the bottom of the first 15 minutes (which is used when there is no such low).
+- Target: the nearest peak of the last 120 days (or yesterday's high) paying at least 1.5 times the risk. With
+  none, the opening range's height added to the entry if that pays 1.5 times; otherwise twice the risk.
+
+The automatic intraday account keeps the opening-range rule until this is shown to earn more.

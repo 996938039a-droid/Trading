@@ -99,7 +99,7 @@ def test_replay_reads_stored_minutes_and_matches_the_expected_trade():
     store = Store()
     market(store)
     before = runner.earlier(store, ["X"], DAY, CONFIG)
-    assert before == {"X": {"close": 100.0, "high": 101.0, "volume": 7500.0}}
+    assert before == {"X": {"close": 100.0, "high": 101.0, "volume": 7500.0, "peaks": [101.0]}}
     bars = runner.day_bars(store, ["X"], DAY)["X"]
     assert bars[0]["ts"] == at(9, 15) and len(bars) == 375
     [trade] = desk.run_day({"X": bars}, before, CONFIG, 500_000, "up")["trades"]
@@ -144,6 +144,18 @@ def test_live_watching_takes_only_what_it_saw(monkeypatch):
 def test_ideas_give_levels_from_the_opening_range():
     bars = {"X": session()}
     result = desk.run_day(bars, BEFORE, CONFIG, 500_000, "up", now=at(9, 40))
-    [idea] = runner.ideas(CONFIG, bars, result, at(9, 40))["ideas"]
-    assert idea["buy_above"] == 102.6 and idea["stop"] == 101.0 and idea["target"] == pytest.approx(102.6 + 1.5 * 1.6)
+    [idea] = runner.ideas(CONFIG, bars, result, at(9, 40), {})["ideas"]
+    assert idea["buy_above"] == 102.6 and idea["stop"] == 101.0 and idea["target"] == pytest.approx(102.6 + 2 * 1.6)   # nothing above: twice the risk
     assert idea["state"] == "above the range"
+
+
+def test_chart_levels_use_the_swing_low_and_the_next_peak():
+    from engine.intraday.desk import chart
+
+    lows = [101, 100, 99.5, 100.5, 101, 101.5]                       # 5-minute lows with one swing low at 99.5
+    past = [{"low": low, "high": low + 0.5} for low in lows for _ in range(5)]
+    found = {"high": 102.0, "low": 98.0}
+    entry, stop, target = chart(past, found, {"high": 102.5, "peaks": [103.0, 109.0, 120.0]}, CONFIG)
+    assert entry == 102.5                                             # yesterday's high sits just above the range
+    assert 99.3 < stop < 99.5 and target == 109.0                     # 103 does not pay 1.5 times the risk
+    assert chart([], found, {}, CONFIG)[1] == 98.0                    # no swing low yet: the range's low

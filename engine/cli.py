@@ -354,6 +354,10 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             return 0
         if args.command == "levels":
             text = "\n".join(chart_levels.describe(chart_levels.test(store, loaded, now, say=say)))
+            first, last = store.query("select cast(min(ts) as date), cast(max(ts) as date) from candles_minute")[0]
+            text = "Intraday\n" + "\n".join(
+                f"{title}: {intraday.replay(store, loaded, first, last, now, say=say, kind=kind)[1]}"
+                for kind, title in (("levels", "Chart levels"), ("orb", "Current"))) + "\n\nSwing\n" + text if first else text
             DATA_DIR.mkdir(exist_ok=True)
             (DATA_DIR / "levels_test.txt").write_text(text, encoding="utf-8")
             print("\n" + text)

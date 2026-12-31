@@ -18,7 +18,7 @@ from engine.regime import history as regime_history
 from engine.screeners.market import Market
 from engine.screeners.screen import vetoes
 
-from .desk import MINUTE, clock, run_day
+from .desk import MINUTE, chart, clock, run_day
 
 BAR = ("ts", "open", "high", "low", "close", "volume")
 
@@ -65,7 +65,15 @@ def earlier(store: Store, symbols: list[str], day: date, config: dict) -> dict[s
     for symbol, _, total in rows:
         if len(volumes.setdefault(symbol, [])) < settings["volume_days"]:
             volumes[symbol].append(total)
-    return {s: {"close": closes[s], "high": highs[s], "volume": sum(v) / len(v)} for s, v in volumes.items()
+    back = config["strategies"]["levels"]["intraday"]["daily_days"]
+    daily = {}
+    for symbol, high in store.query(f"select symbol, high from candles_day where date < ? and date >= ? "
+                                    f"and symbol in ({marks}) order by symbol, date",
+                                    day, day - timedelta(days=back * 3 // 2), *symbols):
+        daily.setdefault(symbol, []).append(high)
+    peaks = {s: sorted({h[k] for k in range(5, len(h) - 5) if h[k] == max(h[k - 5:k + 6])}) for s, h in daily.items()}
+    return {s: {"close": closes[s], "high": highs[s], "volume": sum(v) / len(v), "peaks": peaks.get(s, [])}
+            for s, v in volumes.items()
             if s in closes and len(v) >= settings["min_volume_days"]}
 
 
@@ -191,7 +199,7 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
             watch = watch[: settings["max_watched"]]
             bars = {s: bars[s] for s in watch}
         report(store, today, result, now, say)
-        show(ideas(config, bars, result, now))
+        show(ideas(config, bars, result, now, before))
         for name, strategy in config["strategies"]["intraday"].items():
             other = run_day(bars, before, config, strategy_equity(store, config, name, today), mood, now=now, kind=name,
                             watched=lambda m: any(timedelta(0) <= s - m <= limit for s in seen))
@@ -217,8 +225,8 @@ def five_minute(bars: list[dict]) -> list[list]:
     return out
 
 
-def ideas(config: dict, bars: dict, result: dict, now: datetime) -> dict:
-    """Today's candidates as levels a person can check: buy above the opening range, stop below it."""
+def ideas(config: dict, bars: dict, result: dict, now: datetime, before: dict) -> dict:
+    """Today's candidates with entry, stop and target read from the chart (D31)."""
     rules = config["rules"]["desks"]["intraday"]
     out = []
     for symbol, found in result["candidates"].items():
@@ -226,10 +234,12 @@ def ideas(config: dict, bars: dict, result: dict, now: datetime) -> dict:
         if not closed:
             continue
         last, after = closed[-1]["close"], [b for b in closed if b["ts"] >= found["from"]]
-        state = ("stopped out" if any(b["low"] <= found["low"] for b in after) and last <= found["low"]
-                 else "above the range" if last > found["high"] else "below the stop" if last <= found["low"] else "waiting")
-        out.append({"symbol": symbol, "buy_above": found["high"], "stop": found["low"],
-                    "target": found["high"] + rules["target_r"] * (found["high"] - found["low"]), "price": last,
+        # after a breakout the levels stay as they stood when it happened
+        broke = next((b for b in after if b["close"] > chart([], found, before.get(symbol, {}), config)[0]), None)
+        known = [b for b in closed if broke is None or b["ts"] < broke["ts"]]
+        entry, stop, target = chart(known, found, before.get(symbol, {}), config)
+        state = ("below the stop" if last <= stop else "above the range" if last > entry else "waiting")
+        out.append({"symbol": symbol, "buy_above": entry, "stop": stop, "target": target, "price": last,
                     "state": state, "gap_pct": found["gap_pct"], "relative_volume": found["relative_volume"],
                     "bars5": five_minute(closed)})
     out.sort(key=lambda i: (i["state"] != "above the range", i["state"] != "waiting", -i["relative_volume"]))

@@ -45,6 +45,32 @@ def setup(bars: list[dict], before: dict, config: dict) -> dict | None:
             "gap_pct": gap, "relative_volume": relative}
 
 
+def chart(past: list[dict], found: dict, before: dict, config: dict) -> tuple[float, float, float]:
+    """Entry, stop and target from today's candles and earlier peaks (D31). `past` is what is already known."""
+    all_rules = config["strategies"]["levels"]
+    c, support = all_rules["intraday"], all_rules["support_buffer_pct"] / 100
+    entry, high = found["high"], before.get("high")
+    if high and entry < high <= entry * (1 + c["yesterday_high_within_pct"] / 100):
+        entry = high
+    lows = []
+    for i in range(0, len(past), 5):
+        lows.append(min(b["low"] for b in past[i:i + 5]))
+    p = c["pivot"]
+    stop = found["low"]
+    for k in range(len(lows) - p - 1, p - 1, -1):     # the latest swing low first
+        level = lows[k] * (1 - support / 5)
+        if lows[k] == min(lows[k - p:k + p + 1]) and level <= entry * (1 - c["min_stop_pct"] / 100):
+            stop = max(level, found["low"])
+            break
+    risk = max(entry - stop, entry * c["min_stop_pct"] / 100)
+    stop = entry - risk
+    least = entry + all_rules["reward_r_at_least"] * risk
+    peaks = sorted(v for v in [*before.get("peaks", []), high or 0] if v >= least)
+    height = entry + (found["high"] - found["low"])
+    target = peaks[0] if peaks else height if height >= least else entry + all_rules["fallback_target_r"] * risk
+    return entry, stop, target
+
+
 def trigger(kind: str, bar: dict, past: list[dict], vwap: float, above: float, found: dict, before: dict,
             config: dict) -> float | None:
     """The stop for a signal on this closed bar, or None. `past` is this stock's earlier bars today."""
@@ -81,7 +107,7 @@ def run_day(bars: dict[str, list[dict]], before: dict[str, dict], config: dict, 
     slip = config["backtest"]["slippage_pct"] / 100
     costs, opens = config["costs"], clock(day["market_open"])
     exit_at, last_entry = clock(rules["exit_at"]), clock(rules["no_entry_after"])
-    target_r = rules["target_r"] if kind == "orb" else config["strategies"]["intraday"][kind]["target_r"]
+    target_r = rules["target_r"] if kind in ("orb", "levels") else config["strategies"]["intraday"][kind]["target_r"]
     risk = rules["risk_per_trade_pct"] / 100
     if mood == "down":
         risk *= config["rules"]["regime"]["effects"]["down"]["risk_multiplier"]
@@ -119,7 +145,7 @@ def run_day(bars: dict[str, list[dict]], before: dict[str, dict], config: dict, 
             bar = by_time[symbol].get(moment)
             if bar is None:
                 continue
-            stop = pending.pop(symbol)
+            stop, goal = pending.pop(symbol)
             entry = bar["open"] * (1 + slip)
             if stopped or moment.time() > last_entry or entry <= stop or len(open_) >= rules["max_open_positions"]:
                 continue
@@ -131,7 +157,7 @@ def run_day(bars: dict[str, list[dict]], before: dict[str, dict], config: dict, 
             fee = charges.intraday(qty * entry, "buy", costs)["total"]
             cash -= qty * entry + fee
             open_[symbol] = {"qty": qty, "entry_at": moment, "entry": entry, "stop": stop,
-                             "target": entry + target_r * (entry - stop), "charges": fee, "last": entry}
+                             "target": goal or entry + target_r * (entry - stop), "charges": fee, "last": entry}
             done.add(symbol)   # one trade a stock a day
 
         for symbol, found in candidates.items():
@@ -162,10 +188,16 @@ def run_day(bars: dict[str, list[dict]], before: dict[str, dict], config: dict, 
                 continue
             if total[2] + day["max_missing_minutes"] < (moment - datetime.combine(moment.date(), opens, moment.tzinfo)) / MINUTE + 1:
                 continue   # too many holes in this stock's data
-            stop = trigger(kind, bar, earlier_bars, vwap, over_vwap[symbol] / total[2], found, before[symbol], config)
+            goal = None
+            if kind == "levels":
+                entry_at, stop, goal = chart(earlier_bars, found, before[symbol], config)
+                if not (bar["close"] > entry_at and bar["close"] > vwap):
+                    stop = None
+            else:
+                stop = trigger(kind, bar, earlier_bars, vwap, over_vwap[symbol] / total[2], found, before[symbol], config)
             if stop is not None:
                 if watched is None or watched(moment + MINUTE):
-                    pending[symbol] = stop
+                    pending[symbol] = (stop, goal)
                 else:
                     done.add(symbol)   # the breakout happened while nobody was watching
 

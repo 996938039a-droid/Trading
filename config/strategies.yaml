@@ -101,3 +101,8 @@ levels:                          # entry, stop and target read from the chart (D
   height_days: 60
   valid_sessions: 5              # the buy waits this long for the price to reach the entry
   max_sessions: 20
+  intraday:                      # the same idea on one day's chart (D31)
+    pivot: 2                     # 5-minute candles each side of a swing low
+    min_stop_pct: 0.4
+    yesterday_high_within_pct: 1
+    daily_days: 120              # peaks of earlier days that can be a target

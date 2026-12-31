@@ -231,7 +231,7 @@ function IntradayIdeas() {
       <p className="notice">These are not advice. All three intraday rules lost most of the money when tested on 2015 to 2026. Practise with fake money only.</p>
       {!data?.ideas?.length ? <Card title="Today's intraday ideas"><p className="muted">None yet. They appear after 9:30 on a market day while your computer is running and signed in to Kite.</p></Card> : (
         <>
-          <p className="muted">{fresh ? "Updating" : "Last updated"} {data.date} at {data.as_of.slice(11, 16)}. No new buys after {data.no_entry_after}. Sell by {data.exit_at}: a fake buy you make here is not sold for you at that time.</p>
+          <p className="muted">{fresh ? "Updating" : "Last updated"} {data.date} at {data.as_of.slice(11, 16)}. No new buys after {data.no_entry_after}. An approved auto-buy is sold by {data.exit_at}; an ordinary fake buy is not. Entry, stop and target are read from the chart. The automatic intraday account still uses the first 15 minutes' high and low.</p>
           <div className="grid">{data.ideas.map((i: Any) => (
             <Card key={i.symbol} title={<>{i.symbol} <span className="tag">{i.state}</span></>}>
               <dl><div><dt>Buy above</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live } from "./data.ts";
+import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live, doc } from "./data.ts";
 import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, type Level } from "./charts.tsx";
 import { walk } from "./sim.ts";
 import { GLOSSARY } from "./glossary.ts";
@@ -143,8 +143,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
       <div className="grid">
         <Card wide title="Price">
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
-          {q ? <p><b>{price(q.last)}</b> <span className="muted">{fresh ? "live" : "last seen"} at {live!.as_of.slice(11, 19)}</span></p>
-            : <p className="muted">No live price. It shows in market hours while your computer is running and signed in to Kite.</p>}
+          <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
           <Candles bars={s.bars} levels={levels} days={days} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
@@ -158,6 +157,41 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
         <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
         <Card title="Your note (this does not buy anything)"><Decide symbol={s.symbol} /></Card>
       </div>
+    </>
+  );
+}
+
+function PriceHead({ s, live, fresh, levels }: { s: Any; live?: Live; fresh: boolean; levels: Level[] }) {
+  const { data: book } = useLoad<Any>(() => doc("portfolio"), "portfolio");
+  const q = live?.prices[s.symbol];
+  const last = s.bars.at(-1);
+  if (!last) return null;
+  // finished days before the price being shown
+  const past = q ? s.bars.filter((b: Any) => b[0] < live!.date) : s.bars.slice(0, -1);
+  const now = q?.last ?? last[4];
+  const [open, high, low] = q ? [q.open, q.high, q.low] : [last[1], last[2], last[3]];
+  const move = (from: number) => `${now >= from ? "▲" : "▼"} ${price(Math.abs(now - from))} (${signed(100 * (now / from - 1), "%")})`;
+  const previous = past.at(-1)?.[4];
+  const color = previous == null || now >= previous ? "var(--blue)" : "var(--red)";
+  const held = (live?.mine.holdings ?? book?.desks.find((d: Any) => d.desk === "mine")?.holdings)?.find((h: Any) => h.symbol === s.symbol);
+  const yearHigh = s.year && Math.max(s.year.high, high), yearLow = s.year && Math.min(s.year.low, low);
+  const chips: [string, string][] = [
+    ["Previous close", previous == null ? "none" : price(previous)], ["Open", price(open)], ["Day high", price(high)], ["Day low", price(low)],
+    ...[["In 1 week", 5], ["In 1 month", 21], ["In 3 months", 63], ["In 6 months", 126]].filter(([, n]) => past.length >= (n as number))
+      .map(([name, n]) => [name, signed(100 * (now / past[past.length - (n as number)][4] - 1), "%")] as [string, string]),
+    ...(s.year ? [["52-week high", `${price(yearHigh)} (${signed(100 * (now / yearHigh - 1), "%")})`], ["52-week low", `${price(yearLow)} (${signed(100 * (now / yearLow - 1), "%")})`]] as [string, string][] : []),
+  ];
+  return (
+    <>
+      <p style={{ margin: 0 }}><b style={{ fontSize: "1.8rem" }}>₹{price(now)}</b>{" "}
+        {previous != null && <b style={{ color }}>{move(previous)}</b>}</p>
+      <p className="muted">{q ? `${fresh ? "Live" : "Last seen"} at ${live!.as_of.slice(11, 19)}, change from the previous close.`
+        : `Close of ${last[0]}, not live. Live prices show in market hours while your computer is running.`}</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 8 }}>
+        {chips.map(([name, value]) => <span key={name}><span className="muted">{name}</span><br /><b>{value}</b></span>)}
+      </div>
+      {held && <p><b>You hold {held.qty}</b> bought at {price(held.entry)}: price {move(held.entry)}, {gain(held.qty * (now - held.entry))} before selling charges.</p>}
+      {levels.length > 0 && <p className="muted">{levels.map((l) => `${l.title[0].toUpperCase()}${l.title.slice(1)} ${price(l.price)} is ${Math.abs(100 * (l.price / now - 1)).toFixed(1)}% ${l.price >= now ? "above" : "below"}`).join(" · ")}</p>}
     </>
   );
 }

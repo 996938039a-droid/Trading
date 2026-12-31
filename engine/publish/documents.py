@@ -85,12 +85,18 @@ def sample_paths(sim, symbol: str, mood: str, close: float, atr: float, config: 
     return np.round(paths.prices(drawn, close) / close, 4).tolist()
 
 
+def year_range(store: Store, symbol: str, cutoff) -> dict | None:
+    """Highest and lowest price of the last 252 sessions."""
+    rows = bars(store, symbol, cutoff, 252)
+    return {"high": max(r[2] for r in rows), "low": min(r[3] for r in rows), "sessions": len(rows)} if rows else None
+
+
 def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     """Everything about one stock: chart, plan, reasons, layers, simulation and news."""
     mood = market.shared()["regime"]
     out = {"symbol": result.symbol, "status": result.status, "score": result.total, "missing": result.missing_weight,
            "for": result.passed, "against": result.reasons, "unchecked": result.unchecked, "plan": result.plan,
-           "facts": result.facts, "bars": bars(store, result.symbol, cutoff),
+           "facts": result.facts, "bars": bars(store, result.symbol, cutoff), "year": year_range(store, result.symbol, cutoff),
            "layers": [{"name": name, "score": layer.get("score"), "weight": layer.get("weight"),
                        "note": layer.get("reason") or ""} for name, layer in result.layers.items()],
            "news": records(store, "select published_at, title, url, tone, importance from news_items where symbol = ? "

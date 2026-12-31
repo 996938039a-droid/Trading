@@ -64,6 +64,10 @@ class ReadError(Exception):
     """Worth trying again later."""
 
 
+class NotReady(ReadError):
+    """Claude Code is missing on this computer: not the report's fault, so it does not use up a try."""
+
+
 class Unreadable(Exception):
     """Trying again will not help."""
 
@@ -74,26 +78,31 @@ def pages_of(text: str) -> dict[int, str]:
 
 
 def select(pages: dict[int, str], most: int = MOST_TEXT) -> str:
-    """The pages with the accounts on them, consolidated ones first, in page order."""
-    ranked = []
-    for number, body in pages.items():
-        low = body.lower()
-        for rank, pattern in enumerate(WANTED):
-            if re.search(pattern, low):
-                ranked.append((rank, "consolidated" not in low, number))
-                break
-    chosen, size = [], 0
-    for _, _, number in sorted(ranked):
-        if size + len(pages[number]) <= most:
-            chosen.append(number)
-            size += len(pages[number])
+    """The pages with the accounts on them, in page order. Each kind of page gets its turn, so that a long report
+    whose notes keep naming the balance sheet still has room for its cash flows and ratios."""
+    queues = []
+    for pattern in WANTED:
+        found = [n for n, body in pages.items() if re.search(pattern, body.lower())]
+        # consolidated first, then the pages with the most amounts: statements, not the text about them
+        queues.append(sorted(found, key=lambda n: ("consolidated" not in pages[n].lower(),
+                                                   -len(re.findall(r"\d[\d,]*\.\d", pages[n])), n)))
+    chosen, size = set(), 0
+    while any(queues):
+        for queue in queues:
+            while queue and queue[0] in chosen:
+                queue.pop(0)
+            if queue:
+                number = queue.pop(0)
+                if size + len(pages[number]) <= most:
+                    chosen.add(number)
+                    size += len(pages[number])
     return "".join(f"\n=== page {n} ===\n{pages[n]}" for n in sorted(chosen))
 
 
 def ask(prompt: str, run=subprocess.run, find=shutil.which) -> dict:
     program = find("claude")
     if not program:
-        raise ReadError("Claude Code was not found on this computer")
+        raise NotReady("Claude Code was not found on this computer")
     # The owner's Claude plan only: a paid API key in the environment must not be picked up.
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     command = [program, "-p", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
@@ -262,7 +271,8 @@ def read_new(now: datetime, folder: Path | None = None, asker=ask, changed=lambd
             state["status"] = "read"
             count += 1
         except (ReadError, Unreadable, OSError) as error:
-            state |= {"status": "failed", "error": str(error), "final": isinstance(error, Unreadable)}
+            state |= {"status": "failed", "error": str(error), "final": isinstance(error, Unreadable),
+                      "tries": tries + (not isinstance(error, NotReady))}
             say(f"  {pdf.name}: {error}")
         save(state, folder)
         changed()

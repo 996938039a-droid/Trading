@@ -114,3 +114,21 @@ def test_claude_gets_no_tools_and_no_paid_key(monkeypatch):
 
     assert reading.ask("text", run=run, find=lambda name: "claude") == {"figures": []}
     assert seen["command"][seen["command"].index("--tools") + 1] == "" and "ANTHROPIC_API_KEY" not in seen["env"]
+
+
+def test_a_long_report_still_sends_every_kind_of_page():
+    pages = {n: f"Consolidated balance sheet note {n} " + "1,234.50 " * 100 for n in range(1, 60)}
+    pages[70] = "Net cash flows from operating activities 659.1 775.2"
+    pages[80] = "Return on capital employed 15.4% 18.4%"
+    sent = reading.pages_of(reading.select(pages, most=5_000))
+    assert {70, 80} <= set(sent) and sum(map(len, sent.values())) <= 5_000
+
+
+def test_a_missing_claude_does_not_use_up_a_try(tmp_path, monkeypatch):
+    (tmp_path / "text").mkdir()
+    (tmp_path / "INFY-FY2026.pdf").write_bytes(b"%PDF one")
+    (tmp_path / "text" / "INFY-FY2026.txt").write_text("".join(f"\n=== page {n} ===\n{t}" for n, t in PAGES.items()), encoding="utf-8")
+    monkeypatch.setattr(reports, "extract", lambda folder, say=print: [])
+    reading.read_new(NOW, tmp_path, lambda prompt: reading.ask(prompt, find=lambda name: None), say=lambda line: None)
+    state = reading.states(tmp_path)["INFY-FY2026.pdf"]
+    assert state["status"] == "failed" and state["tries"] == 0 and not state["final"]

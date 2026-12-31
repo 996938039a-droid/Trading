@@ -93,6 +93,7 @@ levels:                          # entry, stop and target read from the chart (D
   lookback: 120
   resistance_within_pct: 10
   breakout_days: 20
+  breakout_buffer_pct: 0.5       # buy only once the price is this far through the level
   support_buffer_pct: 0.5
   max_stop_pct: 8
   min_stop_atr: 0.5

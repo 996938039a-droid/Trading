@@ -1,5 +1,6 @@
 """Chart patterns and their fake accounts, on made-up candles."""
 
+import pytest
 from datetime import date, datetime, timedelta
 
 from engine import config
@@ -149,7 +150,7 @@ def test_chart_levels_come_from_peaks_and_lows_and_see_no_future():
     high, low = [c + 1 for c in closes], [c - 1 for c in closes]
     found = levels.levels(high, low, closes, 300, 2.0, CONFIG["strategies"]["levels"])
     assert found["stop"] < closes[300] < found["entry"] < found["target"]
-    assert found["entry"] == 121                                   # the earlier peak (high 121) above the price
+    assert found["entry"] == pytest.approx(121 * 1.005)            # just through the earlier peak (high 121)
     assert levels.levels(high + [999] * 9, low + [1] * 9, closes + [500] * 9, 300, 2.0, CONFIG["strategies"]["levels"]) == found
     days_ = days(301)
     data = {"A": {"date": days_, "open": closes, "high": high, "low": low, "close": closes}}

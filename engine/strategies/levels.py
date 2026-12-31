@@ -32,6 +32,7 @@ def levels(high: list, low: list, close: list, i: int, atr: float, c: dict) -> d
         entry, entry_why = above[0], "resistance: the nearest earlier peak above the price"
     else:
         entry, entry_why = max(high[i - c["breakout_days"] + 1:i + 1]), f"the {c['breakout_days']}-day high"
+    entry *= 1 + c["breakout_buffer_pct"] / 100      # through the level, not merely touching it
     lows = sorted((low[k] for k in pivots(low, p, i - c["lookback"], i, min)), reverse=True)
     stop, stop_why = entry * (1 - c["max_stop_pct"] / 100), f"the {c['max_stop_pct']}% limit: no support closer"
     for support in lows:

@@ -273,6 +273,8 @@ The owner asked for levels that come from the chart, not from the last close. Ru
 
 - Entry: the lowest swing high above the close within 10% (buy when the price rises through this resistance).
   With none, the highest price of the last 20 days.
+- The buy is 0.5% through that level, so a stock that closed at its high is not "entered" at its close
+  (added the same day, still before the test ran).
 - Stop: 0.5% under the nearest swing low below the entry that is at least half a usual daily move away; never more
   than 8% below the entry.
 - Target: the lowest swing high of the last year that pays at least 1.5 times the risk. With none, the height of the

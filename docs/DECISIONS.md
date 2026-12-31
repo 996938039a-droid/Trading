@@ -314,3 +314,12 @@ After the D31 test (swing: chart levels -10.0% and -3.1% a year against -12.7% a
 both still losing; intraday: worse than the opening range), the owner chose on 2026-12-31 to move the swing
 account "current" to chart levels. Orders written before the change finish the old way. The "patient" account
 and the intraday account are unchanged.
+
+## D33. Uploaded annual reports are read automatically
+
+A Windows task runs `tr reports read` every 15 minutes. It uses the Claude Code already signed in on the owner's
+computer (their plan, no paid API), with no tools, so text inside a PDF cannot make it do anything. Each figure
+must come with a line copied from its page; the code checks the line is there and holds the number, and does the
+ratios and growth itself. It cannot tell whether a number came from the right column, so the app shows the page
+number beside each figure. Reports cannot give pledged shares or the price against its own five years. The web
+search run no longer loads figures from PDFs.

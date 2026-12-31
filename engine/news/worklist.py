@@ -4,7 +4,6 @@ from datetime import datetime, timedelta
 
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
-from engine.news import reports
 
 
 def due(store: Store, config: dict, shortlist: list[str], now: datetime) -> dict:
@@ -48,7 +47,6 @@ def build(store: Store, config: dict, now: datetime) -> dict:
         "checks_due": checks,
         "names": dict(store.query("select symbol, name from companies")),
         "need_company_figures": [s for s in shortlist if s not in have_figures][:settings["company_figures_per_run"]],
-        "reports_to_read": [r for r in reports.needed(store, today) if r["status"].startswith("downloaded")],
         "need_shareholding": [s for s in checks if s not in have_holding],
         "flow_days_already_held": flow_days,
         "macro_periods_already_held": macro,

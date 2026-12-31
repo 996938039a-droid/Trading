@@ -276,7 +276,7 @@ export function Health() {
     return (
       <>
         <h1>{bad.length ? `All sources are fresh except ${bad.map((s: Any) => s.name).join(", ")}.` : "All sources are fresh."}</h1>
-        {h.reports?.length > 0 && <Card title={`Annual reports needed (${h.reports.length})`}><p className="muted">Download from the company's investor page or bseindia.com and save in data\\reports on your computer with this exact name.</p><ul className="facts">{h.reports.map((r: Any) => <li key={r.symbol}><b>{r.file}</b><br /><span className="muted">{r.name}: {r.status}</span></li>)}</ul></Card>}
+        {h.reports?.length > 0 && <Card title={`Annual reports needed (${h.reports.length})`}><p className="muted">Download from the company's investor page or bseindia.com and save in data\reports on your computer with this exact name.</p><ul className="facts">{h.reports.map((r: Any) => <li key={r.symbol}><b>{r.file}</b><br /><span className="muted">{r.name}: {r.status}</span></li>)}</ul></Card>}
         <Card>{h.sources.map((s: Any) => <div className="row" key={s.name}><span><b>{s.name}</b><br /><span className="muted">{s.message}</span></span><span className="right">{s.status === "ok" ? "✓ ok" : `⚠ ${s.status}`}<br /><span className="muted">{s.updated?.slice(0, 10) ?? "never"}</span></span></div>)}</Card>
       </>
     );

@@ -20,7 +20,7 @@ SAYS = {
 }
 EARLIER = {"current": "Lost about 80% from 2011 to 2026 in the first backtest.",
            "patient": "Best of 14 changes tried, but did not beat Nifty 50 on the later years.",
-           "orb": "Lost 2.1% over 60 recorded days."}
+           "orb": "Lost 2.1% over the last 60 days, and 87% over 2015 to 2026."}
 
 
 def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:

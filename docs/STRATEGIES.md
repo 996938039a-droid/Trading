@@ -52,10 +52,24 @@ after charges and slippage than both Nifty 50 and an equal share of the same 500
 (resampled, under 1 chance in 100, because 5 strategies are being tried). The pool comparison matters: delisted
 companies are missing, which flatters the pool and the strategy alike.
 
-Intraday has only about 60 days of minute prices, so it cannot pass or fail yet. It is judged going forward.
+Intraday has no written pass mark, because when this was written only about 60 days of minute prices were thought
+to exist. That was wrong: there are about 11 years (January 2015 onwards), and all three intraday rules were replayed
+on them after this was written (see "Intraday results" below).
 
 Limits: 2019 onwards has been seen in earlier swing tests, and 14 swing variants were already tried. These patterns
 are a mechanical reading of what traders describe; a person judging a chart by eye is not being tested.
 
 Pattern ideas follow the public descriptions of Minervini's trend template and contraction pattern, and
 Weinstein's stage analysis. The exact numbers are our own choices.
+
+## Intraday results (replayed 31 December 2026, rules unchanged)
+
+January 2015 to 30 December 2026, Rs 5,00,000 each. The stock list is today's busiest stocks, which flatters the past.
+
+| Rule | Result | Trades | Won | Loss, of which charges |
+|---|---|---|---|---|
+| Opening range breakout | -87.4% | 8,256 | 38% | Rs 4.37 lakh, Rs 1.52 lakh |
+| VWAP pullback | -84.4% | 6,597 | 30% | Rs 4.22 lakh, Rs 1.46 lakh |
+| Yesterday's high breakout | -71.2% | 3,630 | 31% | Rs 3.56 lakh, Rs 1.00 lakh |
+
+All three lose even before charges.

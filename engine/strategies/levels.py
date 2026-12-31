@@ -96,7 +96,7 @@ def backtest(data: dict, days: list, picks: dict, moods: dict, config: dict) -> 
         price *= 1 - slip
         fee = delivery(p["qty"] * price, "sell", costs)["total"]
         cash += p["qty"] * price - fee
-        trades.append({"symbol": symbol, "exit_day": day, "why": why,
+        trades.append({"symbol": symbol, "exit_day": day, "why": why, "risk": p["qty"] * (p["entry"] - p["first_stop"]),
                        "pnl": p["qty"] * (price - p["entry"]) - fee - p["charges"]})
 
     for day in days:

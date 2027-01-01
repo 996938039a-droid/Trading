@@ -411,3 +411,5 @@ harm.
 
 The chat's thinking step is off (`config/chat.yaml`). One comparison on the same question and data: 32 minutes with it
 against about 18 without (worked out for a fresh start), with no worse an answer. One question is thin evidence.
+
+The 23 July 2024 Budget date in `config/strategies.yaml` is confirmed by PIB (static.pib.gov.in, doc2024723352501.pdf).

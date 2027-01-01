@@ -355,3 +355,8 @@ other stocks that day. Gap of 1.0% or more gets two points, 0.4% one point, and 
 standard errors (monthly figures). Weights come from 2011-2018 only and are checked on 2019-2026. Volume (a day at 1.5
 times the 20-day average volume, up or down) is tested with the other eight and has no weight in the live signal until
 then. Buy/Avoid and Hold/Exit are reported separately. Merging with stock picking is left for later.
+
+Result (1 January 2027): every signal's gap was under the bar or under two standard errors in 2011-2018, so no signal
+earned a weight and the live points are unchanged. Trend was the most promising (+0.31% then +0.97%). Heavy volume and
+candle signals pointed the wrong way in both periods by a small amount. Buy beat Avoid by 0.40% and 0.57% over 20
+sessions; trading the Buy picks made -5.4% and -1.1% a year against the Nifty's +7.4% and +11.1%.

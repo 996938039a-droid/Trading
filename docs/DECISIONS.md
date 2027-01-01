@@ -520,3 +520,23 @@ as decided before the test; the third did better here, but choosing it now would
 Only the length of the average changes (other rules as above, first version). All nine and the 20-day are
 shown. The length is picked by the yearly return in 2011-2018 and then judged on 2019-2026. Nine more tries raise the
 chance of a lucky result. The account keeps 20 days unless the owner asks to change it.
+
+**Result (2 January 2027): no length passes.** Run once, after costs and slippage. A year; the Nifty made +7.4% and +11.1%,
+the pool +10.0% and +16.8%. The chance that a lead over the pool is luck was 1.000 for every length.
+
+| Days | 2011-2018 | 2019-2026 | Worst fall | Trades | Won |
+|---|---|---|---|---|---|
+| 2 | -9.2% | -3.4% | 66% | 3,519 | 37% |
+| 3 | -11.3% | -2.0% | 68% | 3,296 | 37% |
+| 4 | -9.8% | +2.6% | 62% | 3,053 | 38% |
+| 5 | -3.6% | -2.2% | 44% | 2,883 | 38% |
+| 6 | -5.2% | -6.0% | 63% | 2,720 | 38% |
+| 7 | -6.7% | -1.5% | 57% | 2,532 | 38% |
+| 8 | -4.8% | -1.1% | 50% | 2,372 | 38% |
+| 9 | -5.0% | +0.4% | 44% | 2,238 | 38% |
+| 10 | -4.9% | +3.8% | 45% | 2,067 | 39% |
+| 20 | -0.2% | +3.3% | 32% | 1,532 | 38% |
+
+Of 2 to 10 days, 5 was the best in 2011-2018; it then lost 2.2% a year in 2019-2026. The 20-day average beat all nine in the
+first period and fell least; only 10 days did slightly better in the second. Shorter averages trade far more often, which
+adds costs. The other rules were written for 20 days and were not adjusted to each length. The account keeps 20 days.

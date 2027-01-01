@@ -761,7 +761,16 @@ export function Portfolio() {
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
           <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
-          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)} <TermTag term={h.term} /> <Industry symbol={h.symbol} />{d.desk === "mine" && <><br /><SellButton symbol={h.symbol} /></>}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop ? h.stop.toFixed(2) : "none"}</td><td data-label="Result" className={tone(h.pnl)}>{gain(h.pnl)}</td><td data-label="%" className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
+          <Card full title="Holdings">{d.holdings.length ? <div className="positions">{d.holdings.map((h: Any) => (
+            <div className="position" key={h.symbol}>
+              <div className="head"><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /></span>{d.desk === "mine" && <SellButton symbol={h.symbol} />}</div>
+              <dl>
+                {[["Shares", h.qty], ["Bought at", h.entry.toFixed(2)], ["Now", h.last.toFixed(2)], ["Stop", h.stop ? h.stop.toFixed(2) : "none"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                <div><dt>Result</dt><dd className={tone(h.pnl)}>{gain(h.pnl)}</dd></div>
+                <div><dt>%</dt><dd className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</dd></div>
+              </dl>
+              <Industry symbol={h.symbol} />
+            </div>))}</div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
           {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
           {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
         </div>

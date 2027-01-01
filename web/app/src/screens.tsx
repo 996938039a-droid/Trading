@@ -53,6 +53,39 @@ function Earnings() {
 
 /** Approve a pick: it is fake bought by your computer when the price reaches the entry. */
 const STOCK_PCT = 10, SECTOR_PCT = 25; // the limits in config/rules.yaml
+/** What an order would do to the account's limits, in words. Empty means nothing to warn about. */
+function useWarnings(symbol: string, cost: number): string[] {
+  const account = useMine();
+  const stocks = useIndustries();
+  if (!cost) return [];
+  // what this stock and its sector come to if this and your other waiting auto-buys all fill
+  const waiting = account.requests.filter((r: Any) => r.side === "buy" && r.status === "waiting" && r.entry && r.symbol !== symbol);
+  const sector = stocks[symbol]?.sector;
+  const inSector = sector ? [...account.holdings.map((h: Any) => [h.symbol, h.qty * h.last]), ...waiting.map((r: Any) => [r.symbol, r.qty * r.entry])]
+    .reduce((sum, [x, v]) => sum + (stocks[x as string]?.sector === sector ? (v as number) : 0), cost) : 0;
+  const queued = waiting.reduce((sum: number, r: Any) => sum + r.qty * r.entry, 0);
+  const stockPct = (100 * cost) / account.value, sectorPct = (100 * inSector) / account.value;
+  const out: string[] = [];
+  if (cost > account.cash) return [`Not enough fake cash: you have ${rupees(account.cash)} free, so this would not be bought. Lower the number of shares.`];
+  if (stockPct > STOCK_PCT + 0.05) out.push(`This puts ${stockPct.toFixed(0)}% of your account in one stock (guide: ${STOCK_PCT}%). It is still bought.`);
+  if (sectorPct > SECTOR_PCT + 0.05) out.push(`This takes ${sector} to ${sectorPct.toFixed(0)}% of your account (guide: ${SECTOR_PCT}%). It is still bought.`);
+  if (queued && cost + queued > account.cash) out.push("Your waiting auto-buys and this one need more than your free cash. Whichever fills last is not bought.");
+  if (account.holdings.length + waiting.length >= 8) out.push("You already hold or wait on 8 stocks, the most the account takes. This is not bought unless a slot is free.");
+  return out;
+}
+
+/** A small warning mark beside an order button: point at it, or tap it, to read why. */
+function Warn({ items }: { items: string[] }) {
+  const [open, set] = useState(false);
+  if (!items.length) return null;
+  return (
+    <span className={`warn ${open ? "open" : ""}`}>
+      <button type="button" aria-expanded={open} onClick={() => set(!open)} onBlur={() => set(false)}>⚠ {items.length === 1 ? "1 warning" : `${items.length} warnings`}</button>
+      <span className="warntip" role="tooltip">{items.map((w) => <span key={w}>{w}</span>)}</span>
+    </span>
+  );
+}
+
 function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: string; entry: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
   const [said, say] = useState("");
   const [sent, setSent] = useState(false);
@@ -61,18 +94,10 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
   const price_ = live?.prices[symbol]?.last ?? now ?? entry;
   const [typed, setTyped] = useState<number>();
   const account = useMine();
-  const stocks = useIndustries();
   const shares = typed ?? Math.max(1, Math.min(qty || Infinity, Math.floor((account.value * STOCK_PCT) / 100 / entry)));
   const cost = shares * entry;
-  // what this stock and its sector would come to if this and your other waiting auto-buys all fill
-  const waiting = account.requests.filter((r: Any) => r.side === "buy" && r.status === "waiting" && r.entry && r.symbol !== symbol);
-  const sector = stocks[symbol]?.sector;
-  const inSector = sector ? [...account.holdings.map((h: Any) => [h.symbol, h.qty * h.last]), ...waiting.map((r: Any) => [r.symbol, r.qty * r.entry])]
-    .reduce((sum, [s, v]) => sum + (stocks[s as string]?.sector === sector ? (v as number) : 0), cost) : 0;
+  const warnings = useWarnings(symbol, cost);
   const short = cost > account.cash; // the fake account cannot borrow
-  const queued = waiting.reduce((sum: number, r: Any) => sum + r.qty * r.entry, 0);
-  const full = account.holdings.length + waiting.length >= 8; // swing max_open_positions
-  const stockPct = (100 * cost) / account.value, sectorPct = (100 * inSector) / account.value;
   const when = intraday || price_ < entry ? "above" : "below";
   const approve = () => {
     say("Sending…");
@@ -86,11 +111,7 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
         : <div className="auto write">
           <label>Shares <input type="number" min={1} value={shares} onChange={(e) => setTyped(Math.max(1, Math.floor(Number(e.target.value))))} /></label>
           <p>Invests about <b>{rupees(cost)}</b>{stop && stop < entry ? <span className="muted"> · about {rupees(shares * (entry - stop))} lost if the stop is hit</span> : null}</p>
-          {short && <p className="notice">Not enough fake cash: you have {rupees(account.cash)} free. Lower the number of shares.</p>}
-          {!short && cost + queued > account.cash && <p className="notice">Warning: your waiting auto-buys and this one need more than your free cash. Whichever reaches its price last would not be bought.</p>}
-          {full && <p className="notice">Warning: you already hold or wait on 8 stocks, the most the account takes. This one is not bought unless a slot is free.</p>}
-          {!short && stockPct > STOCK_PCT + 0.05 && <p className="notice">Warning: this puts {stockPct.toFixed(0)}% of your account in one stock (guide: {STOCK_PCT}%). It will still be bought.</p>}
-          {!short && sectorPct > SECTOR_PCT + 0.05 && <p className="notice">Warning: this takes {sector} to {sectorPct.toFixed(0)}% of your account (guide: {SECTOR_PCT}%). It will still be bought.</p>}
+          <Warn items={warnings} />
           <button className="approve" disabled={short || said === "Sending…"} onClick={approve}>Auto-buy {shares} at {price(entry)}</button>
         </div>}
       {said && <p role="status" className="muted">{said}</p>}
@@ -449,7 +470,7 @@ function AnyStock({ symbol, close, stop, target }: { symbol: string; close: numb
         <label>Target price<input type="number" value={exits.target} onChange={(e) => set({ ...exits, target: e.target.value })} /></label>
         <p className="muted">Leave both empty to hold until you sell.</p>
       </Card>
-      <Card title="Fake buy"><FakeBuy key={`${symbol}${given}`} s={{ symbol, qty: Math.max(1, Math.floor(50000 / at)), plan: null }} mine={plan} live={fresh ? q?.last : undefined} /></Card>
+      <Card title="Fake buy"><FakeBuy key={`${symbol}${given}`} s={{ symbol, qty: Math.max(1, Math.floor(50000 / at)), plan: null, facts: { close } }} mine={plan} live={fresh ? q?.last : undefined} /></Card>
     </div>
   );
 }
@@ -733,6 +754,7 @@ function FakeBuy({ s, mine, live }: { s: Any; mine?: Plan; live?: number }) {
   const [auto, setAuto] = useState(true);
   const [said, say] = useState("");
   const [busy, setBusy] = useState(false);
+  const warnings = useWarnings(s.symbol, held ? 0 : qty * (live ?? s.facts?.close ?? 0));
   const [term, setTerm] = useState<"swing" | "intraday" | "long">("swing");
   const send = (side: "buy" | "sell" | "cancel" | "update") => {
     setBusy(true);
@@ -751,6 +773,7 @@ function FakeBuy({ s, mine, live }: { s: Any; mine?: Plan; live?: number }) {
       {exit?.stop && <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sell automatically at {mine ? "my" : "the"} stop {price(exit.stop)} or target {price(exit.target)}</label>}
       {!held && <label>Type of trade <select value={term} onChange={(e) => setTerm(e.target.value as typeof term)}><option value="swing">Swing (days to weeks)</option><option value="intraday">Intraday (sold by 3:10)</option><option value="long">Long term (months)</option></select></label>}
       {held && <p><b>You hold {held.qty}</b> <TermTag term={held.term} /> bought at {price(held.entry)}{held.stop ? `, stop ${price(held.stop)}` : ""}.</p>}
+      <Warn items={warnings} />
       <div className="actions">
         {!held && <button className="primary" disabled={busy} onClick={() => send("buy")}>{live ? `Fake buy now at about ${price(live)}` : "Fake buy"}</button>}
         {held && <button className="primary" disabled={busy} onClick={() => send("sell")}>{live ? `Fake sell now at about ${price(live)}` : "Fake sell"}</button>}

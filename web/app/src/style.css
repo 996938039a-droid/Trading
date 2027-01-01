@@ -183,3 +183,8 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .card.wide + .card:has(input) { align-self:start; }
 .auto > label, .auto > button { align-self:stretch; } .card.wide .auto > button, .card.full .auto > button { align-self:flex-start; }
 @media (max-width:600px) { .position dl { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 6px; } .position dd { font-size:.85rem; white-space:nowrap; } }
+.warn { position:relative; display:block; align-self:stretch; }
+.warn > button { display:inline-flex; align-items:center; gap:6px; width:auto; margin:0; color:var(--yellow); background:color-mix(in srgb, var(--yellow) 12%, transparent); border:1px solid var(--yellow); border-radius:99px; font-weight:700; font-size:.8rem; cursor:help; }
+.warntip { display:none; position:absolute; left:0; bottom:calc(100% + 6px); width:min(320px,100%); z-index:20; flex-direction:column; gap:8px; padding:10px 12px; background:var(--card); color:var(--ink); border:1px solid var(--yellow); border-radius:10px; box-shadow:var(--shadow); font-size:.82rem; line-height:1.45; text-align:left; white-space:normal; }
+.warn.open .warntip { display:flex; } @media (hover:hover) { .warn > button:hover + .warntip { display:flex; } }
+.card label:has(select) { display:flex; flex-direction:column; align-items:stretch; gap:4px; }

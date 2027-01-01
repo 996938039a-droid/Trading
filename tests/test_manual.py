@@ -60,7 +60,7 @@ def test_late_request_waits_for_a_later_open_and_limits_hold():
                        request("4", "cancel", at(D1, 9), symbol="ZZZ")])
     settle(store, at(D2, 8))
     status = dict(store.query("select id, status || ' ' || note from paper_requests"))
-    assert status["1"].startswith("waiting") and "10%" in status["2"] and "cancelled by you" in status["3"]
+    assert status["1"].startswith("waiting") and "not enough fake cash" in status["2"] and "cancelled by you" in status["3"]
     settle(store, at(date(2027, 1, 2), 8))
     assert broker.positions(store, "mine")["A"]["day"] == D2
 
@@ -249,7 +249,7 @@ def test_cancel_works_in_market_hours_before_the_price_gets_there():
     assert store.query("select status from paper_requests order by id") == [("cancelled",), ("done",)]
 
 
-def test_an_approved_auto_buy_over_the_one_stock_limit_still_fills():
+def test_a_buy_over_the_one_stock_limit_still_fills_because_you_were_warned():
     store = Store()
     market(store)
     price(store, "B", D1, 101, 102, 100, 101)
@@ -257,4 +257,4 @@ def test_an_approved_auto_buy_over_the_one_stock_limit_still_fills():
                        request("2", "buy", at(D2, 10), 600, symbol="B")])
     manual.tick(store, CONFIG, {"A": quote(104.5), "B": quote(104.5)}, at(D2, 11), **quiet)
     found = dict(store.query("select symbol, status from paper_requests"))
-    assert found["A"] == "filled" and found["B"] == "cancelled"      # a plain fake buy that big is still refused
+    assert found["A"] == "filled" and found["B"] == "filled"          # an auto-buy and a plain fake buy alike

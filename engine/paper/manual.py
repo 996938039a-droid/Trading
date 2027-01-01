@@ -88,7 +88,7 @@ def cancel(store: Store) -> int:
 
 def settle(store: Store, config: dict, now: datetime, say=print) -> None:
     desk, costs, cutoff = config["paper"]["my_desk"], config["costs"], utc(now)
-    swing, risk = config["rules"]["desks"]["swing"], config["rules"]["risk"]
+    swing = config["rules"]["desks"]["swing"]
     opens = time.fromisoformat(config["paper"]["market_opens_at"])
     slip = config["backtest"]["slippage_pct"] / 100
     state, held = broker.account(store, desk, config), broker.positions(store, desk)
@@ -149,7 +149,6 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
                     finish(key, "cancelled", "not held")
                 continue
             price = found[0] * (1 + slip)
-            equity = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
             value = (qty or 0) * price
             fee = delivery(value, "buy", costs)["total"] if value else 0
             if control.paused():
@@ -158,8 +157,6 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
                 finish(key, "cancelled", "already held")
             elif not qty:
                 finish(key, "cancelled", "no quantity")
-            elif value > equity * risk["max_position_pct"] / 100:
-                finish(key, "cancelled", f"more than {risk['max_position_pct']}% of the account in one stock")
             elif value + fee > state["cash"]:
                 finish(key, "cancelled", "not enough fake cash")
             elif len(held) >= swing["max_open_positions"]:
@@ -207,7 +204,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
     Requests made before today's open wait for the morning run, which fills them at the open.
     """
     desk, costs = config["paper"]["my_desk"], config["costs"]
-    swing, risk = config["rules"]["desks"]["swing"], config["rules"]["risk"]
+    swing = config["rules"]["desks"]["swing"]
     slip = config["backtest"]["slippage_pct"] / 100
     today = now.astimezone(IST).date()
     opened = utc(datetime.combine(today, time.fromisoformat(config["paper"]["market_opens_at"]), IST))
@@ -308,7 +305,6 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
                 finish(key, "cancelled", "not held")
             continue
         price = q["last"] * (1 + slip)
-        equity = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
         value = (qty or 0) * price
         fee = delivery(value, "buy", costs)["total"] if value else 0
         close = store.query("select date, close from candles_day where symbol = ? and date < ? order by date desc limit 1",
@@ -325,8 +321,6 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
             refused = "no quantity"
         elif not close:
             refused = "no stored prices for this stock"
-        elif not entry_at and value > equity * risk["max_position_pct"] / 100:   # an auto-buy was warned when approved
-            refused = f"more than {risk['max_position_pct']}% of the account in one stock"
         elif value + fee > state["cash"]:
             refused = "not enough fake cash"
         elif len(held) >= swing["max_open_positions"]:

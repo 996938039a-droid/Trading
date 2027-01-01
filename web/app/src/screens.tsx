@@ -751,7 +751,7 @@ function Verdict({ s }: { s: Any }) {
       {!!v.for.length && <><p className="muted">In favour</p><ul>{v.for.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.against.length && <><p className="muted">Against</p><ul>{v.against.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.unchecked.length && <p className="muted">Not checked yet: {v.unchecked.join(", ")}.</p>}
-      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. It is not yet tested on past prices and changes no automatic trade.</p>
+      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. Tested on past prices without news and red flags, buying on it lost money in 2011–2018 and in 2019–2026 and trailed the Nifty, so read it as a summary of the charts, not a tip. It changes no automatic trade.</p>
     </Card>
   );
 }

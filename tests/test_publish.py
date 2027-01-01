@@ -5,6 +5,7 @@ import threading
 import urllib.error
 import urllib.request
 import zipfile
+from datetime import datetime, timedelta
 from functools import partial
 from http.server import ThreadingHTTPServer
 
@@ -13,7 +14,8 @@ import pytest
 from engine import config, control, env, jobs
 from engine.alerts import push
 from engine.alerts import telegram
-from engine.ingest.store import Store
+from engine.ingest.candles import IST
+from engine.ingest.store import Store, utc
 from engine.paper import broker
 from engine.publish import cloud, documents, server
 
@@ -231,3 +233,21 @@ def test_industry_list_carries_the_figures_to_compare():
     got = documents.industry_list(store, seen, {"A": 71.0})["A"]
     assert got["industry"] == "Drug Manufacturers" and got["score"] == 71.0 and got["y1"] is None
     assert got["d1"] == pytest.approx(100 * (129 / 128 - 1)) and got["traded_cr"] > 10
+
+
+def test_pages_opened_in_the_app_are_kept_and_built_here(tmp_path, monkeypatch):
+    store, now = Store(), datetime(2027, 1, 1, 16, 0, tzinfo=IST)
+    store.put("paper_requests", [{"id": s, "symbol": s, "side": side, "status": "done", "created_at": utc(now - timedelta(days=ago))}
+                                 for s, side, ago in (("NEW", "chart", 0), ("LAST", "chart", 3), ("OLD", "chart", 30), ("BUY", "buy", 1))])
+    assert documents.opened_lately(store, utc(now)) == ["NEW", "LAST"]
+
+    built = []
+    monkeypatch.setattr(server, "build_page", lambda data, symbol: built.append(symbol))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, data=tmp_path, directory=str(tmp_path)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    ask = urllib.request.Request(f"http://127.0.0.1:{httpd.server_port}/api/orders", data=b'{"symbol": "INFY", "side": "chart"}',
+                                 headers={"Content-Type": "application/json"})
+    assert urllib.request.urlopen(ask).status == 200
+    httpd.shutdown()
+    httpd.server_close()                      # waits for the request to finish
+    assert built == ["INFY"]

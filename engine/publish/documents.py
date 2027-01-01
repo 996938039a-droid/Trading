@@ -353,6 +353,12 @@ def analyse(store: Store, config: dict, symbols: list[str], now: datetime, sim=N
     return clean(pages), sim
 
 
+def opened_lately(store: Store, cutoff, days: int = 7, most: int = 20) -> list[str]:
+    """Stocks whose page was opened in the app in the last days, newest first."""
+    return [r[0] for r in store.query("select symbol from paper_requests where side = 'chart' and created_at between ? and ? "
+                                      "group by symbol order by max(created_at) desc limit ?", cutoff - timedelta(days=days), cutoff, most)]
+
+
 def pairs_page(store: Store, market, data_dir: Path, now: datetime) -> dict:
     """Worked out once a quarter and kept, as the finished quarters do not change."""
     end = pairs.last_quarter_end(now.astimezone(IST).date())
@@ -408,6 +414,10 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                                                     "unchecked", "against")} | base |
                          {"spark": [b[4] for b in page["bars"][-60:]], "levels": page["chart_levels"]} |
                          {"passes": (page.get("sim") or {}).get("passes")})
+    # stocks you opened lately keep their page: writing everything afresh would otherwise remove it
+    if opened := [s for s in opened_lately(store, cutoff) if f"stock_{s}" not in documents]:
+        say(f"Publishing: {len(opened)} more pages opened in the app")
+        documents |= analyse(store, config, opened, now, sim)[0]
     try:
         _, long_term = screen.scan(store, config, "long_term", now)
         long_ideas = [{"symbol": r.symbol, "status": r.status, "score": r.total, "against": r.reasons}

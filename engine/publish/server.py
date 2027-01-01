@@ -1,6 +1,7 @@
 """Serves the web app on this computer only, with the published documents and a local journal."""
 
 import json
+import threading
 import uuid
 from datetime import datetime
 from functools import partial
@@ -116,7 +117,10 @@ class Handler(SimpleHTTPRequestHandler):
                     row |= {"entry": float(body["entry"]), "trigger_when": body["trigger_when"],
                             "valid_days": int(body.get("valid_days", 5))}
                 (self.data / "fake_orders.json").write_text(json.dumps([row, *rows]), encoding="utf-8")
-                return self.reply(200, row)
+                self.reply(200, row)
+                if row["side"] == "chart":      # outside market hours nothing else builds a page opened here
+                    fresh_page(self.data, row["symbol"])
+                return None
             if self.path == "/api/plans":
                 row = {"symbol": str(body["symbol"]).upper()[:20], "stop": float(body["stop"]), "target": float(body["target"]),
                        "qty": int(body["qty"]), "created_at": datetime.now(IST).isoformat()}
@@ -134,8 +138,16 @@ class Handler(SimpleHTTPRequestHandler):
         return self.reply(400, {"error": "bad request"})
 
 
+BUILDING = threading.Lock()
+
+
 def fresh_page(data: Path, symbol: str) -> None:
     """Build the page of a stock that has none yet, if nothing else is using the database."""
+    with BUILDING:                                             # the chart and the chat may both ask for it
+        build_page(data, symbol)
+
+
+def build_page(data: Path, symbol: str) -> None:
     if not symbol.replace("&", "").replace("-", "").isalnum() or (data / "publish" / f"stock_{symbol}.json").is_file():
         return
     try:

@@ -5,6 +5,7 @@ Reads quotes from Kite (read only), fills your own fake orders at them and publi
 """
 
 import json
+import math
 import time as timer
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -65,7 +66,7 @@ def document(store: Store, config: dict, prices: dict, now: datetime) -> dict:
     return {"as_of": now.astimezone(IST).isoformat(), "date": str(now.astimezone(IST).date()), "prices": prices,
             "mine": {"cash": state["cash"], "value": state["cash"] + sum(p["qty"] * p["last"] for p in held.values()),
                      "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
-                                   "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"]),
+                                   "target": p["target"] if math.isfinite(p["target"]) else None, "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"]),
                                    "term": manual.label(store, config, desk, s)} for s, p in held.items()],
                      "requests": requests}}
 

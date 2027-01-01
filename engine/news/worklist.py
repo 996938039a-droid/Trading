@@ -51,6 +51,8 @@ def build(store: Store, config: dict, now: datetime) -> dict:
     for symbol, url in store.query("select symbol, url from watch_items where published_at >= ? order by urgent desc, published_at desc",
                                    utc(now - timedelta(days=3))):      # reaches back over a weekend
         leads.setdefault(symbol, []).append(url)
+    unread = due(store, config, list(leads), now)      # not one whose news this run has already checked, or it never ends
+    leads = {s: urls for s, urls in leads.items() if "news" in unread.get(s, [])}
     flagged_first = sorted(leads, key=lambda s: (s not in mine, list(leads).index(s)))
     deep = flagged_first[:settings["deep_companies_per_run"]]
     checks = {s: ["news", *[k for k in checks.get(s, []) if k != "news"]] for s in deep} | {s: k for s, k in checks.items() if s not in deep}
@@ -62,7 +64,9 @@ def build(store: Store, config: dict, now: datetime) -> dict:
     seen = dict(store.query("select symbol, max(published_at) from checks where kind = 'red_flags' group by symbol"))
     stale = [s for s, kinds in due(store, config, others, now).items() if "red_flags" in kinds]
     stale.sort(key=lambda s: seen[s].timestamp() if s in seen else 0)
-    checks |= {s: ["red_flags"] for s in stale[:settings["red_flag_only_per_run"]]}
+    # "load" asks for this list again during a run: what was checked in the last hours counts towards the limit
+    done = sum(s in seen and utc(now) - seen[s] < timedelta(hours=12) for s in others)
+    checks |= {s: ["red_flags"] for s in stale[:max(0, settings["red_flag_only_per_run"] - done)]}
     return {
         "today": str(today),
         "companies": list(checks),

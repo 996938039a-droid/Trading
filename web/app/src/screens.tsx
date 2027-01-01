@@ -782,7 +782,7 @@ function Stall({ s, live }: { s: Any; live?: number }) {
   const past = (p: Any) => {
     if (!p) return "Not tested on past prices yet.";
     const last = p.periods.at(-1);
-    return `Reached ${last.reached_pct.toFixed(0)}% of the time. Then turned back ${last.turned_pct.toFixed(0)}%, against ${last.chance_pct.toFixed(0)}% at an ordinary price as far away. ${p.means_something ? "Better than chance in both test periods." : "No better than chance."}`;
+    return `Reached ${last.reached_pct.toFixed(0)}% of the time. Then turned back ${last.turned_pct.toFixed(0)}%, against ${last.chance_pct.toFixed(0)}% at an ordinary price as far away. ${p.means_something ? "Better than chance in both test periods." : p.periods.every((x: Any) => x.turned_pct - x.chance_pct >= 2) ? "Only slightly better than chance, below the bar set before testing." : "No better than chance."}`;
   };
   return (
     <Card title="Where it may pause">

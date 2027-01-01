@@ -66,7 +66,14 @@ def test_chat_says_what_did_not_fit(tmp_path):
     small = chat.settings() | {"context_tokens": 700, "answer_tokens": 100}
     found = chat.assemble(tmp_path, "ABCD?", None, small)
     assert found["cut"] or found["left_out"]
-    assert len(found["data"]) < 1800
+    assert chat.tokens(found["data"]) < 600
+
+
+def test_figures_take_more_reading_room_than_words():
+    assert chat.tokens("2026-12-31,2518.90") == 18
+    assert chat.tokens("the price rose") == 3
+    cut = chat.shorten("## Title\n" + "\n".join(f"- row {n}" for n in range(100)), 60)
+    assert cut.startswith("## Title\n- row 0\n") and cut.endswith("\n(cut short)\n") and chat.tokens(cut) <= 65
 
 
 def test_figures_that_were_not_sent_are_listed():

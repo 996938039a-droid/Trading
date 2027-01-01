@@ -145,13 +145,13 @@ function SellButton({ symbol }: { symbol: string }) {
 /** An intraday buy is sold at 3:10 unless you keep it. Kept today, it can be switched back the same day. */
 function KeepSwitch({ h }: { h: Any }) {
   const [said, say] = useState("");
+  const [sent, setSent] = useState<boolean>(); // what `kept` was when you tapped
   const { live } = useLive();
   const { requests } = useMine();
   const mine = requests.filter((r: Any) => r.symbol === h.symbol && r.side === "update" && r.term);
   const waiting = mine.some((r: Any) => r.status === "waiting");
   const kept = h.term !== "Intraday" && h.day === live?.date && mine.some((r: Any) => r.status === "done" && r.term === "swing");
   if (h.term !== "Intraday" && !kept) return null;
-  const [sent, setSent] = useState<boolean>(); // what `kept` was when you tapped
   const pending = waiting || sent === kept;       // one tap is one request: wait for it to show
   const send = () => { say(""); setSent(kept); fakeOrder({ symbol: h.symbol, side: "update", term: kept ? "intraday" : "swing" }).catch((e: Error) => { setSent(undefined); say(e.message); }); };
   return (

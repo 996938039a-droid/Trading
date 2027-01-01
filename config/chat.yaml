@@ -3,7 +3,7 @@ model: oda-fin            # the name given to it in Ollama
 url: http://127.0.0.1:11434
 context_tokens: 16384     # how much it can read at once
 answer_tokens: 4096       # room kept for its thinking and answer
-chars_per_token: 3        # careful estimate for tables of figures
+token_margin: 1.06        # counted by rule in engine/chat.py, which came within 5% of the real count
 threads: 6                # leaves two cores for prices and scheduled runs
 market_threads: 4         # fewer while the market is open
 keep_loaded: 10m

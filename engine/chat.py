@@ -165,13 +165,13 @@ def general_sections(data: Path) -> list[tuple[str, str | None]]:
         ("Intraday ideas", part((read(docs, "intraday") or {}).get("ideas"))),
         ("Red flags across stocks", part((read(docs, "symbols") or {}).get("flags"))),
         ("Long-term ideas", part(ideas.get("long_term"))),
-        ("How the strategies are doing", part(strategies)),
         ("Your trading record", part(performance.get("learning"))),
-        ("Headlines not yet checked", lines([i for i in watched if i.get("urgent")][:15] + [i for i in watched if not i.get("urgent")][:15]) if watched else None),
-        ("Stored news", lines(macro.get("news", [])[:30]) if macro.get("news") else None),
         ("World markets", part(today.get("world"))),
         ("Money flows and events", part({"flows": (today.get("flows") or [])[-20:], "events": today.get("events")}) if today else None),
         ("India figures", part(macro.get("releases"))),
+        ("Headlines not yet checked", lines([i for i in watched if i.get("urgent")][:15] + [i for i in watched if not i.get("urgent")][:15]) if watched else None),
+        ("Stored news", lines(macro.get("news", [])[:30]) if macro.get("news") else None),
+        ("How the strategies are doing", part(strategies)),           # the longest, so it must not push out the rest
         ("Screened out", part((ideas.get("rejected") or [])[:150])),
     ]
 
@@ -190,34 +190,51 @@ def background(data: Path) -> list[tuple[str, str | None]]:
             ("What past tests found", tests + (" Chart levels test: " + rules["levels_test"] if rules.get("levels_test") else ""))]
 
 
+def tokens(text: str) -> int:
+    """About how many pieces the model reads this as: every digit and mark is one, words are about 5 letters each."""
+    return (len(re.findall(r"\d", text)) + len(re.findall(r"[^\w\s]", text))
+            + sum((len(word) + 4) // 5 for word in re.findall(r"[^\W\d_]+", text)))
+
+
+def shorten(block: str, room: float) -> str:
+    """The first whole lines that fit, or as much of a single long line as fits."""
+    low, high = 0, len(block)
+    while low < high:
+        middle = (low + high + 1) // 2
+        low, high = (middle, high) if tokens(block[:middle]) <= room else (low, middle - 1)
+    end = block.rfind("\n", block.find("\n") + 1, low)
+    return block[:end if end > 0 else low] + "\n(cut short)\n"
+
+
 def assemble(data: Path, question: str, symbol: str | None, config: dict, history: list = ()) -> dict:
     """The DATA text that fits, with lists of what went in, what did not fit and what does not exist."""
     symbols = (read(data / "publish", "symbols") or {}).get("rows", [])
     symbol = (symbol or "").strip().upper() or find_symbol(question, symbols)
     wanted = background(data) + (stock_sections(data, symbol) if symbol else general_sections(data))
-    room = (config["context_tokens"] - config["answer_tokens"]) * config["chars_per_token"]
-    room -= len(SYSTEM) + len(question) + sum(len(h.get("content", "")) for h in history) + 300
+    room = (config["context_tokens"] - config["answer_tokens"]) / config["token_margin"]
+    room -= tokens(SYSTEM) + tokens(question) + sum(tokens(h.get("content", "")) for h in history) + 250
     text, included, cut, left_out, missing = [], [], [], [], []
     for title, body in wanted:
         if not body:
             missing.append(title)
             continue
         block = f"## {title}\n{body}\n"
-        if len(block) <= room:
+        if tokens(block) <= room:
             included.append(title)
-        elif room > 600:
-            block = block[:block.rfind("\n", 0, room) if "\n" in block[len(title) + 5:room] else room] + "\n(cut short)\n"
+        elif room > 250:
+            block = shorten(block, room - 10)
             cut.append(title)
         else:
             left_out.append(title)
             continue
         text.append(block)
-        room -= len(block)
-    head = f"Today is {datetime.now(IST):%A %d %B %Y, %H:%M} India time. " + (f"The question is about {symbol}." if symbol else
+        room -= tokens(block)
+    # no clock time up here: the model rereads everything after the first change, which takes minutes
+    head = f"Today is {datetime.now(IST):%A %d %B %Y}. " + (f"The question is about {symbol}." if symbol else
            "The question is not about one named stock.")
     notes = "".join(f"\n{words}: {', '.join(found)}." for words, found in
                     (("Cut short to fit", cut), ("Did not fit", left_out), ("Not stored", missing)) if found)
-    return {"symbol": symbol, "data": head + "\n" + "".join(text) + notes, "included": included, "cut": cut,
+    return {"symbol": symbol, "data": head + "\n" + "".join(text) + notes + f"\nThe time is {datetime.now(IST):%H:%M} in India.", "included": included, "cut": cut,
             "left_out": left_out, "missing": missing}
 
 

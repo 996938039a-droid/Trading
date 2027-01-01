@@ -1,9 +1,9 @@
 """The news watcher, on a made-up feed."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from engine.ingest.candles import IST
-from engine.ingest.store import Store
+from engine.ingest.store import Store, utc
 from engine.news import watch
 
 NOW = datetime(2027, 1, 4, 10, 0, tzinfo=IST)
@@ -70,3 +70,13 @@ def test_the_watcher_picks_the_deep_dives_and_everything_else_keeps_the_lighter_
     plan = worklist.build(store, loaded, NOW)
     assert plan["deep"] == ["MINE", "B"] and "news" in plan["checks_due"]["A"]
     assert plan["checks_due"]["LONG"] == ["red_flags"]
+
+    # once everything on it is checked, the list is finished, even with more long-term stocks than one run takes
+    limit = loaded["collect"]["red_flag_only_per_run"]
+    store.put("scan_results", [{"date": day, "desk": "long_term", "symbol": f"L{n}", "status": "watch", "total": 1.0}
+                               for n in range(limit + 5)])
+    plan = worklist.build(store, loaded, NOW)
+    assert sum(k == ["red_flags"] for k in plan["checks_due"].values()) == limit
+    store.put("checks", [{"symbol": s, "kind": k, "source": "web search", "published_at": utc(NOW)}
+                         for s, kinds in plan["checks_due"].items() for k in kinds])
+    assert worklist.build(store, loaded, NOW + timedelta(minutes=5))["companies"] == []

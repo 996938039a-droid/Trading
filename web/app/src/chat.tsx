@@ -1,9 +1,9 @@
 // Chat with the model on the owner's computer: directly when the app is opened there, otherwise through the database.
-import { useRef, useState, type FormEvent } from "react";
-import { askLater, cloud, replyTo } from "./data.ts";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { askedBefore, askLater, cloud, replyTo, type Reply } from "./data.ts";
 
 type Meta = { symbol?: string; included: string[]; cut: string[]; left_out: string[]; missing: string[] };
-type Turn = { question: string; answer: string; thinking: string; meta?: Meta; unmatched?: string[]; error?: string; done: boolean; started: number; seconds?: number; waiting?: boolean };
+type Turn = { key: string; question: string; answer: string; thinking: string; meta?: Meta; unmatched?: string[]; error?: string; done: boolean; started: number; seconds?: number; waiting?: boolean };
 
 export function Chat({ symbol }: { symbol?: string }) {
   return (
@@ -14,36 +14,67 @@ export function Chat({ symbol }: { symbol?: string }) {
   );
 }
 
+function take(turn: Turn, got: Reply) {
+  Object.assign(turn, { answer: got.answer, thinking: got.thinking, meta: got.meta ?? undefined, unmatched: got.unmatched ?? undefined,
+    error: got.error ?? undefined, waiting: got.status === "waiting", done: got.status === "done" || got.status === "failed" });
+}
+
 /** The conversation itself. With `fixed`, every question is about that one stock. */
 export function Talk({ symbol, fixed }: { symbol?: string; fixed?: boolean }) {
   const [about, setAbout] = useState(symbol ?? "");
   const [question, setQuestion] = useState("");
   const [turns, set] = useState<Turn[]>([]);
   const stop = useRef<AbortController>(null);
-  const busy = turns.length > 0 && !turns[turns.length - 1].done;
+  const [busy, setBusy] = useState(false);
+  const show = (turn: Turn) => set((all) => all.map((t) => (t.key === turn.key ? { ...turn } : t)));
+
+  /** Look every few seconds until the computer at home has finished this answer. */
+  async function follow(turn: Turn, signal: AbortSignal) {
+    while (!signal.aborted) {
+      const got = await replyTo(turn.key);
+      if (signal.aborted) break;
+      take(turn, got);
+      show(turn);
+      if (turn.done) return;
+      await new Promise((next) => setTimeout(next, 5000));
+    }
+  }
+
+  // Online, questions are kept, so the ones asked earlier come back after a refresh.
+  const kept = fixed ? about : symbol ?? "";
+  useEffect(() => {
+    if (!cloud) return;
+    const gone = new AbortController();
+    askedBefore(kept).then((found) => {
+      if (gone.signal.aborted) return;
+      const earlier = found.map((row) => {
+        const turn: Turn = { key: row.id, question: row.question, answer: "", thinking: "", done: false, started: Date.parse(row.created_at) };
+        take(turn, row);
+        if (turn.done) turn.seconds = Math.round((Date.parse(row.updated_at) - turn.started) / 1000);
+        return turn;
+      });
+      set((all) => [...earlier.filter((t) => !all.some((a) => a.key === t.key)), ...all]);
+      for (const turn of earlier) if (!turn.done) follow(turn, gone.signal).catch(() => {});
+    }).catch(() => {});                       // the box still works without the history
+    return () => gone.abort();
+  }, [kept]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
     const asked = question.trim();
     if (!asked || busy) return;
     const history = turns.filter((t) => t.answer).slice(-2).flatMap((t) => [{ role: "user", content: t.question }, { role: "assistant", content: t.answer }]);
-    const turn: Turn = { question: asked, answer: "", thinking: "", done: false, started: Date.now() };
+    const turn: Turn = { key: `new ${Date.now()}`, question: asked, answer: "", thinking: "", done: false, started: Date.now() };
     set((all) => [...all, turn]);
     setQuestion("");
-    const show = () => set((all) => [...all.slice(0, -1), { ...turn }]);
+    setBusy(true);
     stop.current = new AbortController();
     try {
       if (cloud) {
         const id = await askLater(about, asked, history);
-        turn.waiting = true;
-        show();
-        while (!stop.current.signal.aborted) {
-          await new Promise((next) => setTimeout(next, 5000));
-          const got = await replyTo(id);
-          Object.assign(turn, { answer: got.answer, thinking: got.thinking, meta: got.meta ?? undefined, unmatched: got.unmatched ?? undefined, error: got.error ?? undefined, waiting: got.status === "waiting" });
-          show();
-          if (got.status === "done" || got.status === "failed") break;
-        }
+        set((all) => all.map((t) => (t.key === turn.key ? { ...turn, key: id, waiting: true } : t)));
+        turn.key = id;
+        await follow(turn, stop.current.signal);
         if (stop.current.signal.aborted) turn.error = "Stopped watching. Your computer may still answer it.";
       } else {
       const reply = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: stop.current.signal,
@@ -64,7 +95,7 @@ export function Talk({ symbol, fixed }: { symbol?: string; fixed?: boolean }) {
           if (got.error) turn.error = got.error;
           if (got.done) turn.unmatched = got.done.unmatched;
         }
-        show();
+        show(turn);
       }
       }
     } catch (error) {
@@ -72,13 +103,14 @@ export function Talk({ symbol, fixed }: { symbol?: string; fixed?: boolean }) {
     }
     turn.done = true;
     turn.seconds = Math.round((Date.now() - turn.started) / 1000);
-    show();
+    show(turn);
+    setBusy(false);
   }
 
   return (
     <>
-        {turns.map((t, i) => (
-          <section className="card full chat" key={i}>
+        {turns.map((t) => (
+          <section className="card full chat" key={t.key}>
             <p><b>{t.question}</b></p>
             {t.thinking && <details><summary>{t.answer || t.done ? "Its working" : "Thinking…"}</summary><p className="muted said">{t.thinking}</p></details>}
             <p className="said">{t.answer || (!t.done && !t.thinking ? (t.waiting ? "Waiting for your laptop to pick this up. It must be on and awake." : "Reading your data. The first words can take a few minutes.") : "")}</p>

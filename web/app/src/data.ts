@@ -144,6 +144,16 @@ export async function askLater(symbol: string, question: string, history: unknow
   return data.id;
 }
 
+export type Asked = Reply & { id: string; question: string; created_at: string; updated_at: string };
+
+/** The latest questions about one stock (or, with no symbol, about no stock), oldest first. */
+export async function askedBefore(symbol: string): Promise<Asked[]> {
+  const all = cloud!.from("chat_questions").select("id,question,status,answer,thinking,meta,unmatched,error,created_at,updated_at");
+  const { data, error } = await (symbol ? all.eq("symbol", symbol) : all.is("symbol", null)).order("created_at", { ascending: false }).limit(5);
+  if (error) throw new Error(error.message);
+  return (data as Asked[]).reverse();
+}
+
 export async function replyTo(id: string): Promise<Reply> {
   const { data, error } = await cloud!.from("chat_questions").select("status,answer,thinking,meta,unmatched,error").eq("id", id).single();
   if (error) throw new Error(error.message);

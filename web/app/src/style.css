@@ -164,3 +164,6 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .pair { padding:12px 0; border-top:1px solid var(--grid); } .pair .head { display:flex; justify-content:space-between; align-items:center; gap:8px; } .pair p { margin:.25rem 0; font-size:.8rem; }
 .pair .bars { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; height:34px; } .pair .bars span { display:flex; align-items:flex-end; background:var(--grid); border-radius:3px; overflow:hidden; }
 .pair .bars i { display:block; width:100%; background:var(--blue); } .pair .bars i.neg { background:var(--orange); }
+.actions > .auto { flex:1 0 100%; display:flex; flex-direction:column; gap:8px; align-items:flex-start; } .auto > p { margin:0; text-align:left; } .auto > button { align-self:stretch; }
+.auto > label { display:flex; flex-direction:row; align-items:center; gap:10px; margin:0; } .auto input { width:7em; margin:0; }
+@media (min-width:760px) { .card.wide > .actions > .auto, .card.full > .actions > .auto { flex:1 0 100%; } .card.wide .auto > button, .card.full .auto > button { align-self:flex-start; min-width:240px; } }

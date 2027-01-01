@@ -44,13 +44,16 @@ function Earnings() {
 }
 
 /** Approve a pick: it is fake bought by your computer when the price reaches the entry. */
+const LIMIT = 50000; // 10% of the fake account in one stock
 function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: string; entry: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
   const [said, say] = useState("");
   const [sent, setSent] = useState(false);
   const { cancel } = useCancels();
   const { live } = useLive();
   const price_ = live?.prices[symbol]?.last ?? now ?? entry;
-  const shares = Math.max(1, Math.min(qty || Infinity, Math.floor(50000 / entry)));
+  const [typed, setTyped] = useState<number>();
+  const shares = typed ?? Math.max(1, Math.min(qty || Infinity, Math.floor(LIMIT / entry)));
+  const cost = shares * entry;
   const when = intraday || price_ < entry ? "above" : "below";
   const approve = () => {
     say("Sending…");
@@ -61,7 +64,12 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
   return (
     <>
       {sent ? <button onClick={() => { cancel(symbol); setSent(false); say("Cancelled. It will not be bought."); }}>Cancel this auto-buy</button>
-        : <button className="approve" disabled={said === "Sending…"} onClick={approve}>Auto-buy at {price(entry)}</button>}
+        : <div className="auto write">
+          <label>Shares <input type="number" min={1} value={shares} onChange={(e) => setTyped(Math.max(1, Math.floor(Number(e.target.value))))} /></label>
+          <p>Invests about <b>{rupees(cost)}</b>{stop && stop < entry ? <span className="muted"> · about {rupees(shares * (entry - stop))} lost if the stop is hit</span> : null}</p>
+          {cost > LIMIT && <p className="notice">Over the {rupees(LIMIT)} limit for one stock, so this order would be cancelled.</p>}
+          <button className="approve" disabled={said === "Sending…"} onClick={approve}>Auto-buy {shares} at {price(entry)}</button>
+        </div>}
       {said && <p role="status" className="muted">{said}</p>}
     </>
   );
@@ -103,7 +111,7 @@ function Actions({ chart, ...pick }: { chart?: boolean; symbol: string; entry?: 
       {off && <p className="muted">Cancelled. It will not be bought.</p>}
       {chart && <a className="button ghost" href={`#stock/${encodeURIComponent(pick.symbol)}`}>Chart and analysis</a>}
       {held ? <SellButton symbol={pick.symbol} />
-        : waiting && !off ? <button onClick={() => cancel(pick.symbol)}>Cancel buy{waiting.entry ? ` at ${price(waiting.entry)}` : ""}</button>
+        : waiting && !off ? <button onClick={() => cancel(pick.symbol)}>Cancel buy{waiting.qty ? ` of ${waiting.qty}` : ""}{waiting.entry ? ` at ${price(waiting.entry)} (about ${rupees((waiting.qty ?? 0) * waiting.entry)})` : ""}</button>
           : pick.entry ? <AutoBuy {...pick} entry={pick.entry} /> : null}
     </div>
   );
@@ -348,7 +356,7 @@ export function Desks() {
               {i.levels?.pattern && <p>Pattern: <PatternName name={i.levels.pattern} /></p>}
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
               {i.levels ? <dl><div><dt>Swing entry</dt><dd>{price(i.levels.entry)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.levels.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.levels.target)}</dd></div></dl> : i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
-              {i.qty != null && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
+              {i.qty != null && !i.levels && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
               {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average {gain(i.ev)}. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}
               {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}
               {i.unchecked.length > 0 && <p className="muted">Not checked: {i.unchecked.join(", ")}</p>}

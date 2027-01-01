@@ -1,6 +1,6 @@
 import json
 
-from engine import chat, cli, config
+from engine import chat, chat_online, cli, config
 from engine.backtest import stall
 from engine.strategies import lines
 
@@ -96,5 +96,25 @@ def test_a_broken_out_pattern_gives_a_target_level(monkeypatch):
 def test_opened_pages_are_built_soon_after_they_are_asked_for():
     ticks, lists, built = iter(range(0, 1000, 20)), [set(), {"a"}, {"a"}, {"a", "b"}], []
     cli.watch_opened(print, asked=lambda: lists.pop(0) if lists else set(), build=lambda now, say: built.append(1) or True,
-                     seconds=100, sleep=lambda s: None, clock=lambda: next(ticks))
+                     seconds=100, sleep=lambda s: None, clock=lambda: next(ticks), talk=lambda say: None)
     assert len(built) == 2
+
+
+def test_a_question_from_the_online_app_is_answered_and_saved(tmp_path):
+    sample(tmp_path)
+    rows, saved = [{"id": "q1"}], []
+
+    def request(method, path, body=None, prefer=""):
+        if method == "GET":
+            found, rows[:] = list(rows), []
+            return found
+        if "status=eq.waiting" in path:
+            return [{"id": "q1", "symbol": "ABCD", "question": "How is it?", "history": []}]
+        saved.append(body)
+
+    def model(settings, messages):
+        yield "thinking", "hm"
+        yield "text", "It closed at 101.5."
+
+    assert chat_online.waiting(tmp_path, say=lambda t: None, request=request, model=model, build=lambda d, s: None) == 1
+    assert saved[-1]["status"] == "done" and saved[-1]["answer"] == "It closed at 101.5." and saved[-1]["unmatched"] == []

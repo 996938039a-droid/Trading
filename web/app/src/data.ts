@@ -134,3 +134,18 @@ export type Live = {
   as_of: string; date: string; prices: Record<string, { last: number; open: number; high: number; low: number; prev?: number }>;
   mine: { cash: number; value: number; charges?: number; holdings: { symbol: string; qty: number; entry: number; last: number; stop: number; day?: string; pnl: number }[]; requests: { symbol: string; side: string; qty: number | null; status: string; note: string; created_at: string; entry?: number | null }[] };
 };
+
+export type Reply = { status: "waiting" | "answering" | "done" | "failed"; answer: string; thinking: string; meta?: any; unmatched?: string[]; error?: string };
+
+/** Online, a question is left for the computer at home, which answers it with its own model. */
+export async function askLater(symbol: string, question: string, history: unknown[]): Promise<string> {
+  const { data, error } = await cloud!.from("chat_questions").insert({ symbol: symbol || null, question, history }).select("id").single();
+  if (error) throw new Error(error.message);
+  return data.id;
+}
+
+export async function replyTo(id: string): Promise<Reply> {
+  const { data, error } = await cloud!.from("chat_questions").select("status,answer,thinking,meta,unmatched,error").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  return data as Reply;
+}

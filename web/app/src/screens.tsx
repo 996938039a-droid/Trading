@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live, doc, onThisComputer } from "./data.ts";
+import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live, doc } from "./data.ts";
 import { Talk } from "./chat.tsx";
 import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, Spark, type Level, type Shape } from "./charts.tsx";
 import { walk } from "./sim.ts";
@@ -884,8 +884,7 @@ function StockView({ s, days, setDays, inBuy }: { s: Any; days: number; setDays:
         <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
         <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
         <Watched symbol={s.symbol} />
-        {onThisComputer ? <div className="full stack"><h2>Ask about {s.symbol}</h2><div className="grid"><Talk key={s.symbol} symbol={s.symbol} fixed /></div></div>
-          : <Card title={`Ask about ${s.symbol}`}><p className="muted">The chat runs on your laptop. Open the app there, at 127.0.0.1:8765, to use it.</p></Card>}
+        <div className="full stack"><h2>Ask about {s.symbol}</h2><div className="grid"><Talk key={s.symbol} symbol={s.symbol} fixed /></div></div>
         <Card title="Your note (this does not buy anything)"><Decide symbol={s.symbol} /></Card>
       </div>
     </>

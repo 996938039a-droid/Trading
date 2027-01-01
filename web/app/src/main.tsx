@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { cloud, isOwner, onThisComputer } from "./data.ts";
+import { cloud, isOwner } from "./data.ts";
 import { Chat } from "./chat.tsx";
 import { Buy, Desks, Health, IndustryList, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Strategies, Today, Pairs } from "./screens.tsx";
 import "./style.css";
@@ -16,7 +16,7 @@ const ICONS: Record<string, string> = {
 };
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Ideas"], ["portfolio", "Portfolio"], ["buy", "Buy a stock"], ["journal", "Journal"], ...(onThisComputer ? [["chat", "Chat"]] : []), ["pairs", "Pairs"],
+const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Ideas"], ["portfolio", "Portfolio"], ["buy", "Buy a stock"], ["journal", "Journal"], ["chat", "Chat"], ["pairs", "Pairs"],
   ["macro", "Macro and news"], ["scenario", "Scenario lab"], ["performance", "Performance"], ["health", "Reports and data"], ["settings", "Settings"]];
 
 function route() {
@@ -39,7 +39,7 @@ function App() {
   const [owner, setOwner] = useState(true);
   useEffect(() => { isOwner().then(setOwner, () => undefined); }, []);
   const screen = page === "stock" && arg ? <Stock symbol={arg} /> : page === "scenario" ? <Scenario symbol={arg} />
-    : page === "chat" && onThisComputer ? <Chat symbol={arg} /> : page === "pairs" ? <Pairs /> : page === "industry" ? <IndustryList name={arg} /> : page === "strategies" ? <Strategies name={arg} /> : page === "buy" ? <Buy key={arg ?? ""} pick={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
+    : page === "chat" ? <Chat symbol={arg} /> : page === "pairs" ? <Pairs /> : page === "industry" ? <IndustryList name={arg} /> : page === "strategies" ? <Strategies name={arg} /> : page === "buy" ? <Buy key={arg ?? ""} pick={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
     : page === "macro" ? <Macro /> : page === "performance" ? <Performance /> : page === "health" ? <Health />
     : page === "settings" ? <Settings /> : <Today />;
   return (

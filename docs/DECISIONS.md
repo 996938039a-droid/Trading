@@ -372,3 +372,10 @@ trees add anything). Each year is predicted by a model trained only on earlier y
 Traded monthly like momentum, with and without the market switch, after costs. A version passes only if it meets the
 dashboard's pass mark (`daily.judge`) AND beats plain momentum in both periods. Four versions are tried, so one lucky
 pass is possible. Delisted companies are missing from the prices, which flatters every version. Nothing trades on it.
+
+## Chat in the online app (1 January 2027, owner's request)
+
+The model stays on the owner's computer. The online app writes a question to the private Supabase table
+`chat_questions` (owner only; viewers cannot read it), the 15-minute task's 20-second watch picks it up, and the answer
+is written back as it grows. It needs the computer on and awake. Questions and answers, which can mention holdings,
+are now stored in that private database.

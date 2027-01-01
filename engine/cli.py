@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import sys
+import threading
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import duckdb
 
 from engine import __version__, live, config
+from engine import chat_online
 from engine.backtest import charges as charge_check, experiments, report as backtest_report
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
@@ -124,14 +126,20 @@ def take_from_app(store: Store, say) -> None:
 WATCH_SECONDS, LOOK_EVERY = 14 * 60, 20
 
 
-def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, sleep=time.sleep, clock=time.monotonic) -> None:
+def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, sleep=time.sleep, clock=time.monotonic,
+                 talk=None) -> None:
     """Until the report reader runs again, build a page within seconds of it being opened in the app.
 
     Only the online list is read each time; the database is opened when there is something new on it.
     """
     asked, build = asked or cloud.chart_requests, build or build_opened
     built, until = set(), clock() + seconds
+    talk, answering = talk or answer_questions, None
     while clock() < until:
+        # a model can take many minutes, so it answers beside this loop, not inside it
+        if answering is None or not answering.is_alive():
+            answering = threading.Thread(target=talk, args=(say,))
+            answering.start()
         try:
             found = asked() - built
         except (cloud.CloudError, ValueError, KeyError):
@@ -139,6 +147,14 @@ def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, slee
         if found and build(datetime.now(IST), say):
             built |= found
         sleep(LOOK_EVERY)
+
+
+def answer_questions(say) -> None:
+    """Questions asked in the online app's chat, answered by the model on this computer."""
+    try:
+        chat_online.waiting(DATA_DIR, say=say)
+    except Exception as error:                     # the pages must go on being built
+        say(f"Chat not answered: {error}")
 
 
 def build_opened(now: datetime, say) -> bool:

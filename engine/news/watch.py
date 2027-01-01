@@ -17,12 +17,14 @@ from pathlib import Path
 import yaml
 
 from engine.alerts import telegram
+from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.news import reading
 
 SETTINGS = Path(__file__).resolve().parents[2] / "config" / "watch.yaml"
 LIMIT = 3_000_000
 _LAST: dict = {}
+ENDINGS = r"(?:s|es|d|ed|ing|er|ers|ment|ation|fy\d+)?"
 NOT_NAMES = {"limited", "ltd", "india", "industries", "the", "co", "company", "corporation", "corp", "of"}
 
 
@@ -55,7 +57,8 @@ def items(body: bytes) -> list[dict]:
             try:
                 at = datetime.fromisoformat(when.replace("Z", "+00:00"))
             except ValueError:
-                at = None
+                day = re.match(r"(\d{1,2} [A-Za-z]{3}),? (\d{4})", when)      # SEBI gives only a day
+                at = datetime.strptime(" ".join(day.groups()), "%d %b %Y").replace(tzinfo=IST) if day else None
         if title and link.startswith("https://"):
             out.append({"title": " ".join(title.split())[:250], "url": link, "at": at if at and at.tzinfo else None})
     return out
@@ -81,9 +84,12 @@ def followed(store: Store, data_dir: Path) -> dict:
             found |= {i["symbol"] for k in keys for i in data.get(k, [])}
         except (OSError, ValueError, KeyError):
             pass
-    names = dict(store.query("select symbol, name from companies"))
+    names, only = dict(store.query("select symbol, name from companies")), settings()["only_as"]
     out = {}
     for symbol in found:
+        if symbol in only:
+            out[symbol] = [re.compile(rf"\b{re.escape(words)}\b", re.I) for words in only[symbol]]
+            continue
         patterns = []
         name = short_name(names.get(symbol) or "")
         if len(name) >= 5 and name.upper() != symbol:
@@ -95,7 +101,8 @@ def followed(store: Store, data_dir: Path) -> dict:
 
 
 def matched(title: str, words: list[str]) -> list[str]:
-    return [w for w in words if re.search(rf"\b{re.escape(w)}", title, re.I)]
+    """Whole words and their usual endings, so "ban" is not found in "bank" or "repo" in "reports"."""
+    return [w for w in words if re.search(rf"\b{re.escape(w)}{ENDINGS}\b", title, re.I)]
 
 
 def rate(title: str, symbol: str, ask=reading.ask) -> str | None:
@@ -141,10 +148,10 @@ def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100
                 if not (urgent or topics) or store.query("select 1 from watch_items where id = ?", key):
                     continue
                 view = None
-                if urgent and now - at <= timedelta(days=1):
+                if urgent and entry["at"] and now - at <= timedelta(days=1):    # never for an undated one
                     used = store.query("select count(*) from watch_items where view is not null and seen_at >= ?",
                                        utc(now - timedelta(days=1)))[0][0]
-                    if symbol in held and used < c["claude_ratings_per_day"]:
+                    if ask and symbol in held and used < c["claude_ratings_per_day"]:
                         view = rate(entry["title"], symbol, ask)
                     telegram.once(store, f"watch-{key}", f"News on {symbol} (unchecked headline): {entry['title']}"
                                   + (f" Claude's reading, {view}" if view else ""), now, say=say, path=f"stock/{symbol}")

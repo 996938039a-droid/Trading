@@ -37,3 +37,18 @@ def test_a_feed_that_defines_entities_is_refused():
     except ValueError:
         return
     raise AssertionError("read it")
+
+
+def test_words_are_whole_and_an_undated_item_never_alerts(monkeypatch, tmp_path):
+    assert watch.matched("HDFC Bank reports growth", ["ban", "repo"]) == []
+    assert watch.matched("SEBI bans broker; auditor resigns; Q3FY27 profit", ["ban", "auditor resign", "q3"]) == ["ban", "auditor resign", "q3"]
+    dated = watch.items(b"<rss><item><title>A</title><link>https://a.in</link><pubDate>01 Jan, 2027 +0530</pubDate></item></rss>")
+    assert dated[0]["at"] == datetime(2027, 1, 1, tzinfo=IST)
+    store = Store()
+    store.put("paper_positions", [{"desk": "mine", "symbol": s, "day": NOW.date(), "qty": 1} for s in ("ACME", "BSE")])
+    sent = []
+    monkeypatch.setattr(watch, "_LAST", {})
+    monkeypatch.setattr(watch.telegram, "send", lambda text, **k: sent.append(text) or True)
+    feed = (b"<rss><item><title>ACME fraud case</title><link>https://a.in/1</link></item>"
+            b"<item><title>SEBI order on deals at BSE</title><link>https://a.in/2</link></item></rss>")
+    assert watch.poll(store, tmp_path, NOW, say=lambda s: None, most=1, get=lambda url: feed, ask=None) == 1 and not sent

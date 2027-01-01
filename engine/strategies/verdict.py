@@ -19,6 +19,16 @@ def lean(found: list[dict]) -> int:
     return (2 if broke else 1) * (1 if sides == {"up"} else -1)
 
 
+def volume_sign(rows: list, times: float) -> int:
+    """+1 or -1 when the last day rose or fell on heavy volume."""
+    if len(rows) < 21:
+        return 0
+    usual = sum(r[5] or 0 for r in rows[-21:-1]) / 20
+    if not usual or (rows[-1][5] or 0) < times * usual or rows[-1][4] == rows[-2][4]:
+        return 0
+    return 1 if rows[-1][4] > rows[-2][4] else -1
+
+
 def read(rows: list, today, nifty: list, config: dict, weekly: list | None = None) -> list[tuple[int, str]]:
     """(points, reason) from daily rows [date, open, high, low, close, volume] ending on `today`.
 
@@ -55,6 +65,8 @@ def read(rows: list, today, nifty: list, config: dict, weekly: list | None = Non
         add(points["above_envelope"], "Above the top envelope line: stretched, and swing buys here did worse on past prices")
     elif "above the top Bollinger band" in names:
         add(points["above_bollinger"], "Above the top Bollinger band: stretched")
+    heavy = volume_sign(rows, config["strategies"]["verdict"]["volume_times"])
+    add(points["volume"] * heavy, f"Heavy volume on a {'rising' if heavy > 0 else 'falling'} day")
     weeks = shapes.weeks(rows[-650:], today) if weekly is None else weekly
     if len(weeks) > 15:
         w_high, w_low, w_close = ([r[k] for r in weeks] for k in (2, 3, 4))

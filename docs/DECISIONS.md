@@ -347,3 +347,11 @@ Per year after costs, 2011-2018 and 2019-2026: Nifty +7.4 and +11.1; current swi
   Qwen3-8B). Its authors report 74.6 on nine finance benchmarks against 61.4 for Fin-R1 (arXiv 2603.07223). It is
   trained on finance exam questions, sentiment and calculations from filings, not on predicting prices or on Indian
   market data. To be tried on real questions from the owner's data before it is settled.
+
+## Testing each signal and weighting it (1 January 2027, owner's request)
+
+`engine/backtest/weights.py`, rule written before the first run: a signal is judged by the next 20 sessions against the
+other stocks that day. Gap of 1.0% or more gets two points, 0.4% one point, and nothing if the gap is under two
+standard errors (monthly figures). Weights come from 2011-2018 only and are checked on 2019-2026. Volume (a day at 1.5
+times the 20-day average volume, up or down) is tested with the other eight and has no weight in the live signal until
+then. Buy/Avoid and Hold/Exit are reported separately. Merging with stock picking is left for later.

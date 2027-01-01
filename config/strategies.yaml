@@ -151,6 +151,8 @@ verdict:
     news: 1                  # only on the stock page: past news cannot be tested
     above_envelope: -2       # close above the top envelope line: skipping these did better on past prices
     above_bollinger: -1      # above the top Bollinger band only: skipping these lost less
+    volume: 0                # up or down day on heavy volume: no weight until tested
+  volume_times: 1.5          # heavy: this many times the 20-day average
   buy_at_least: 4
   avoid_at_most: -2
   exit_at_most: -3
@@ -175,3 +177,9 @@ stall:                             # where a rising stock may pause. Written bef
   after_days: 10
   break_atr: 1.0                   # through: a close this far past it. turned back: a fall this far below it
   beats_chance_by_pct: 5           # in both test periods, before we say it means anything
+
+weights:                           # engine/backtest/weights.py. Written before the first run.
+  hold_sessions: 20                # what a signal is judged by: the next 20 sessions against the other stocks
+  two_points_pct: 1.0              # gap between up and down (or with and without) for two points
+  one_point_pct: 0.4               # for one point
+  standard_errors: 2               # a smaller gap than this many standard errors counts as nothing

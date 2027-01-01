@@ -21,6 +21,10 @@ SYSTEM = """You answer a beginner investor's questions about Indian (NSE) stocks
 Everything you know about their stocks, money and the market today is in the DATA below. Your training is old.
 Rules:
 - Quote figures exactly as the DATA gives them. Never invent, estimate or recall a price, level or percentage.
+- Do no sums of your own. Profit or loss at the target and stop is already worked out in the DATA.
+- "Your own trade" is the person's. The automatic accounts are separate practice accounts: never call their trades yours.
+- For one stock, give its combined signal: "held" if they hold it, "new" if they do not.
+- Strength and momentum are scores, not price changes.
 - If the DATA does not have something, say it is not in the data.
 - You cannot predict prices. Say what the data shows and what is uncertain.
 - The past tests in the DATA matter: if a signal lost money when tested, say so when you mention it.
@@ -91,6 +95,13 @@ def find_symbol(question: str, rows: list) -> str | None:
     return None
 
 
+def at_exits(h: dict) -> dict:
+    """Worked out here, because the model gets sums wrong."""
+    if not (h.get("qty") and h.get("entry")):
+        return {}
+    return {f"result_if_{name}_hit_before_charges": round(h["qty"] * (h[name] - h["entry"]), 2) for name in ("target", "stop") if h.get(name)}
+
+
 def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
     """(title, text) in order of importance. None means there is nothing stored to send."""
     docs = data / "publish"
@@ -99,10 +110,12 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
     live, industries = read(docs, "live") or {}, read(docs, "industries") or {}
     pairs, today = read(docs, "pairs") or {}, read(docs, "today") or {}
     now = (live.get("prices") or {}).get(symbol)
-    mine = []
+    mine, others = [], []
     for desk in portfolio.get("desks", []):
-        mine += [{"account": desk["desk"], "holds": h} for h in desk.get("holdings", []) if h["symbol"] == symbol]
-        mine += [{"account": desk["desk"], "waiting_order": w} for w in desk.get("waiting", []) if w.get("symbol") == symbol]
+        rows = mine if desk["desk"] == "mine" else others
+        label = {} if desk["desk"] == "mine" else {"automatic_account": desk["desk"]}
+        rows += [label | {"holds": h | at_exits(h)} for h in desk.get("holdings", []) if h["symbol"] == symbol]
+        rows += [label | {"waiting_order": w} for w in desk.get("waiting", []) if w.get("symbol") == symbol]
     mine += [{"fake_order": r} for r in (read(data, "fake_orders") or [])[:200] if r.get("symbol") == symbol][:10]
     mine += [{"my_plan": r} for r in (read(data, "my_plans") or []) if r.get("symbol") == symbol][:3]
     mine += [{"journal": r} for r in (read(data, "journal") or []) if r.get("symbol") == symbol][:10]
@@ -122,7 +135,8 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
         ("Live price", part(now and now | {"read_at": live.get("as_of")})),
         ("Last close and summary", part(head and head | {"last_close": page["bars"][-1][4] if page.get("bars") else None,
                                                         "close_date": page["bars"][-1][0] if page.get("bars") else None})),
-        ("Your holdings, orders, plan and notes", part(mine) or "you have none in this stock"),
+        ("Your own trade, orders, plan and notes", part(mine) or "you have none in this stock"),
+        ("The automatic practice accounts' trades in it, not yours", part(others)),
         ("Combined signal", part(page.get("verdict"))),
         ("Swing entry, stop and target from the chart", part(page.get("chart_levels"))),
         ("Bollinger bands and envelope", part(page.get("band_signals"))),
@@ -154,8 +168,10 @@ def general_sections(data: Path) -> list[tuple[str, str | None]]:
     macro, live = read(docs, "macro") or {}, read(docs, "live") or {}
     strategies = read(docs, "strategies")
     watched = (read(docs, "watch") or {}).get("items", [])
-    desks = [{k: d.get(k) for k in ("desk", "value", "start", "cash", "charges", "halted", "holdings", "waiting", "sectors")}
-             for d in portfolio.get("desks", [])]
+    desks = [{"account": "your own" if d["desk"] == "mine" else f"automatic, not yours: {d['desk']}"}
+             | {k: d.get(k) for k in ("value", "start", "cash", "charges", "halted", "waiting", "sectors")}
+             | {"holdings": [h | at_exits(h) for h in d.get("holdings") or []]}
+             for d in sorted(portfolio.get("desks", []), key=lambda d: d["desk"] != "mine")]
     part = lambda value: compact(value) if value not in (None, [], {}) else None
     return [
         ("Your live account", part(live.get("mine") and live["mine"] | {"read_at": live.get("as_of")})),
@@ -285,6 +301,23 @@ def ask(config: dict, messages: list, opener=urllib.request.urlopen):
                     yield ("thinking" if thinking else "text"), bit
 
 
+def untagged(pieces):
+    """Drop the <answer> marks this model puts round its answer. They arrive in several pieces."""
+    held = ""
+    for kind, piece in pieces:
+        if kind != "text":
+            yield kind, piece
+            continue
+        held = re.sub(r"</?answer>\n?", "", held + piece)
+        start = held.rfind("<")
+        keep = start if start >= 0 and any(tag.startswith(held[start:]) for tag in ("<answer>", "</answer>")) else len(held)
+        if held[:keep]:
+            yield "text", held[:keep]
+        held = held[keep:]
+    if held:
+        yield "text", held
+
+
 def answer(data: Path, body: dict, config: dict | None = None, model=ask):
     """Every message for one question, as dictionaries to send to the page."""
     config = config or settings()
@@ -297,7 +330,7 @@ def answer(data: Path, body: dict, config: dict | None = None, model=ask):
                 {"role": "user", "content": question}]
     written = []
     try:
-        for kind, piece in model(config, messages):
+        for kind, piece in untagged(model(config, messages)):
             if kind == "text":
                 written.append(piece)
             yield {kind: piece}

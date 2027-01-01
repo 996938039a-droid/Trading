@@ -126,3 +126,21 @@ def test_a_question_from_the_online_app_is_answered_and_saved(tmp_path):
 
     assert chat_online.waiting(tmp_path, say=lambda t: None, request=request, model=model, build=lambda d, s: None) == 1
     assert saved[-1]["status"] == "done" and saved[-1]["answer"] == "It closed at 101.5." and saved[-1]["unmatched"] == []
+
+
+def test_chat_keeps_your_trade_apart_from_the_automatic_accounts(tmp_path):
+    sample(tmp_path)
+    held = {"symbol": "ABCD", "qty": 10, "entry": 100.0, "stop": 95.0, "target": 112.5}
+    put(tmp_path / "publish", "portfolio", {"desks": [{"desk": "current", "holdings": [held | {"entry": 90.0}]},
+                                                      {"desk": "mine", "holdings": [held]}]})
+    data = chat.assemble(tmp_path, "ABCD?", None, chat.settings())["data"]
+    yours, others = data.split("## Your own trade")[1].split("## The automatic practice accounts")
+    assert "result_if_target_hit_before_charges: 125" in yours and "result_if_stop_hit_before_charges: -50" in yours
+    assert "automatic_account: current" in others and "automatic_account" not in yours
+    general = chat.assemble(tmp_path, "How am I doing?", None, chat.settings())["data"]
+    assert general.index("account: your own") < general.index("account: automatic, not yours: current")
+
+
+def test_answer_marks_are_dropped_even_in_pieces():
+    pieces = [("thinking", "<answer>?"), ("text", "<"), ("text", "answer"), ("text", ">\nUp 5 "), ("text", "< 6. </ans"), ("text", "wer>")]
+    assert "".join(p for k, p in chat.untagged(pieces) if k == "text") == "Up 5 < 6. "

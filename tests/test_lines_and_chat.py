@@ -176,3 +176,16 @@ def test_chat_measures_pause_levels_from_the_newest_price():
                                                                   {"kind": "round number", "price": 110.0, "past": past}]}, 104.0)
     assert "envelope 101: already passed" in text and "round number 110: 5.77% above the newest price" in text
     assert "reached 91% of the time" in text and "no better than chance" in text
+
+
+def test_the_thinking_step_is_off_unless_asked_for(tmp_path):
+    sample(tmp_path)
+    asked = []
+
+    def model(settings, messages):
+        asked.append(messages[-1]["content"])
+        yield "text", "ok"
+
+    for on in (False, True):
+        list(chat.answer(tmp_path, {"question": "ABCD?"}, chat.settings() | {"thinking": on}, model))
+    assert asked == ["ABCD? /no_think", "ABCD?"]

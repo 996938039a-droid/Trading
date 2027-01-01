@@ -463,7 +463,7 @@ def answer(data: Path, body: dict, config: dict | None = None, model=ask):
     found = assemble(data, question, body.get("symbol"), config, history)
     yield {"meta": {k: found[k] for k in ("symbol", "included", "cut", "left_out", "missing")}}
     messages = [{"role": "system", "content": f"{SYSTEM}\n\nDATA\n{found['data']}"}, *history,
-                {"role": "user", "content": question}]
+                {"role": "user", "content": question if config.get("thinking") else f"{question} /no_think"}]
     written = []
     try:
         for kind, piece in untagged(model(config, messages)):

@@ -385,3 +385,6 @@ flow, Aroon, channels, band width, Ichimoku lines, volume-weighted price, beta a
 the factors uses the years before 2019 only and chooses nothing. Factors that move together (0.9 or more) are dropped
 for ridge only, judged on each year's training data; boosted trees keep all of them, as repeated factors do them little
 harm.
+
+The chat's thinking step is off (`config/chat.yaml`). One comparison on the same question and data: 32 minutes with it
+against about 18 without (worked out for a fresh start), with no worse an answer. One question is thin evidence.

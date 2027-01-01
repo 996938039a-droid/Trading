@@ -471,6 +471,7 @@ export function Buy({ pick }: { pick?: string }) {
         {found.length > 0 && <Card>{found.map((r: Any) => <a className="row" key={r[0]} href={`#buy/${encodeURIComponent(r[0])}`} onClick={() => setFind("")}><span><b>{r[0]}</b> <span className="muted">{r[1]}</span></span><span>{price(r[2])}</span></a>)}</Card>}
         {find.length >= 2 && !found.length && <p className="muted">No stock matches.</p>}
         {row && <AnyStock key={pick} symbol={row[0]} close={row[2]} stop={Number(stop) || undefined} target={Number(target) || undefined} />}
+        {row && <Stock key={row[0]} symbol={row[0]} inBuy />}
       </>
     );
   }}</Page>;
@@ -485,7 +486,7 @@ function AnyStock({ symbol, close, stop, target }: { symbol: string; close: numb
   const plan = given ? { symbol, stop: Number(exits.stop), target: Number(exits.target), qty: Math.max(1, Math.floor(50000 / at)) } : undefined;
   return (
     <div className="grid">
-      <Card title="Price"><p className="big">₹{price(at)}</p><p className="muted">{q ? `${fresh ? "Live" : "Last seen"} at ${live!.as_of.slice(11, 19)}. Last close ${price(close)}.` : "Last close. The live price is read once you ask to buy, in market hours."}</p><p><a href={`#stock/${encodeURIComponent(symbol)}`}>Candle chart, if this stock has one</a></p></Card>
+      <Card title="Price"><p className="big">₹{price(at)}</p><p className="muted">{q ? `${fresh ? "Live" : "Last seen"} at ${live!.as_of.slice(11, 19)}. Last close ${price(close)}.` : "Last close. The live price is read once you ask to buy, in market hours."}</p><p className="muted">The combined signal, charts and reasons are below. News and red flags are searched daily only for shortlisted, held and waiting stocks, so for others they show as not checked.</p></Card>
       <Card title="Stop and target (optional)">
         <label>Stop price<input type="number" value={exits.stop} onChange={(e) => set({ ...exits, stop: e.target.value })} /></label>
         <label>Target price<input type="number" value={exits.target} onChange={(e) => set({ ...exits, target: e.target.value })} /></label>
@@ -543,7 +544,7 @@ function IntradayIdeas() {
   );
 }
 
-export function Stock({ symbol }: { symbol: string }) {
+export function Stock({ symbol, inBuy }: { symbol: string; inBuy?: boolean }) {
   const { fresh } = useLive();
   // opening a stock asks your computer for its candles of today
   useEffect(() => { if (fresh) fakeOrder({ symbol, side: "chart" }).catch(() => undefined); }, [symbol, fresh]);
@@ -555,7 +556,7 @@ export function Stock({ symbol }: { symbol: string }) {
     const read = () => doc<Any>(`stock_${symbol}`).then((d) => on && set(d), () => {
       if (sent || !on) return;
       sent = true;   // ask the computer to build this page
-      fakeOrder({ symbol, side: "chart" }).then(() => on && setAsked("Building the chart and analysis. It takes under a minute while your computer is sending live prices."), (e: Error) => on && setAsked(e.message));
+      fakeOrder({ symbol, side: "chart" }).then(() => on && setAsked("Building the chart and analysis. Your computer does it in about a minute in market hours, and within about 15 minutes at other times, if it is on."), (e: Error) => on && setAsked(e.message));
     });
     read();
     const timer = setInterval(read, 6_000);
@@ -566,7 +567,7 @@ export function Stock({ symbol }: { symbol: string }) {
       <Entries symbol={symbol} swing={page?.chart_levels?.entry} />
       <IntradayChart symbol={symbol} />
       <Buys symbol={symbol} />
-      {page ? <StockView s={page} days={days} setDays={setDays} /> : <><p className="notice">{asked || "Loading…"}</p>{asked && <Buy pick={symbol} />}</>}
+      {page ? <StockView s={page} days={days} setDays={setDays} inBuy={inBuy} /> : <><p className="notice">{asked || "Loading…"}</p>{asked && !inBuy && <Buy pick={symbol} />}</>}
     </>
   );
 }
@@ -754,7 +755,7 @@ function Verdict({ s }: { s: Any }) {
   );
 }
 
-function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: number) => void }) {
+function StockView({ s, days, setDays, inBuy }: { s: Any; days: number; setDays: (d: number) => void; inBuy?: boolean }) {
   const { data: saved } = useLoad(plans, "plans");
   const { live, fresh } = useLive();
   const q = live?.prices[s.symbol];
@@ -799,7 +800,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
           {week && <p className="muted">Weekly patterns use finished weeks only.</p>}
           <Patterns shapes={week ? week.shapes : shapes} candles={week ? undefined : signals} pick={setFocus} />
         </Card>
-        <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
+        {!inBuy && <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>}
         {chart && <Card title="Swing levels (days to weeks)">
           <dl><div><dt>Buy above</dt><dd>{price(chart.entry)}</dd></div><div><dt>Stop</dt><dd>{price(chart.stop)}</dd></div><div><dt>Target</dt><dd>{price(chart.target)}</dd></div></dl>
           <ul className="facts"><li><b>Entry:</b> {chart.entry_why}.</li><li><b>Stop:</b> {chart.stop_why}.</li><li><b>Target:</b> {chart.target_why}.</li></ul>

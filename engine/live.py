@@ -173,6 +173,15 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
         say(f"  today's candles for {', '.join(wanted)} failed: {error}")
 
 
+def build_asked(store: Store, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
+    """Outside market hours: build the stock pages you opened in the app."""
+    cloud.pull_orders(store, say=say)
+    for _ in range(5):               # a few at a time, so one bad symbol cannot loop for ever
+        if not store.query("select count(*) from paper_requests where side = 'chart' and status = 'waiting'")[0][0]:
+            return
+        chart_pages(store, config, data_dir, now, say=say, request=request)
+
+
 def news_page(store: Store, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
     """Put newly saved news on the Macro and news screen without rebuilding everything."""
     try:

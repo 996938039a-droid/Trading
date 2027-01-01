@@ -120,6 +120,20 @@ def take_from_app(store: Store, say) -> None:
     reading.apply(store, config.load(), datetime.now(IST), say=say)
 
 
+def build_opened(now: datetime, say) -> None:
+    """Build the stock pages opened in the app, when nothing else is using the database."""
+    try:
+        pages = Store(DATA_DIR / "market.duckdb")
+    except duckdb.IOException:
+        return                                     # live prices hold it and build the pages themselves
+    try:
+        live.build_asked(pages, config.load(), DATA_DIR, now, say=say)
+    except Exception as error:                     # never fail the report reader over a page
+        say(f"Opened pages not built: {error}")
+    finally:
+        pages.db.close()
+
+
 def read_reports(store: Store | None, now: datetime, say) -> int:
     """Read newly uploaded reports. The database is opened only afterwards, and only if nobody else has it."""
     loaded = config.load()
@@ -238,7 +252,9 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
                 return 1
             args.command, now, alerting = "daily", datetime.now(IST), True
         if args.command == "reports" and args.step == "read":
-            return read_reports(store, now, say)
+            code = read_reports(store, now, say)
+            build_opened(now, say)                 # this task runs every 15 minutes
+            return code
         if args.command == "collect" and store is None:
             try:
                 store = opened = Store(DATA_DIR / "market.duckdb")

@@ -299,3 +299,17 @@ def test_a_same_day_round_trip_is_charged_at_intraday_rates_and_old_ones_are_cor
     store.query("update paper_accounts set cash = cash - ?", extra)
     assert manual.restate_charges(store, CONFIG) == 1 and manual.restate_charges(store, CONFIG) == 0
     assert abs(broker.account(store, "mine", CONFIG)["cash"] - cash) < 0.01
+
+
+def test_opened_pages_are_built_outside_market_hours(monkeypatch, tmp_path):
+    from engine import live
+
+    store = Store()
+    market(store)
+    manual.add(store, [request("c1", "chart", at(D2, 18))])
+    built = []
+    monkeypatch.setattr(live.cloud, "pull_orders", lambda *a, **k: None)
+    monkeypatch.setattr(live.documents, "analyse", lambda s, c, wanted, *a: (built.extend(wanted) or {}, None))
+    live.build_asked(store, CONFIG, tmp_path, at(D2, 18), **quiet)
+    live.build_asked(store, CONFIG, tmp_path, at(D2, 18), **quiet)
+    assert built == ["A"]

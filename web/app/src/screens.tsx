@@ -211,6 +211,57 @@ function SectorCard({ rows }: { rows: Any[] }) {
   );
 }
 
+const strength = (v: number) => (Math.abs(v) >= 0.6 ? "strong" : Math.abs(v) >= 0.4 ? "moderate" : "weak");
+
+function PairRow({ p, quarters }: { p: Any; quarters: string[] }) {
+  const industries = useIndustries();
+  const where = (s: string) => industries[s]?.industry ?? industries[s]?.sector ?? "";
+  return (
+    <div className="pair">
+      <div className="head"><span><b>{stockLink(p.a)}</b> and <b>{stockLink(p.b)}</b></span><span className="tag">{strength(p.typical)} {p.typical.toFixed(2)}</span></div>
+      <p className="muted">{[...new Set([where(p.a), where(p.b)].filter(Boolean))].join(" and ")}</p>
+      <div className="bars" role="img" aria-label={`Link in each of the last ${quarters.length} quarters`}>
+        {p.quarters.map((v: number, i: number) => <span key={i} title={`${quarters[i]}: ${v}`}><i style={{ height: `${Math.min(100, Math.abs(v) * 100)}%` }} className={v < 0 ? "neg" : ""} /></span>)}
+      </div>
+      <p className="muted">Quarters ranged {p.low.toFixed(2)} to {p.high.toFixed(2)} · same direction on {p.same_days_pct}% of days</p>
+    </div>
+  );
+}
+
+/** Stocks that have moved together or against each other, refreshed each quarter. */
+export function Pairs() {
+  const [tab, set] = useState<"together" | "opposite">("together");
+  const [find, setFind] = useState("");
+  return <Page<Any> name="pairs">{(d) => {
+    if (!d.stocks) return <><h1>Pairs</h1><p className="muted">Not enough price history yet for eight full quarters.</p></>;
+    const mine = d.by_stock[find];
+    const held = d.held_up[tab];
+    const list = d[tab].filter((p: Any) => !find || mine || p.a.includes(find) || p.b.includes(find));
+    return (
+      <>
+        <h1>Stocks that move {tab === "together" ? "together" : "against each other"}</h1>
+        <p className="muted">{d.stocks} most traded stocks, daily prices from {d.from} to {d.to}. Updated after each quarter ends.</p>
+        <div className="tabs">{([["together", "Together"], ["opposite", "Opposite"]] as const).map(([k, n]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => set(k)}>{n}</button>)}</div>
+        <div className="grid">
+          <Card full title="How to read this">
+            <p>A link of 1 means two stocks always move in step, 0 means no link, and -1 means always opposite. {tab === "opposite" && "Here the part that follows the Nifty is taken out first: the number shows which does better on days the other does worse than the market."}</p>
+            <p className={tab === "opposite" ? "notice" : "muted"}>{tab === "opposite"
+              ? `${d.always_opposite_raw === 0 ? "No two stocks moved in opposite directions in every quarter" : `Only ${d.always_opposite_raw} pairs moved opposite in every quarter`} on raw prices, and even after taking out the market the opposite links are ${strength(held.before)}. Do not count on one stock rising because the other falls.`
+              : "Moving together does not mean one leads the other. Holding two of a linked pair is close to holding twice as much of one."}</p>
+            <p className="muted">Check: the top 50 pairs chosen on the first 7 quarters averaged {held.before.toFixed(2)}; in the 8th quarter they averaged {held.after.toFixed(2)}.</p>
+          </Card>
+          <Card full title="Look up one stock">
+            <input placeholder="Stock symbol, such as INFY" value={find} onChange={(e) => setFind(e.target.value.toUpperCase())} />
+            {mine && <div className="rows">{(tab === "together" ? mine.with : mine.against).map(([s, v]: [string, number]) => <div className="row" key={s}><span>{stockLink(s)}</span><span>{strength(v)} {v.toFixed(2)}</span></div>)}</div>}
+            {find && !mine && <p className="muted">Type the full symbol. Stocks without two years of prices are not included.</p>}
+          </Card>
+          {!mine && <Card full title={tab === "together" ? "Most linked pairs" : "Most opposite pairs"}><div className="pairs">{list.map((p: Any) => <PairRow key={p.a + p.b} p={p} quarters={d.quarters} />)}</div></Card>}
+        </div>
+      </>
+    );
+  }}</Page>;
+}
+
 export function Today() {
   return <Page<Any> name="today">{(t) => (
     <>

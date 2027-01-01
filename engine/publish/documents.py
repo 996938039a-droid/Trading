@@ -7,10 +7,15 @@ from pathlib import Path
 
 import numpy as np
 
+import pandas as pd
+
 from engine import control
+
 from engine.strategies import board, candles, levels, shapes
 from engine.alerts import push
+from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.features import pairs
 from engine.news import reading, reports
 from engine.paper import broker, manual
 from engine.screeners import screen
@@ -287,6 +292,31 @@ def analyse(store: Store, config: dict, symbols: list[str], now: datetime, sim=N
     return clean(pages), sim
 
 
+def pairs_page(store: Store, market, data_dir: Path, now: datetime) -> dict:
+    """Worked out once a quarter and kept, as the finished quarters do not change."""
+    end = pairs.last_quarter_end(now.astimezone(IST).date())
+    saved = data_dir / "pairs.json"
+    try:
+        kept = json.loads(saved.read_text(encoding="utf-8"))
+        if kept.get("quarter_end") == str(end):
+            return kept
+    except (OSError, ValueError):
+        pass
+    names = [*market.pool, market.benchmark]
+    marks = ",".join("?" * len(names))
+    frame = store.db.execute(f"select date, symbol, close from candles_day where symbol in ({marks}) and date > ? "
+                             "and date <= ? and published_at <= ?",
+                             [*names, end - timedelta(days=800), end, utc(now)]).df()
+    closes = frame.pivot_table(index="date", columns="symbol", values="close")
+    closes.index = pd.to_datetime(closes.index)
+    found = pairs.find(closes, market.benchmark, end)
+    if not found:
+        return {"quarter_end": str(end), "stocks": 0}
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    saved.write_text(json.dumps(found), encoding="utf-8")
+    return found
+
+
 def latest_news(store: Store, cutoff) -> list[dict]:
     return records(store, "select published_at, symbol, title, url, tone, importance from news_items where "
                    "published_at <= ? order by published_at desc limit 60", "date symbol title url tone importance", cutoff)
@@ -361,6 +391,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                                       "indicator period value", cutoff),
                   "events": events,
                   "news": latest_news(store, cutoff)},
+        "pairs": pairs_page(store, market, data_dir, now),
         "report_reads": reading.document() | {"as_of": now.isoformat()},
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
         "settings": {"levels_test": levels_result(data_dir), "paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],

@@ -1,10 +1,11 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { cloud, isOwner } from "./data.ts";
-import { Buy, Desks, Health, IndustryList, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Strategies, Today } from "./screens.tsx";
+import { Buy, Desks, Health, IndustryList, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Strategies, Today, Pairs } from "./screens.tsx";
 import "./style.css";
 
 const ICONS: Record<string, string> = {
+  pairs: "M7 7a3 3 0 100 .1M17 17a3 3 0 100 .1M9.5 9.5l5 5M15 5h4v4M9 19H5v-4",
   industry: "M3 21h18M5 21V9l5 3V9l5 3V5h4v16",
   today: "M3 11l9-8 9 8M5 10v10h14V10", strategies: "M4 20V10m6 10V4m6 16v-7m4 7H2", desks: "M12 3a6 6 0 00-3 11v3h6v-3a6 6 0 00-3-11zM9 21h6",
   portfolio: "M4 7h16v13H4zM9 7V4h6v3M4 12h16", buy: "M12 5v14M5 12h14", journal: "M6 3h12v18H6zM9 8h6M9 12h6",
@@ -13,7 +14,7 @@ const ICONS: Record<string, string> = {
 };
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Ideas"], ["portfolio", "Portfolio"], ["buy", "Buy a stock"], ["journal", "Journal"],
+const MENU = [["today", "Today"], ["strategies", "Strategies"], ["desks", "Ideas"], ["portfolio", "Portfolio"], ["buy", "Buy a stock"], ["journal", "Journal"], ["pairs", "Pairs"],
   ["macro", "Macro and news"], ["scenario", "Scenario lab"], ["performance", "Performance"], ["health", "Reports and data"], ["settings", "Settings"]];
 
 function route() {
@@ -36,7 +37,7 @@ function App() {
   const [owner, setOwner] = useState(true);
   useEffect(() => { isOwner().then(setOwner, () => undefined); }, []);
   const screen = page === "stock" && arg ? <Stock symbol={arg} /> : page === "scenario" ? <Scenario symbol={arg} />
-    : page === "industry" ? <IndustryList name={arg} /> : page === "strategies" ? <Strategies name={arg} /> : page === "buy" ? <Buy key={arg ?? ""} pick={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
+    : page === "pairs" ? <Pairs /> : page === "industry" ? <IndustryList name={arg} /> : page === "strategies" ? <Strategies name={arg} /> : page === "buy" ? <Buy key={arg ?? ""} pick={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
     : page === "macro" ? <Macro /> : page === "performance" ? <Performance /> : page === "health" ? <Health />
     : page === "settings" ? <Settings /> : <Today />;
   return (

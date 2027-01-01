@@ -160,3 +160,7 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .pattern button { background:none; border:0; padding:0; min-height:0; color:inherit; font:inherit; font-weight:700; text-decoration:underline dotted; text-underline-offset:3px; cursor:help; box-shadow:none; }
 .pattern .tip { display:flex; flex-direction:column; gap:6px; margin:8px 0; padding:10px 12px; border:1px solid var(--grid); border-radius:10px; font-size:.84rem; font-weight:400; white-space:normal; cursor:pointer; position:static; }
 .tag.up { color:var(--up); } .tag.down { color:var(--down); }
+.pairs { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:0 24px; }
+.pair { padding:12px 0; border-top:1px solid var(--grid); } .pair .head { display:flex; justify-content:space-between; align-items:center; gap:8px; } .pair p { margin:.25rem 0; font-size:.8rem; }
+.pair .bars { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; height:34px; } .pair .bars span { display:flex; align-items:flex-end; background:var(--grid); border-radius:3px; overflow:hidden; }
+.pair .bars i { display:block; width:100%; background:var(--blue); } .pair .bars i.neg { background:var(--orange); }

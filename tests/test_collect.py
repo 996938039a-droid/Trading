@@ -101,3 +101,28 @@ def test_general_news_has_no_company_and_the_live_program_can_save_it(tmp_path):
     inbox.hand_over("load", tmp_path, say=seen.append, wait=4, sleep=sleep)
     assert store.query("select symbol from news_items") == [("MARKET",)]
     assert not (tmp_path / "inbox" / "request-load").exists()
+
+
+def test_a_busy_database_hands_the_collect_step_to_the_live_program(monkeypatch):
+    import duckdb
+    from engine import cli
+
+    def busy(*args, **kwargs):
+        raise duckdb.IOException("in use")
+
+    asked = []
+    monkeypatch.setattr(cli, "Store", busy)
+    monkeypatch.setattr(cli.inbox, "hand_over", lambda step, folder: asked.append(step) or True)
+    assert cli.main(["collect", "load"]) == 0 and asked == ["load"]
+
+
+def test_a_newly_read_report_is_loaded_into_the_database(monkeypatch):
+    from engine import cli
+
+    applied = []
+    monkeypatch.setattr(cli.cloud, "pull_reports", lambda say=print: None)
+    monkeypatch.setattr(cli.reading, "read_new", lambda now, changed=None, say=print: 1)
+    monkeypatch.setattr(cli.reading, "states", lambda: {"INFY-FY2026.pdf": {"status": "read"}})
+    monkeypatch.setattr(cli.reading, "apply", lambda store, *rest, **kw: applied.append(store) or [])
+    store = Store()
+    assert cli.read_reports(store, datetime.now(IST), lambda line: None) == 0 and applied == [store]

@@ -133,12 +133,6 @@ def read_reports(store: Store | None, now: datetime, say) -> int:
         return 0
     opened = None
     try:
-        if args.command == "collect" and store is None:
-            try:
-                store = opened = Store(DATA_DIR / "market.duckdb")
-            except duckdb.IOException:
-                if inbox.hand_over(args.step, DATA_DIR):   # live prices hold the database: they do it for us
-                    return 0
         if store is None:
             store = opened = Store.open_when_free(DATA_DIR / "market.duckdb", say=say, attempts=3, wait_seconds=10)
         if reading.apply(store, loaded, datetime.now(IST), say=say) and not live.market_open(loaded, datetime.now(IST)):
@@ -244,6 +238,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             args.command, now, alerting = "daily", datetime.now(IST), True
         if args.command == "reports" and args.step == "read":
             return read_reports(store, now, say)
+        if args.command == "collect" and store is None:
+            try:
+                store = opened = Store(DATA_DIR / "market.duckdb")
+            except duckdb.IOException:
+                if inbox.hand_over(args.step, DATA_DIR):   # live prices hold the database: they do it for us
+                    return 0
         if store is None:
             store = opened = Store.open_when_free(DATA_DIR / "market.duckdb", say=say)
         loaded = config.load()

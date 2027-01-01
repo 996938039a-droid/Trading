@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { cloud } from "./data.ts";
+import { cloud, isOwner } from "./data.ts";
 import { Buy, Desks, Health, IndustryList, Journal, Macro, Performance, Portfolio, Scenario, Settings, Stock, Strategies, Today } from "./screens.tsx";
 import "./style.css";
 
@@ -33,6 +33,8 @@ function App() {
     addEventListener("hashchange", move);
     return () => removeEventListener("hashchange", move);
   }, []);
+  const [owner, setOwner] = useState(true);
+  useEffect(() => { isOwner().then(setOwner, () => undefined); }, []);
   const screen = page === "stock" && arg ? <Stock symbol={arg} /> : page === "scenario" ? <Scenario symbol={arg} />
     : page === "industry" ? <IndustryList name={arg} /> : page === "strategies" ? <Strategies name={arg} /> : page === "buy" ? <Buy key={arg ?? ""} pick={arg} /> : page === "desks" ? <Desks /> : page === "portfolio" ? <Portfolio /> : page === "journal" ? <Journal />
     : page === "macro" ? <Macro /> : page === "performance" ? <Performance /> : page === "health" ? <Health />
@@ -44,7 +46,7 @@ function App() {
         {MENU.map(([k, n], i) => <a key={k} href={`#${k}`} className={`${page === k ? "on" : ""} ${i > 4 ? "extra" : ""}`}><Icon name={k} /><span>{n}</span></a>)}
         <button className="more-button" onClick={() => setMore(!more)}><Icon name="more" /><span>More</span></button>
       </nav>
-      <main><div className="top"><p className="fake">Fake money only</p><button className="theme" onClick={() => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light")}>◐ Light / dark</button></div>{screen}</main>
+      <main className={owner ? "" : "viewer"}>{!owner && <p className="notice">View only: you can look at everything, but not change anything.</p>}<div className="top"><p className="fake">Fake money only</p><button className="theme" onClick={() => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light")}>◐ Light / dark</button></div>{screen}</main>
     </>
   );
 }

@@ -278,6 +278,11 @@ def analyse(store: Store, config: dict, symbols: list[str], now: datetime, sim=N
     return clean(pages), sim
 
 
+def latest_news(store: Store, cutoff) -> list[dict]:
+    return records(store, "select published_at, symbol, title, url, tone, importance from news_items where "
+                   "published_at <= ? order by published_at desc limit 60", "date symbol title url tone importance", cutoff)
+
+
 def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) -> dict:
     cutoff = utc(now)
     say("Publishing: running the screens")
@@ -346,9 +351,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                                       "where published_at <= ? group by indicator, period order by indicator, period",
                                       "indicator period value", cutoff),
                   "events": events,
-                  "news": records(store, "select published_at, symbol, title, url, tone, importance from news_items where "
-                                  "published_at <= ? order by published_at desc limit 60",
-                                  "date symbol title url tone importance", cutoff)},
+                  "news": latest_news(store, cutoff)},
         "report_reads": reading.document() | {"as_of": now.isoformat()},
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
         "settings": {"levels_test": levels_result(data_dir), "paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],

@@ -150,3 +150,10 @@ button.sort { min-height:0; padding:0; border:0; background:none; color:inherit;
 @media (min-width:900px) { .sectors { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; } }
 @media (max-width:500px) { .sectors th:nth-child(2), .sectors td:nth-child(2) { display:none; } .sectors table { font-size:.8rem; } .sectors th { letter-spacing:0; } }
 .reads { font-size:.84rem; } .reads th, .reads td { padding:6px 4px; }
+/* Someone invited to look: no controls that change anything (the database refuses them too). */
+main.viewer :is(.write, button.sell, button.approve, label.button, .actions button, button.small, button.danger) { display:none !important; }
+.position { padding:12px 0; border-top:1px solid var(--grid); }
+.position .head { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:1.05rem; } .position .head .sell { margin:0; flex:0 0 auto; }
+.position dl { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px 16px; margin:10px 0 8px; } .position dt { font-size:.72rem; color:var(--muted); } .position dd { margin:0; font-variant-numeric:tabular-nums; }
+.position a.industry { margin:0; } .position a.industry > .muted { display:inline; margin-left:8px; }
+@media (max-width:600px) { .position dl { grid-template-columns:repeat(3,minmax(0,1fr)); } .position a.industry > .muted { display:block; margin:2px 0 0; } }

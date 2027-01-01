@@ -270,7 +270,7 @@ export function Macro() {
           ))}
           <Card title="News" wide>
             {m.news.length ? m.news.map((n: Any, i: number) => (
-              <p key={i} className="news"><span className="muted">{n.date.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]} · <a href={n.url} rel="noreferrer noopener" target="_blank">{n.title}</a></p>
+              <p key={i} className="news"><span className="muted">{n.date.slice(0, 10)}</span> {n.symbol === "MARKET" ? <b>Market</b> : stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]} · <a href={n.url} rel="noreferrer noopener" target="_blank">{n.title}</a></p>
             )) : <p className="muted">No news stored.</p>}
           </Card>
         </div>
@@ -653,7 +653,7 @@ function Decide({ symbol, after }: { symbol: string; after?: () => void }) {
   return (
     <>
       <textarea placeholder="Why? (optional)" value={note} onChange={(e) => set(e.target.value)} maxLength={4000} />
-      <div className="tabs"><button onClick={() => save("take")}>I would take it</button><button onClick={() => save("skip")}>I would skip it</button><button onClick={() => save("note")}>Just a note</button></div>
+      <div className="tabs write"><button onClick={() => save("take")}>I would take it</button><button onClick={() => save("skip")}>I would skip it</button><button onClick={() => save("note")}>Just a note</button></div>
       <p className="muted">{said || "This only records your view. It places no order."}</p>
     </>
   );
@@ -761,7 +761,16 @@ export function Portfolio() {
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
           <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
-          <Card wide title="Holdings">{d.holdings.length ? <div className="scroll"><table className="holdings"><thead><tr><th>Stock</th><th>Shares</th><th>Bought at</th><th>Now</th><th>Stop</th><th>Result</th><th>%</th></tr></thead><tbody>{d.holdings.map((h: Any) => <tr key={h.symbol}><td>{stockLink(h.symbol)} <TermTag term={h.term} /> <Industry symbol={h.symbol} />{d.desk === "mine" && <><br /><SellButton symbol={h.symbol} /></>}</td><td data-label="Shares">{h.qty}</td><td data-label="Bought at">{h.entry.toFixed(2)}</td><td data-label="Now">{h.last.toFixed(2)}</td><td data-label="Stop">{h.stop ? h.stop.toFixed(2) : "none"}</td><td data-label="Result" className={tone(h.pnl)}>{gain(h.pnl)}</td><td data-label="%" className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</td></tr>)}</tbody></table></div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
+          <Card full title="Holdings">{d.holdings.length ? <div className="positions">{d.holdings.map((h: Any) => (
+            <div className="position" key={h.symbol}>
+              <div className="head"><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /></span>{d.desk === "mine" && <SellButton symbol={h.symbol} />}</div>
+              <dl>
+                {[["Shares", h.qty], ["Bought at", h.entry.toFixed(2)], ["Now", h.last.toFixed(2)], ["Stop", h.stop ? h.stop.toFixed(2) : "none"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                <div><dt>Result</dt><dd className={tone(h.pnl)}>{gain(h.pnl)}</dd></div>
+                <div><dt>%</dt><dd className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</dd></div>
+              </dl>
+              <Industry symbol={h.symbol} />
+            </div>))}</div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
           {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
           {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
         </div>
@@ -898,7 +907,7 @@ export function Journal() {
   return (
     <>
       <h1>{data ? `${data.length} decisions recorded.` : "Your decisions."}</h1>
-      <Card title="New note"><input placeholder="Stock symbol" value={symbol} onChange={(e) => set(e.target.value.toUpperCase())} maxLength={40} />{symbol ? <Decide symbol={symbol} after={reload} /> : <p className="muted">Type a symbol first.</p>}</Card>
+      <Card write title="New note"><input placeholder="Stock symbol" value={symbol} onChange={(e) => set(e.target.value.toUpperCase())} maxLength={40} />{symbol ? <Decide symbol={symbol} after={reload} /> : <p className="muted">Type a symbol first.</p>}</Card>
       {(error || !!data?.length) && <Card>{error && <p className="notice">{error}</p>}{data?.map((n, i) => <p key={i}><span className="muted">{n.created_at?.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.decision === "note" ? "note" : `would ${n.decision}`} {n.note}</p>)}</Card>}
     </>
   );
@@ -943,7 +952,7 @@ export function Health() {
 function Notifications({ publicKey }: { publicKey: string }) {
   const [said, say] = useState("");
   return (
-    <Card title="Phone notifications">
+    <Card write title="Phone notifications">
       <button onClick={() => { say("Turning on…"); turnOnNotifications(publicKey).then(() => say("On for this device. Alerts come from your computer when it runs."), (e: Error) => say(e.message)); }}>Turn on notifications on this device</button>
       <p className="muted">{said || "Morning ideas, fake buys and sales, and a warning when a holding reaches its stop or target."}</p>
     </Card>
@@ -957,7 +966,7 @@ export function Settings() {
   return (
     <>
       <h1>{paused === undefined ? "Settings" : paused ? "New signals are paused." : "New signals are on."}</h1>
-      <Card title={<Term word="kill switch">Kill switch</Term>}>{paused !== undefined && <button className={paused ? "" : "danger"} onClick={flip}>{paused ? "Turn new signals back on" : "Pause all new signals"}</button>}<p className="muted">{error || said || "Takes effect at the next run. Holdings keep their stops and targets."}</p></Card>
+      <Card write title={<Term word="kill switch">Kill switch</Term>}>{paused !== undefined && <button className={paused ? "" : "danger"} onClick={flip}>{paused ? "Turn new signals back on" : "Pause all new signals"}</button>}<p className="muted">{error || said || "Takes effect at the next run. Holdings keep their stops and targets."}</p></Card>
       <Page<Any> name="settings">{(s) => <Notifications publicKey={s.push_key} />}</Page>
       <Page<Any> name="settings">{(s) => <Card title="Limits (change them in config/rules.yaml)"><ul className="facts"><li>Fake money per desk: {rupees(s.risk.starting_cash_per_desk)}</li><li>At most {s.risk.max_position_pct}% in one stock, {s.risk.max_sector_pct}% in one sector</li><li>Swing: {s.desks.swing.risk_per_trade_pct}% risk a trade, {s.desks.swing.max_open_positions} holdings</li><li>Intraday: {s.desks.intraday.risk_per_trade_pct}% risk, {s.desks.intraday.max_open_positions} at once, out by {s.desks.intraday.exit_at}</li><li>Rules version {s.version}</li></ul></Card>}</Page>
       <Card title="Glossary">{Object.entries(GLOSSARY).map(([word, text]) => <details key={word}><summary>{word}</summary><p>{text}</p></details>)}</Card>

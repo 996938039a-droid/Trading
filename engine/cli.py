@@ -14,7 +14,7 @@ from engine.backtest import charges as charge_check, experiments, report as back
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store, utc as store_time
-from engine.news import reading, findings, reports, worklist
+from engine.news import inbox, reading, reports
 from engine import control, jobs
 from engine.alerts import telegram
 from engine.intraday import runner as intraday
@@ -89,32 +89,6 @@ def check_closes(store: Store, client, symbols: list[str], now: datetime) -> int
     return 1 if differences else 0
 
 
-def run_collect(store: Store, loaded: dict, step: str, now: datetime) -> int:
-    inbox = DATA_DIR / "inbox"
-    inbox.mkdir(parents=True, exist_ok=True)
-    if step == "plan":
-        cloud.pull_reports()
-        reports.extract()
-        plan = worklist.build(store, loaded, now)
-        plan["names"] = {s: plan["names"].get(s) for s in plan["companies"]}
-        (inbox / "worklist.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
-        print(f"Wrote data/inbox/worklist.json: {len(plan['companies'])} companies still to check")
-        return 0
-    found = inbox / "findings.jsonl"
-    symbols = {r[0] for r in store.query("select symbol from companies union select symbol from pools")}
-    stored, refused = findings.load(store, loaded, found.read_text(encoding="utf-8-sig").splitlines(), symbols, now)
-    for line in refused:
-        print(f"  refused {line}")
-    print(f"Stored: {stored or 'nothing'}. Refused: {len(refused)}")
-    found.replace(inbox / f"findings-{now:%Y%m%d-%H%M%S}.done.jsonl")
-    plan = worklist.build(store, loaded, now)
-    left = plan["checks_due"]
-    if plan["need_company_figures"]:
-        print(f"Company figures still missing: {', '.join(plan['need_company_figures'])} (try each once, or say why not)")
-    print(f"Still to check: {len(left)} companies" + (f": {', '.join(left)}" if left else ". The list is finished."))
-    return 0
-
-
 def simulated(store: Store, loaded: dict, market, results: list, now: datetime) -> list[str]:
     mood = market.shared()["regime"]
     if not results or not mood:
@@ -159,6 +133,12 @@ def read_reports(store: Store | None, now: datetime, say) -> int:
         return 0
     opened = None
     try:
+        if args.command == "collect" and store is None:
+            try:
+                store = opened = Store(DATA_DIR / "market.duckdb")
+            except duckdb.IOException:
+                if inbox.hand_over(args.step, DATA_DIR):   # live prices hold the database: they do it for us
+                    return 0
         if store is None:
             store = opened = Store.open_when_free(DATA_DIR / "market.duckdb", say=say, attempts=3, wait_seconds=10)
         if reading.apply(store, loaded, datetime.now(IST), say=say) and not live.market_open(loaded, datetime.now(IST)):
@@ -408,7 +388,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             print("\n" + text)
             return 0
         if args.command == "collect":
-            return run_collect(store, loaded, args.step, now)
+            inbox.run(store, loaded, args.step, now, DATA_DIR)
+            return 0
         if args.stage == "sectors":
             unknown = sectors.update(store, now, say=say)
             say(f"Finished. No sector found for {len(unknown)}: {', '.join(unknown[:30]) or 'none'}")

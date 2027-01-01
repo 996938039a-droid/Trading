@@ -44,6 +44,13 @@ export async function isPaused(): Promise<boolean> {
   return data.kill_switch;
 }
 
+/** False for someone invited to look. The database refuses their changes whatever this says. */
+export async function isOwner(): Promise<boolean> {
+  if (!cloud) return true;
+  const { data, error } = await cloud.rpc("is_owner");
+  return error ? true : data === true;
+}
+
 export async function setPaused(paused: boolean): Promise<void> {
   if (!cloud) { await local("/api/paused", { paused }); return; }
   const { data, error } = await cloud.from("settings")

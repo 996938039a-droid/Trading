@@ -83,3 +83,21 @@ def test_worklist_lists_only_checks_that_are_due():
     assert worklist.due(store, CONFIG, ["INFY", "TCS"], NOW) == {"TCS": ["red_flags", "results_date", "news"]}
     assert worklist.due(store, CONFIG, ["INFY"], NOW + timedelta(days=1)) == {"INFY": ["news"]}
     assert len(worklist.due(store, CONFIG, ["INFY"], NOW + timedelta(days=5))["INFY"]) == 3
+
+
+def test_general_news_has_no_company_and_the_live_program_can_save_it(tmp_path):
+    from engine.news import inbox
+    store = Store()
+    (tmp_path / "inbox").mkdir()
+    line = {"kind": "news", "symbol": "MARKET", "title": "Made-up: shares open higher", "tone": 1, "importance": 1,
+            "sources": [{"url": "https://example.com/a", "published_at": "2026-12-30", "quote": "Shares opened higher."}]}
+    (tmp_path / "inbox" / "findings.jsonl").write_text(json.dumps(line), encoding="utf-8")
+    seen = []
+
+    def sleep(seconds):   # the live program's turn comes while the search run waits
+        if not seen:
+            seen.append(inbox.serve(store, CONFIG, tmp_path, NOW, say=lambda text: None))
+
+    inbox.hand_over("load", tmp_path, say=seen.append, wait=4, sleep=sleep)
+    assert store.query("select symbol from news_items") == [("MARKET",)]
+    assert not (tmp_path / "inbox" / "request-load").exists()

@@ -31,7 +31,7 @@ DIP = dict(name="Short dip in an uptrend (2-day RSI)", max_open_positions=8, rsi
            max_stop_pct=8, max_sessions=10)
 
 
-def rotate(kind: str, rules: dict, market, days: list, config: dict) -> dict:
+def rotate(kind: str, rules: dict, market, days: list, config: dict, rank=ranked) -> dict:
     """On the first session of a month, trade to the list made from the previous session's closes."""
     costs, slip = config["costs"], config["backtest"]["slippage_pct"] / 100
     start = config["rules"]["risk"]["starting_cash_per_desk"]
@@ -53,7 +53,7 @@ def rotate(kind: str, rules: dict, market, days: list, config: dict) -> dict:
             if day not in s.index and (day - max(d for d in s.date if d < day)).days > 30:
                 sell(symbol, held[symbol]["last"] / (1 - slip), day, "stopped trading")
         if previous and previous.month != day.month:
-            order = ranked(kind, market, previous)
+            order = rank(kind, market, previous)
             if rules["filtered"] and not market.open_for_buys(previous):
                 order = []
             place = {symbol: n for n, symbol in enumerate(order)}

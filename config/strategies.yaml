@@ -183,3 +183,11 @@ weights:                           # engine/backtest/weights.py. Written before 
   two_points_pct: 1.0              # gap between up and down (or with and without) for two points
   one_point_pct: 0.4               # for one point
   standard_errors: 2               # a smaller gap than this many standard errors counts as nothing
+
+ml:                                # engine/backtest/ml.py. Factors, models and pass rule written before the first run.
+  every_sessions: 5                # training looks at every fifth day, and each month's last
+  hold_sessions: 20                # what the models learn to rank: the next 20 sessions against the other stocks
+  hold: 15                         # traded like the momentum strategy: monthly, top 15, kept while in the top 30
+  keep: 30
+  trees: {max_depth: 3, learning_rate: 0.03, max_iter: 300, min_samples_leaf: 2000, l2_regularization: 1.0}
+  ridge_alpha: 10.0

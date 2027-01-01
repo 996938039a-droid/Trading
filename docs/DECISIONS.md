@@ -360,3 +360,15 @@ Result (1 January 2027): every signal's gap was under the bar or under two stand
 earned a weight and the live points are unchanged. Trend was the most promising (+0.31% then +0.97%). Heavy volume and
 candle signals pointed the wrong way in both periods by a small amount. Buy beat Avoid by 0.40% and 0.57% over 20
 sessions; trading the Buy picks made -5.4% and -1.1% a year against the Nifty's +7.4% and +11.1%.
+
+## Machine learning ranking (1 January 2027, owner's request)
+
+Written before any result. `engine/backtest/ml.py` ranks the month's liquid stocks by expected return over the next 20
+sessions against the others. Factors: price and volume, chart and candle patterns, sector (today's labels), the Nifty,
+India VIX, breadth, nine world series and the calendar. Left out: company figures, shareholding, news and red flags
+(too little history) and FII/DII flows and delivery share (no free history we may use). Models: gradient-boosted trees
+(the main one: suited to tables and to factors that only matter together) and ridge regression (to see whether the
+trees add anything). Each year is predicted by a model trained only on earlier years whose 20 sessions had ended.
+Traded monthly like momentum, with and without the market switch, after costs. A version passes only if it meets the
+dashboard's pass mark (`daily.judge`) AND beats plain momentum in both periods. Four versions are tried, so one lucky
+pass is possible. Delisted companies are missing from the prices, which flatters every version. Nothing trades on it.

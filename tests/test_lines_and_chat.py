@@ -110,7 +110,8 @@ def test_a_question_from_the_online_app_is_answered_and_saved(tmp_path):
             return found
         if "status=eq.waiting" in path:
             return [{"id": "q1", "symbol": "ABCD", "question": "How is it?", "history": []}]
-        saved.append(body)
+        if "id=eq.q1" in path:
+            saved.append(body)
 
     def model(settings, messages):
         yield "thinking", "hm"

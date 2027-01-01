@@ -58,7 +58,7 @@ def test_chat_sends_the_stock_data_and_says_what_is_missing(tmp_path):
     found = chat.assemble(tmp_path, "How is Alpha Beta doing?", None, chat.settings())
     assert found["symbol"] == "ABCD"
     assert "101.5" in found["data"] and "Order won" in found["data"] and "Markets are rising" in found["data"]
-    assert "Live price" in found["missing"] and "Combined signal" in found["included"]
+    assert any(m.startswith("Newest price") for m in found["missing"]) and "Combined signal" in found["included"]
 
 
 def test_chat_says_what_did_not_fit(tmp_path):
@@ -157,3 +157,14 @@ def test_chat_sends_strategy_holdings_report_figures_and_named_bands(tmp_path):
     text = chat.assemble(tmp_path, "ABCD?", None, chat.settings())["data"]
     for expected in ("Tight swings", "Debt to equity", "double bottom", "bottom: 95; middle: 100; top: 105"):
         assert expected in text, expected
+
+
+def test_chat_spells_out_short_names_and_sends_todays_candles(tmp_path):
+    sample(tmp_path)
+    docs = tmp_path / "publish"
+    put(docs, "today", {"mood": "up", "sectors": [{"name": "Auto", "strength": 5.74, "momentum": 3.28}]})
+    put(docs, "today_ABCD", {"date": "2026-01-29", "m15": {"bars": [[1769591700, 1, 2, 1, 2, 900], [1769678100, 7, 8, 7, 8, 32174]]},
+                             "daily": {"candles": [{"name": "doji"}]}})
+    data = chat.assemble(tmp_path, "ABCD?", None, chat.settings())["data"]
+    assert "typical_3_month_change_pct: 5.74" in data and "if_you_do_not_hold_it: wait" in data and "doji" in data
+    assert "2026-01-29 09:15,7,8,7,8,32" in data and "2026-01-28 09:15" not in data

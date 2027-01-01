@@ -23,8 +23,10 @@ Rules:
 - Quote figures exactly as the DATA gives them. Never invent, estimate or recall a price, level or percentage.
 - Do no sums of your own. Profit or loss at the target and stop is already worked out in the DATA.
 - "Your own trade" is the person's. The automatic accounts are separate practice accounts: never call their trades yours.
-- For one stock, give its combined signal: "held" if they hold it, "new" if they do not.
-- Strength and momentum are scores, not price changes.
+- For one stock, give its combined signal: what it says if they hold it, or if they do not.
+- Names ending in _pct are percentages. d1, m1, m3 and y1 are % price changes over 1 day, 1, 3 and 12 months; off_high is %
+  below the year's high; traded_cr is Rs crore a day. World changes are % over 5 and 20 days. Money flows are net Rs crore.
+  Scores and their weights are out of 100. Say which period a change covers.
 - If the DATA does not have something, say it is not in the data.
 - You cannot predict prices. Say what the data shows and what is uncertain.
 - The past tests in the DATA matter: if a signal lost money when tested, say so when you mention it.
@@ -75,8 +77,32 @@ def read(folder: Path, name: str):
 
 
 def daily_table(bars: list, days: int) -> str:
-    rows = [",".join([str(b[0]), *(number(float(x)) for x in b[1:5]), str(int(b[5] or 0))]) for b in bars[-days:]]
-    return "date,open,high,low,close,volume\n" + "\n".join(rows)
+    """Volume in thousands: each digit costs reading room."""
+    when = lambda t: clock(t) if isinstance(t, int) else str(t)
+    rows = [",".join([when(b[0]), *(number(float(x)) for x in b[1:5]), str(round((b[5] or 0) / 1000))]) for b in bars[-days:]]
+    return "date,open,high,low,close,volume in thousands\n" + "\n".join(rows)
+
+
+def renamed(value, names: dict):
+    """The same data with short keys spelled out, so the model need not guess what they mean."""
+    if isinstance(value, dict):
+        return {names.get(k, k): renamed(v, names) for k, v in value.items()}
+    return [renamed(v, names) for v in value] if isinstance(value, list) else value
+
+
+SECTOR = {"strength": "typical_3_month_change_pct", "momentum": "points_better_than_a_month_ago"}
+SIMULATION = {"passes": "passes_every_check", "p_target": "chance_target_first", "p_stop": "chance_stop_first", "p_time": "chance_time_runs_out",
+              "ev": "average_result_rs", "cvar95": "average_of_worst_1_in_20_rs", "same_mood": "days_like_today",
+              "wilder": "bigger_swings", "costly": "higher_costs", "risk_rs": "loss_at_stop_rs"}
+PAUSE = {"away_pct": "pct_above_close", "past": "past_test_2011_2018_then_2019_2026", "times": "cases", "turned_pct": "then_turned_back_pct",
+         "through_pct": "then_went_through_pct", "chance_pct": "turned_back_at_an_ordinary_price_pct", "means_something": "better_than_chance"}
+VERDICT = {"new": "if_you_do_not_hold_it", "held": "if_you_hold_it"}
+
+
+def record(performance: dict) -> dict | None:
+    """Results so far. The split by signal is left out until there are enough trades to mean anything."""
+    found = performance.get("learning") or {}
+    return {k: v for k, v in found.items() if k != "groups" or found.get("enough")} or None
 
 
 # ---------- what goes with a question ----------
@@ -186,46 +212,56 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
     intraday = read(docs, f"today_{symbol}") or {}
     idea = next((i for i in (read(docs, "intraday") or {}).get("ideas", []) if i.get("symbol") == symbol), None)
     sector = (industries.get("stocks") or {}).get(symbol)
-    head = {k: page.get(k) for k in ("symbol", "name", "status", "score", "missing", "for", "against", "unchecked")} if page else None
+    head = {"symbol": symbol, "name": page.get("name"), "swing_screen_status": page.get("status"), "score_out_of_100": page.get("score"),
+            "pct_of_score_without_data": page.get("missing"), "for": page.get("for"), "against": page.get("against"),
+            "unchecked": page.get("unchecked")} if page else None
+    gave = [{k: r.get(k) for k in ("side", "qty", "entry", "status", "note", "created_at")} for d in portfolio.get("desks", [])
+            if d["desk"] == "mine" for r in d.get("requests") or [] if r.get("symbol") == symbol]
+    mine += [{"order_you_gave": r} for r in gave[:5]]
     plan = {k: page.get(k) for k in ("plan", "qty", "risk_rs", "cancel", "max_sessions", "trail_atr", "facts", "year", "sim")} if page else None
     weekly = page.get("weekly") or {}
     part = lambda value: compact(value) if value not in (None, [], {}) else None
     return [
         ("Red flags", flagged or ("none found" if page else None)),
-        ("Live price", part(now and now | {"read_at": live.get("as_of")})),
+        ("Newest price, later than the last close below", part(now and now | {"read_at": live.get("as_of")})),
         ("Last close and summary", part(head and head | {"last_close": page["bars"][-1][4] if page.get("bars") else None,
                                                         "close_date": page["bars"][-1][0] if page.get("bars") else None})),
         ("Your own trade, orders, plan and notes", part(mine) or "you have none in this stock"),
         ("The automatic practice accounts' trades in it, not yours",
          part(others + elsewhere(docs, symbol, {d["desk"] for d in portfolio.get("desks", [])} | {"mine"}))),
-        ("Combined signal", part(page.get("verdict"))),
+        ("Combined signal", part(renamed(page.get("verdict"), VERDICT))),
         ("Swing entry, stop and target from the chart", part(page.get("chart_levels"))),
         ("Bollinger bands and envelope", part(named(page))),
-        ("Where it may pause (levels above)", part(page.get("stall"))),
+        ("Where it may pause (levels above)", part(renamed(page.get("stall"), PAUSE))),
         ("Chart patterns, daily", part(page.get("shapes"))),
         ("Candle signals, daily", part(page.get("candles"))),
         ("Chart patterns, weekly", part(weekly.get("shapes"))),
         ("Today's intraday idea and patterns", part({"idea": idea, "shapes": intraday.get("shapes"),
-                                                     "candles": intraday.get("candles"), "date": intraday.get("date")})
+                                                     "candles": intraday.get("candles"), "date": intraday.get("date"),
+                                                     "patterns_15_minute": (intraday.get("m15") or {}).get("shapes"),
+                                                     "daily_patterns_with_today": (intraday.get("daily") or {}).get("shapes"),
+                                                     "daily_candle_signals_with_today": (intraday.get("daily") or {}).get("candles")})
          if idea or intraday else None),
         ("What today's screens say about it", part(screen_says(docs, symbol))),
         ("Company figures from annual reports you uploaded", part(company_figures(docs, symbol))),
         ("Score by layer", part(page.get("layers"))),
-        ("Plan, facts and simulation", part(plan)),
+        ("Plan, facts and simulation", part(renamed(plan, SIMULATION))),
         ("News stored", lines(page["news"]) if page.get("news") else None),
         ("Headlines not yet checked", lines(watched) if watched else None),
         ("Sector and industry figures", part(sector)),
-        ("Sector strength today", part(today.get("sectors"))),
+        ("Sectors compared", part(renamed(today.get("sectors"), SECTOR))),
         ("Stocks that move with or against it", part(moving_with(pairs, symbol))),
         ("Other companies in the same industry (d1, m1, m3, y1 are % changes)", part(neighbours(industries, symbol))),
         ("Your past fake trades in it", lines(trades[-15:]) if trades else None),
         ("What the chart showed when you bought", lines([seen_then(b) for b in buys]) if buys else None),
-        ("Your trading record so far", part(performance.get("learning"))),
+        ("Your trading record so far", part(record(performance))),
         ("World markets", part(today.get("world"))),
         ("Money flows and coming events", part({"flows": (today.get("flows") or [])[-10:], "events": today.get("events")}) if today else None),
         ("India figures", part((read(docs, "macro") or {}).get("releases"))),
         ("How fresh each kind of data is", part((read(docs, "health") or {}).get("sources"))),
         ("Daily prices, last 60 sessions", daily_table(page["bars"], 60) if page.get("bars") else None),
+        ("Today's prices, 15-minute candles", daily_table([b for b in intraday["m15"]["bars"] if clock(b[0])[:10] == intraday.get("date")], 26)
+         if (intraday.get("m15") or {}).get("bars") else None),
         ("Weekly prices, last year", daily_table(weekly["bars"], 52) if weekly.get("bars") else None),
     ]
 
@@ -250,7 +286,7 @@ def general_sections(data: Path) -> list[tuple[str, str | None]]:
         ("Intraday ideas", part((read(docs, "intraday") or {}).get("ideas"))),
         ("Red flags across stocks", part((read(docs, "symbols") or {}).get("flags"))),
         ("Long-term ideas", part(ideas.get("long_term"))),
-        ("Your trading record", part(performance.get("learning"))),
+        ("Your trading record", part(record(performance))),
         ("World markets", part(today.get("world"))),
         ("Money flows and events", part({"flows": (today.get("flows") or [])[-20:], "events": today.get("events")}) if today else None),
         ("India figures", part(macro.get("releases"))),

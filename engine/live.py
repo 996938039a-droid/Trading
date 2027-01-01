@@ -17,7 +17,7 @@ from engine.ingest.store import Store, utc
 from engine.intraday import runner
 from engine.news import inbox, reading
 from engine.kite import KiteError
-from engine.paper import broker, manual, morning
+from engine.paper import broker, manual, morning, snapshots
 from engine.publish import cloud, documents
 
 
@@ -169,6 +169,11 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
         publish(document(store, config, prices, now), data_dir, request)
     except (cloud.CloudError, OSError) as error:
         say(f"  live prices not sent online: {error}")
+    try:
+        if snapshots.take(store, config, client, now, say=say):
+            send("buys", documents.clean(snapshots.document(store)) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
+    except Exception as error:                     # a picture is never worth stopping prices for
+        say(f"  buy pictures failed: {error}")
     read = reading.apply(store, config, now, say=say)      # reports read while this was running
     if inbox.serve(store, config, data_dir, now, say=say):
         news_page(store, data_dir, now, say=say, request=request)

@@ -17,7 +17,7 @@ from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.features import pairs
 from engine.news import reading, reports
-from engine.paper import broker, manual
+from engine.paper import broker, manual, snapshots
 from engine.screeners import screen
 from engine.simulate import engine as simulator, paths
 
@@ -394,6 +394,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                   "news": latest_news(store, cutoff)},
         "pairs": pairs_page(store, market, data_dir, now),
         "report_reads": reading.document() | {"as_of": now.isoformat()},
+        "buys": snapshots.document(store) | {"as_of": now.isoformat()},
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
         "settings": {"levels_test": levels_result(data_dir), "paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
                      "desks": config["rules"]["desks"],

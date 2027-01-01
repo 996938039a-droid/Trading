@@ -544,6 +544,7 @@ export function Stock({ symbol }: { symbol: string }) {
     <>
       <Entries symbol={symbol} swing={page?.chart_levels?.entry} />
       <IntradayChart symbol={symbol} />
+      <Buys symbol={symbol} />
       {page ? <StockView s={page} days={days} setDays={setDays} /> : <><p className="notice">{asked || "Loading…"}</p>{asked && <Buy pick={symbol} />}</>}
     </>
   );
@@ -624,8 +625,10 @@ function IntradayChart({ symbol }: { symbol: string }) {
     return () => { on = false; clearInterval(timer); };
   }, [symbol]);
   const [focus, setFocus] = useState<string>();
+  const buys = useBuys(symbol);
   const idea = list?.ideas.find((i: Any) => i.symbol === symbol);
   const source = idea ?? own, date = idea ? list.date : own?.date;
+  const marks = useMemo(() => buys.filter((b) => b.day === date).map((b) => ({ time: slot(b.at), price: b.price })), [buys, date]);
   const { live, fresh } = useLive();
   const bars = withTick(source?.bars5, live?.date === date ? live : undefined, symbol);
   const up = source?.shapes?.find((p: Shape) => p.side === "up");
@@ -636,17 +639,60 @@ function IntradayChart({ symbol }: { symbol: string }) {
     <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${date}`}>
       {entry && <p><b>Today's buy above {price(entry)} · Target {price(target)} · Stop {price(stop)}</b> {idea && <span className="tag">{idea.state}</span>}</p>}
       {live?.prices[symbol] && <p className="muted">{fresh ? "● Live" : "Last seen"} {price(live.prices[symbol].last)} at {live.as_of.slice(11, 19)}. The last candle moves with it.</p>}
-      <Candles key={symbol} bars={bars} levels={levels} days={80} shapes={source?.shapes} signals={source?.candles} focus={focus} setFocus={setFocus} />
+      <Candles key={symbol} bars={bars} levels={levels} days={80} shapes={source?.shapes} signals={source?.candles} focus={focus} setFocus={setFocus} bought={marks} />
       <Patterns shapes={source?.shapes} candles={source?.candles} pick={setFocus} />
       {entry && <Actions symbol={symbol} entry={entry} stop={stop} target={target} now={live?.prices[symbol]?.last} intraday />}
     </Card>
   );
 }
 
+/** India clock time as the intraday chart counts it, to the start of its 5-minute candle. */
+const slot = (at: string) => Math.floor(Date.parse(`${at.slice(0, 19)}Z`) / 1000 / 300) * 300;
+
+function useBuys(symbol: string): Any[] {
+  const [buys, set] = useState<Any[]>([]);
+  useEffect(() => {
+    let on = true;
+    const read = () => doc<Any>("buys").then((d) => on && set(d.buys[symbol] ?? []), () => {});
+    read();
+    const timer = setInterval(read, 30_000);
+    return () => { on = false; clearInterval(timer); };
+  }, [symbol]);
+  return buys;
+}
+
+/** One buy with the chart and patterns as they stood then. It does not change afterwards. */
+function BuyThen({ buy }: { buy: Any }) {
+  const intraday = buy.minute.bars.length > 3;
+  const [view, setView] = useState<"daily" | "minute">("daily");
+  const [focus, setFocus] = useState<string>();
+  const seen = buy[view];
+  const marks = useMemo(() => [{ time: seen.bars.at(-1)?.[0], price: buy.price }], [seen, buy.price]); // the last candle seen before the buy
+  const levels = useMemo<Level[]>(() => [{ price: buy.price, title: "bought at", color: "--blue" }], [buy.price]);
+  return (
+    <>
+      <p><b>Bought {buy.qty} at {price(buy.price)}</b> on {buy.day}, {buy.reconstructed ? "about " : ""}{buy.at.slice(11, 16)}. {buy.reconstructed && <span className="tag">reconstructed from past prices</span>}</p>
+      <div className="tabs"><button className={view === "daily" ? "on" : ""} onClick={() => { setView("daily"); setFocus(undefined); }}>Daily, as of then</button>{intraday && <button className={view === "minute" ? "on" : ""} onClick={() => { setView("minute"); setFocus(undefined); }}>That day up to the buy</button>}</div>
+      {seen.bars.length ? <>
+        <Candles key={view} bars={seen.bars} levels={levels} days={view === "daily" ? 65 : 80} shapes={seen.shapes} signals={seen.candles} focus={focus} setFocus={setFocus} bought={marks} />
+        <Patterns shapes={seen.shapes} candles={seen.candles} pick={setFocus} />
+      </> : <p className="muted">No candles stored from then.</p>}
+    </>
+  );
+}
+
+function Buys({ symbol }: { symbol: string }) {
+  const buys = useBuys(symbol);
+  if (!buys.length) return null;
+  return <Card wide title="When you bought: what the chart showed then">{buys.map((b) => <BuyThen key={b.day} buy={b} />)}</Card>;
+}
+
 function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: number) => void }) {
   const { data: saved } = useLoad(plans, "plans");
   const { live, fresh } = useLive();
   const q = live?.prices[s.symbol];
+  const buys = useBuys(s.symbol);
+  const marks = useMemo(() => buys.map((b) => ({ time: b.day, price: b.price })), [buys]);
   const mine = saved?.[s.symbol];
   const [focus, setFocus] = useState<string>();
   const chart = s.chart_levels;
@@ -664,7 +710,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
         <Card wide title={chart ? "Swing (days to weeks): daily candles" : "Price"}>
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
           <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
-          <Candles key={s.symbol} bars={s.bars} levels={levels} days={days} shapes={s.shapes} signals={s.candles} focus={focus} setFocus={setFocus} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
+          <Candles key={s.symbol} bars={s.bars} levels={levels} days={days} shapes={s.shapes} signals={s.candles} focus={focus} setFocus={setFocus} bought={marks} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
           <Patterns shapes={s.shapes} candles={s.candles} pick={setFocus} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>

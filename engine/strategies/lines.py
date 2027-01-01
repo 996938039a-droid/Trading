@@ -86,8 +86,8 @@ def above(high: list, low: list, close: list, i: int, atr: float, config: dict) 
         if band and band[2] > now:
             found.append((name, band[2]))
     start = max(0, i + 1 - level_rules["shapes"]["lookback_candles"])
-    targets = [f["level"] + f["height"] for f in shapes.find(high[start:i + 1], low[start:i + 1], close[start:i + 1],
-                                                            atr, p, level_rules["shapes"]) if f["level"] < now]
-    if targets := [t for t in targets if t > now]:
+    seen = shapes.read(list(range(start, i + 1)), high[start:i + 1], low[start:i + 1], close[start:i + 1], atr, p,
+                       level_rules["shapes"])           # only read() reports patterns already broken out
+    if targets := [f["target"] for f in seen if f["status"] == "broke out" and f["target"] > now]:
         found.append(("pattern target", min(targets)))
     return sorted(((kind, price) for kind, price in found if price - now <= c["within_atr"] * atr), key=lambda x: x[1])

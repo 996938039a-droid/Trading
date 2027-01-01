@@ -84,3 +84,10 @@ def test_chat_answer_streams_and_checks(tmp_path):
     out = list(chat.answer(tmp_path, {"question": "ABCD?"}, model=model))
     assert out[0]["meta"]["symbol"] == "ABCD"
     assert out[-1] == {"done": {"unmatched": ["250"]}}
+
+
+def test_a_broken_out_pattern_gives_a_target_level(monkeypatch):
+    monkeypatch.setattr(lines.shapes, "read", lambda *a: [{"status": "broke out", "target": 106.0},
+                                                          {"status": "forming", "target": 103.0}])
+    flat = [100.0] * 300
+    assert ("pattern target", 106.0) in lines.above(flat, flat, flat, 299, 2.0, CONFIG)

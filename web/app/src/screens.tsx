@@ -1190,6 +1190,28 @@ export function Journal() {
   );
 }
 
+/** What the trade log says so far. */
+function Learning({ l }: { l: Any }) {
+  const pct = (v: number | null) => (v == null ? "–" : signed(v, "%", 1));
+  return (
+    <>
+      <Card wide title="Trade log: what has happened">
+        <p><b>{l.enough ? `${l.closed} closed trades logged.` : `Too few closed trades to conclude anything: ${l.closed} of ${l.need}.`}</b></p>
+        {l.desks.map((d: Any) => <div className="row" key={d.desk}><span><b>{DESKS[d.desk] && d.desk !== "mine" ? DESKS[d.desk] : d.name}</b><br /><span className="muted">{d.closed} closed, {d.open} open{d.closed ? ` · ${d.won_pct.toFixed(0)}% won · average ${pct(d.avg_pct)} · went up ${pct(d.best_pct)} and down ${pct(d.worst_pct)} on average` : ""}</span></span><span className={tone(d.total)}>{d.closed ? gain(d.total) : ""}</span></div>)}
+        {!l.desks.length && <p className="muted">Nothing logged yet. The morning run writes it.</p>}
+        <p className="muted">Skipped buys: {l.skipped.followed ? `${l.skipped.followed} followed for 20 days, average ${pct(l.skipped.avg_pct)}` : "none followed for 20 days yet"}{l.skipped.waiting ? `, ${l.skipped.waiting} still being followed` : ""}.</p>
+      </Card>
+      {!!l.groups.length && <Card wide title="By what the chart showed at the buy">
+        {l.groups.map((g: Any) => <div className="row" key={g.tag}><span><b>With {g.words}</b><br /><span className="muted">{g.with.closed} trades, average {pct(g.with.avg_pct)}; without it {g.without.closed} trades, {pct(g.without.avg_pct)}</span></span><span className="tag">{g.enough ? "enough" : "too few"}</span></div>)}
+      </Card>}
+      <Card wide title="Ideas to improve (nothing changes without your yes)">
+        {l.ideas.map((i: Any) => <div className="row" key={i.tag}><span><b>{i.text}</b><br /><span className="muted">{i.log}. {i.past ? `Past prices: ${i.past.text}. ${i.past.better ? "Better in both periods." : "Not better in both periods."}` : "Not yet tested on past prices."}</span></span></div>)}
+        {!l.ideas.length && <p className="muted">None yet. An idea appears only when there are {l.need} trades with and without something, and they differ.</p>}
+      </Card>
+    </>
+  );
+}
+
 export function Performance() {
   return <Page<Any> name="performance">{(p) => {
     const done = p.trades.length;
@@ -1201,6 +1223,7 @@ export function Performance() {
       <>
         <h1>{done < 100 ? `Too few trades to judge: ${done} of 100.` : `${done} closed trades, ${gain(p.trades.reduce((a: number, t: Any) => a + t.pnl, 0))} in all.`}</h1>
         <div className="grid">
+          {p.learning && <Learning l={p.learning} />}
           <Card title="Predicted against actual (target reached)">{bins.length ? <Bars max={1} rows={bins.map((b) => ({ label: `said ${100 * b.low}–${100 * b.low + 10}% (${b.n})`, value: b.happened / b.n }))} format={(v) => `${(100 * v).toFixed(0)}% happened`} /> : <p className="muted">No closed trade with a forecast yet.</p>}</Card>
           <Card title="Result by desk"><Bars rows={[...new Set(p.trades.map((t: Any) => t.desk))].map((d: Any) => ({ label: d, value: p.trades.filter((t: Any) => t.desk === d).reduce((a: number, t: Any) => a + t.pnl, 0) }))} format={gain} /></Card>
           <Card title="Spread of trade results"><Histogram values={p.trades.map((t: Any) => t.pnl)} />{done < 2 && <p className="muted">Needs two trades.</p>}</Card>

@@ -21,6 +21,7 @@ from engine.intraday import runner as intraday
 from engine.publish import cloud, server
 from engine.strategies import daily as strategies
 from engine.strategies import levels as chart_levels
+from engine import learn
 from engine.paper import broker, manual, morning
 from engine.simulate import calibration, engine as simulator
 from engine.kite import KiteClient, KiteError, RefusedCommand
@@ -293,6 +294,10 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             print("\n".join(broker.run(store, loaded, now, say=say)))
             strategies.run(store, loaded, now, say=say)
             manual.settle(store, loaded, now, say=say)
+            try:
+                learn.update(store, loaded, now, say=say)
+            except Exception as error:                 # the log must never stop the morning run
+                say(f"  trade log failed: {error}")
             problems = broker.reconcile(store, loaded)
             for line in problems:
                 say(f"LEDGER: {line}")
@@ -321,6 +326,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         if args.command == "weekly":
             alerting = True
             jobs.weekly(store, loaded, now, DATA_DIR, say=say)
+            learn.update(store, loaded, now, say=say)
+            learn.test_ideas(store, loaded, now, DATA_DIR, say=say)
             return 0
         if args.command == "backup":
             jobs.backup(store, DATA_DIR, now, say=say)

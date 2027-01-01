@@ -190,3 +190,4 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .card label:has(select) { display:flex; flex-direction:column; align-items:stretch; gap:4px; }
 .keep { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; } .keep button { width:auto; margin:0; } .keep .muted { font-size:.8rem; }
 .verdict { display:inline-block; padding:4px 14px; border-radius:999px; font-weight:700; letter-spacing:.06em; margin-right:8px; border:1px solid currentColor; } .verdict.buy { color:var(--up); } .verdict.avoid, .verdict.exit { color:var(--down); } .verdict.wait, .verdict.hold { color:var(--blue); }
+.row > .tag, .row > .up, .row > .down { white-space:nowrap; flex:none; }

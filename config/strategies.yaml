@@ -125,6 +125,10 @@ levels:                          # entry, stop and target read from the chart (D
     flag_retrace_at_most: 0.5
     cup_candles: 20
     cup_depth_atr: 4
+    # only clear patterns are shown: this tall, with its points this far apart (2 x swing size + 2 candles)
+    clear_height_atr: 3
+    clear_span_pivots: 2
+    weekly_pivot: 3            # weeks each side of a swing high or low on weekly candles
   intraday:                      # the same idea on one day's chart (D31)
     pivot: 2                     # 5-minute candles each side of a swing low
     min_stop_pct: 0.4

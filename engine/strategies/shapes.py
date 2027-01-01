@@ -145,6 +145,10 @@ def read(times: list, high: list, low: list, close: list, atr: float, p: int, c:
                 name = f["name"] if sign == 1 else MIRROR.get(f["name"])
                 if not name or name in seen or (ago and not broke):
                     continue
+                spots = [k for k, _ in f["points"]]
+                if (f["height"] < c.get("clear_height_atr", 0) * atr
+                        or max(spots) - min(spots) < c.get("clear_span_pivots", 0) * p + 2):
+                    continue          # too slight to see on the chart
                 seen.add(name)
                 level = sign * f["level"]
                 out.append({"name": name, "side": "up" if sign == 1 else "down",
@@ -157,3 +161,19 @@ def read(times: list, high: list, low: list, close: list, atr: float, p: int, c:
 def usual_range(high: list, low: list, days: int = 14) -> float:
     pairs = list(zip(high[-days:], low[-days:]))
     return sum(h - l for h, l in pairs) / len(pairs) if pairs else 0.0
+
+
+def weeks(rows: list, today) -> list[list]:
+    """Finished weekly candles from daily rows [date, open, high, low, close, volume], oldest first."""
+    out, last = [], None
+    for day, open_, high, low, close, volume in rows:
+        week = day.isocalendar()[:2]
+        if week == today.isocalendar()[:2] and today.weekday() < 5:
+            break                     # this week is still forming
+        if week != last:
+            out.append([day, open_, high, low, close, volume])
+            last = week
+        else:
+            row = out[-1]
+            row[2], row[3], row[4], row[5] = max(row[2], high), min(row[3], low), close, row[5] + volume
+    return out

@@ -2,7 +2,7 @@
 
 import json
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -154,6 +154,17 @@ def chart_levels(store: Store, config: dict, symbol: str, cutoff) -> dict | None
     return levels.levels(high, low, close, len(rows) - 1, atr, config["strategies"]["levels"])
 
 
+def weekly_view(store: Store, config: dict, symbol: str, cutoff) -> dict:
+    c = config["strategies"]["levels"]["shapes"]
+    rows = shapes.weeks(bars(store, symbol, cutoff, 650), cutoff.replace(tzinfo=timezone.utc).astimezone(IST).date())
+    found = []
+    if len(rows) > 1:
+        days, high, low, close = ([r[k] for r in rows] for k in (0, 2, 3, 4))
+        found = shapes.read([str(d) for d in days], high, low, close, levels.ind.atr_all(high, low, close)[-1],
+                            c["weekly_pivot"], c)
+    return {"bars": [[str(r[0]), *r[1:]] for r in rows[-c["lookback_candles"]:]], "shapes": found}
+
+
 def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     """Everything about one stock: chart, plan, reasons, layers, simulation and news."""
     mood = market.shared()["regime"]
@@ -168,6 +179,7 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     out["chart_levels"] = chart_levels(store, config, result.symbol, cutoff)
     out["shapes"] = chart_shapes(store, config, result.symbol, cutoff)
     out["candles"] = chart_candles(store, config, result.symbol, cutoff)
+    out["weekly"] = weekly_view(store, config, result.symbol, cutoff)
     name = store.query("select name from companies where symbol = ?", result.symbol)
     out["name"] = name[0][0] if name else result.symbol
     if result.plan and mood and result.facts.get("atr"):

@@ -55,3 +55,26 @@ def test_followed_stocks_are_re_read_every_ten_minutes_with_todays_candle(tmp_pa
     assert asked == [1, 1]
     assert "daily" in sent["today_A"]
     assert snapshots.daily_view(store, CONFIG, "A", now.date(), [160, 170, 159, 165, 10])["bars"][-1] == [str(now.date()), 160, 170, 159, 165, 10]
+
+
+def test_longer_candles_join_shorter_ones_and_this_week_waits():
+    from engine.intraday import runner
+    from engine.strategies import shapes
+
+    five = [[900 * 10 + 300 * n, 10 + n, 12 + n, 9 + n, 11 + n, 100] for n in range(4)]
+    assert runner.group(five, 15) == [[9000, 10, 14, 9, 13, 300], [9900, 13, 15, 12, 14, 100]]
+    days = [date(2026, 12, 24), date(2026, 12, 28), date(2026, 12, 31)]
+    rows = [[d, 100, 110, 90, 105, 10] for d in days]
+    assert [r[0] for r in shapes.weeks(rows, date(2027, 1, 1))] == [date(2026, 12, 24)]       # Friday: week still open
+    assert shapes.weeks(rows, date(2027, 1, 2))[-1] == [date(2026, 12, 28), 100, 110, 90, 105, 20]
+
+
+def test_slight_patterns_are_not_shown():
+    from engine.strategies import shapes
+
+    rules = CONFIG["strategies"]["levels"]["shapes"]
+    closes = [110, 108, 105, 102, 100, 102, 104, 106, 104, 102, 100, 102, 104, 105]
+    high, low = [c + 0.5 for c in closes], [c - 0.5 for c in closes]
+    names = lambda c: {f["name"] for f in shapes.read(list(range(len(closes))), high, low, closes, 1.0, 2, c)}
+    assert "double bottom" in names(rules)
+    assert "double bottom" not in names(rules | {"clear_height_atr": 20})

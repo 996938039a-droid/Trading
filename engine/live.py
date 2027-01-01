@@ -156,10 +156,14 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
             _READ[symbol] = now            # set first: a stock that fails waits its turn like the rest
             if symbol not in _TOKENS[today]:
                 continue
-            got = client.candles(_TOKENS[today][symbol], "minute", f"{today} 09:00:00", f"{now.astimezone(IST):%Y-%m-%d %H:%M}:00")
-            five = runner.five_minute(candles.parse(got))
+            got = client.candles(_TOKENS[today][symbol], "minute", f"{today - timedelta(days=7)} 09:00:00",
+                                 f"{now.astimezone(IST):%Y-%m-%d %H:%M}:00")
+            bars = candles.parse(got)
+            five = runner.five_minute([b for b in bars if b["ts"].date() == today])
+            longer = runner.group(runner.five_minute(bars), 15)   # the last few days, for a pattern big enough to see
             page = {"date": str(today), "as_of": now.astimezone(IST).isoformat(), "bars5": five,
-                    "shapes": runner.today_shapes(config, five), "candles": runner.today_candles(five)}
+                    "shapes": runner.today_shapes(config, five), "candles": runner.today_candles(five),
+                    "m15": {"bars": longer, "shapes": runner.today_shapes(config, longer)}}
             if five:
                 forming = [five[0][1], max(r[2] for r in five), min(r[3] for r in five), five[-1][4], sum(r[5] for r in five)]
                 daily = snapshots.daily_view(store, config, symbol, today, forming)

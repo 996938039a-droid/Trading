@@ -227,6 +227,19 @@ def five_minute(bars: list[dict]) -> list[list]:
     return out
 
 
+def group(five: list[list], minutes: int) -> list[list]:
+    """5-minute candles joined into longer ones."""
+    out = []
+    for key, open_, high, low, close, volume in five:
+        start = key - key % (minutes * 60)
+        if out and out[-1][0] == start:
+            row = out[-1]
+            row[2], row[3], row[4], row[5] = max(row[2], high), min(row[3], low), close, row[5] + volume
+        else:
+            out.append([start, open_, high, low, close, volume])
+    return out
+
+
 def today_shapes(config: dict, five: list[list]) -> list[dict]:
     """Patterns on today's finished 5-minute candles."""
     done = five[:-1]          # the last one may still be forming

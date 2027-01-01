@@ -590,6 +590,18 @@ function Entries({ symbol, swing }: { symbol: string; swing?: number }) {
 }
 
 /** What can be seen on the chart, in words, with the prices each pattern points to. Tap a name to learn it. */
+const lean = (shapes?: Shape[]) => { const sides = new Set((shapes ?? []).map((p) => p.side)); return sides.size === 2 ? "mixed" : sides.has("up") ? "up" : sides.has("down") ? "down" : "none"; };
+
+/** Whether the patterns on the shorter and the longer chart point the same way. */
+function Agree({ short, long }: { short: [string, Shape[] | undefined]; long: [string, Shape[] | undefined] }) {
+  if (!short[1] || !long[1]) return null;
+  const a = lean(short[1]), b = lean(long[1]);
+  if (a === "none" && b === "none") return <p className="muted">No clear pattern on the {short[0]} or {long[0]} chart.</p>;
+  if (a === "none" || b === "none") { const [name, side] = a === "none" ? [long[0], b] : [short[0], a]; return <p className="muted">Only the {name} chart has a clear pattern ({side === "mixed" ? "mixed" : `pointing ${side}`}).</p>; }
+  const same = a === b && a !== "mixed";
+  return <p><span className={`tag ${same ? (a === "up" ? "up" : "down") : ""}`}>{same ? "agrees" : "conflicts"}</span> <span className="muted">{(same ? `${short[0]} and ${long[0]} patterns both point ${a}.` : `${short[0]} patterns point ${a === "mixed" ? "both ways" : a}, ${long[0]} patterns point ${b === "mixed" ? "both ways" : b}.`).replace(/^./, (x) => x.toUpperCase())}</span></p>;
+}
+
 function Patterns({ shapes, candles, pick }: { shapes?: Shape[]; candles?: Any[]; pick: (name?: string) => void }) {
   if (!shapes) return null;
   return (
@@ -652,17 +664,22 @@ function IntradayChart({ symbol }: { symbol: string }) {
   const source = later ? own : idea ?? own, date = idea && !later ? list.date : own?.date;
   const marks = useMemo(() => buys.filter((b) => b.day === date).map((b) => ({ time: slot(b.at), price: b.price })), [buys, date]);
   const { live, fresh } = useLive();
+  const [span, setSpan] = useState<5 | 15>(5);
+  const m15 = own?.date === date ? own?.m15 : undefined;
+  const long = span === 15 && m15 ? m15 : undefined;
   const bars = withTick(source?.bars5, live?.date === date ? live : undefined, symbol);
   const up = source?.shapes?.find((p: Shape) => p.side === "up");
   const entry = idea?.buy_above ?? up?.level, stop = idea?.stop ?? up?.stop, target = idea?.target ?? up?.target;
   const levels = useMemo<Level[]>(() => entry ? [{ price: entry, title: "buy above", color: "--blue" }, { price: stop, title: "stop", color: "--down" }, { price: target, title: "target", color: "--up" }] : [], [entry, stop, target]);
   if (!bars.length) return null;
   return (
-    <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${date}`}>
+    <Card wide title={long ? `Intraday: ${symbol}, 15-minute candles, last 5 days` : `Intraday (today only): ${symbol}, 5-minute candles, ${date}`}>
       {entry && <p><b>Today's buy above {price(entry)} · Target {price(target)} · Stop {price(stop)}</b> {idea && <span className="tag">{idea.state}</span>}</p>}
       {live?.prices[symbol] && <p className="muted">{fresh ? "● Live" : "Last seen"} {price(live.prices[symbol].last)} at {live.as_of.slice(11, 19)}. The last candle moves with it.</p>}
-      <Candles key={symbol} bars={bars} levels={levels} days={80} shapes={source?.shapes} signals={source?.candles} focus={focus} setFocus={setFocus} bought={marks} />
-      <Patterns shapes={source?.shapes} candles={source?.candles} pick={setFocus} />
+      {m15 && <div className="tabs"><button className={!long ? "on" : ""} onClick={() => { setSpan(5); setFocus(undefined); }}>5-minute, today</button><button className={long ? "on" : ""} onClick={() => { setSpan(15); setFocus(undefined); }}>15-minute, last 5 days</button></div>}
+      <Candles key={`${symbol}-${long ? 15 : 5}`} bars={long ? long.bars : bars} levels={levels} days={long ? 130 : 80} shapes={long ? long.shapes : source?.shapes} signals={long ? undefined : source?.candles} focus={focus} setFocus={setFocus} bought={long ? undefined : marks} />
+      {m15 && <Agree short={["5-minute", source?.shapes]} long={["15-minute", m15.shapes]} />}
+      <Patterns shapes={long ? long.shapes : source?.shapes} candles={long ? undefined : source?.candles} pick={setFocus} />
       {entry && <Actions symbol={symbol} entry={entry} stop={stop} target={target} now={live?.prices[symbol]?.last} intraday />}
     </Card>
   );
@@ -715,6 +732,8 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
   const q = live?.prices[s.symbol];
   const buys = useBuys(s.symbol);
   const marks = useMemo(() => buys.map((b) => ({ time: b.day, price: b.price })), [buys]);
+  const [frame, setFrame] = useState<"daily" | "weekly">("daily");
+  const week = frame === "weekly" ? s.weekly : undefined;
   const [now, setNow] = useState<Any>();
   useEffect(() => {
     let on = true;
@@ -741,12 +760,15 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
       <p><Industry symbol={s.symbol} /></p>
       <p className="muted">{s.name} · score {s.score?.toFixed(0) ?? "none"}, {s.missing?.toFixed(0)}% of it missing · fake money</p>
       <div className="grid">
-        <Card wide title={chart ? "Swing (days to weeks): daily candles" : "Price"}>
-          <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
+        <Card wide title={chart ? `Swing (days to weeks): ${frame} candles` : "Price"}>
+          {s.weekly && <div className="tabs"><button className={!week ? "on" : ""} onClick={() => { setFrame("daily"); setFocus(undefined); }}>Daily</button><button className={week ? "on" : ""} onClick={() => { setFrame("weekly"); setFocus(undefined); }}>Weekly, about 2 years</button></div>}
+          {!week && <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>}
           <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
-          <Candles key={s.symbol} bars={s.bars} levels={levels} days={days} shapes={shapes} signals={signals} focus={focus} setFocus={setFocus} bought={marks} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
+          <Candles key={`${s.symbol}-${frame}`} bars={week ? week.bars : s.bars} levels={levels} days={week ? 104 : days} shapes={week ? week.shapes : shapes} signals={week ? undefined : signals} focus={focus} setFocus={setFocus} bought={week ? undefined : marks} today={q && !week ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
           {early && <p className="muted"><span className="tag">provisional</span> Patterns read at {early.as_of.slice(11, 16)}{early.date === live?.date ? "" : ` on ${early.date}`} with that day's unfinished candle. They can change until the close.</p>}
-          <Patterns shapes={shapes} candles={signals} pick={setFocus} />
+          {s.weekly && <Agree short={["daily", shapes]} long={["weekly", s.weekly.shapes]} />}
+          {week && <p className="muted">Weekly patterns use finished weeks only.</p>}
+          <Patterns shapes={week ? week.shapes : shapes} candles={week ? undefined : signals} pick={setFocus} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
         {chart && <Card title="Swing levels (days to weeks)">

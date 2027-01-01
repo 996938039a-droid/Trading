@@ -755,7 +755,7 @@ function Verdict({ s }: { s: Any }) {
       {!!v.for.length && <><p className="muted">In favour</p><ul>{v.for.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.against.length && <><p className="muted">Against</p><ul>{v.against.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.unchecked.length && <p className="muted">Not checked yet: {v.unchecked.join(", ")}.</p>}
-      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. It now counts the bands too, which has not been re-tested. Before that, tested on past prices without news and red flags, buying on it lost money in 2011–2018 and in 2019–2026 and trailed the Nifty, so read it as a summary of the charts, not a tip. It changes no automatic trade.</p>
+      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. Tested on past prices without news and red flags, buying on it (bands included) made -4.5% a year in 2011–2018 and +0.4% in 2019–2026, far behind the Nifty’s +7.4% and +11.1%, so read it as a summary of the charts, not a tip. It changes no automatic trade.</p>
     </Card>
   );
 }

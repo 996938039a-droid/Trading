@@ -181,7 +181,7 @@ def background(data: Path) -> list[tuple[str, str | None]]:
     docs = data / "publish"
     today, rules = read(docs, "today") or {}, read(docs, "settings") or {}
     market = {k: today.get(k) for k in ("prices_up_to", "headline", "mood", "inputs", "paused")}
-    tests = ("Combined signal: buying on it lost money on past prices (2011-2018 and 2019-2026) and trailed the Nifty. "
+    tests = ("Combined signal, bands included: buying on it made -4.5% a year (2011-2018) and +0.4% (2019-2026), far behind the Nifty. "
              "Intraday ideas: every version tested lost about 92% of its money over 2015-2026. "
              "Skipping swing buys above the top envelope line made +1.8% and +2.5% a year against -10.0% and -3.0% "
              "without, still behind the Nifty's +7.4% and +11.1%.")

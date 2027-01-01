@@ -373,6 +373,41 @@ Traded monthly like momentum, with and without the market switch, after costs. A
 dashboard's pass mark (`daily.judge`) AND beats plain momentum in both periods. Four versions are tried, so one lucky
 pass is possible. Delisted companies are missing from the prices, which flatters every version. Nothing trades on it.
 
+**Result (1 January 2027): no version passes, and nothing changes in the app.** 90 factors, 261,169 cases, after costs and
+slippage. A year, 2011-2018 then 2019-2026: the Nifty +7.4% and +11.1%; the pool (an equal share of every stock) +10.0%
+and +16.8%. "Luck" is the chance that the lead over the pool is luck; the pass mark needs it to be small.
+
+| Version | 2011-2018 | 2019-2026 | Worst fall | Trades | Won | Luck | Rank skill | Why it fails |
+|---|---|---|---|---|---|---|---|---|
+| Plain momentum | +19.4% | +31.4% | 52% | 503 | 54% | 0.009 | | fall |
+| Plain momentum, market switch | +13.6% | +21.5% | 37% | 571 | 53% | 0.365 | | fall, luck |
+| Boosted trees | +19.8% | +22.5% | 40% | 1,633 | 57% | 0.104 | +0.073, +0.066 | fall, luck, behind momentum in the second period |
+| Boosted trees, market switch | +11.9% | +15.8% | 19% | 1,209 | 56% | 0.720 | same | behind the pool in the second period, luck, behind momentum |
+| Ridge | +13.4% | +22.7% | 32% | 1,541 | 57% | 0.319 | +0.071, +0.054 | luck, behind momentum |
+| Ridge, market switch | +7.9% | +12.1% | 26% | 1,204 | 55% | 0.928 | same | behind the pool in both periods, luck, behind momentum |
+
+Skill lost when a group of factors is shuffled, first period then second:
+
+| Group | Trees | Ridge |
+|---|---|---|
+| Price and volume | +0.060, +0.070 | +0.056, +0.056 |
+| Market | +0.014, +0.019 | 0.000, +0.001 |
+| Sector | +0.004, +0.002 | +0.011, +0.002 |
+| Calendar | +0.002, +0.001 | 0.000, 0.000 |
+| Patterns | 0.000, +0.001 | +0.004, +0.004 |
+| World | -0.004, +0.001 | 0.000, 0.000 |
+
+Look at the factors, years before 2019 only (83,413 cases). Strongest links with the next 20 sessions: swing_126 -0.062,
+beta_126 -0.056, own_swing_126 -0.056, swing_21 -0.054, from_year_high +0.050, daily_range_swing_21 -0.049, daily_range
+-0.045, momentum_12_1 +0.041, best_day_21 -0.041, return_252 +0.036, points +0.029, over_average_200 +0.028, sector_21
++0.027, band_width -0.026, sector_63 +0.025. Nineteen pairs move together at 0.9 or more, such as return_63 with
+against_nifty_63 (1.00), macd with ema_12_over_26 (1.00) and return_252 with momentum_12_1 (0.96); ridge keeps one of each
+such set. Most often missing: vix_change_21 (3%) and vix (2%).
+
+Reading: a small, steady ranking skill in both periods, nearly all from price and volume, with calmer stocks and those near
+their yearly high doing better. The simpler momentum rule made more in the second period. Missing delisted companies
+flatter every line except the Nifty's.
+
 ## Fuller machine learning ranking (1 January 2027, owner's request)
 
 Written while the first study was still running and before its result was seen. The owner asked for everything that

@@ -45,17 +45,26 @@ def build(store: Store, config: dict, now: datetime) -> dict:
         "select symbol from paper_positions where desk = ? union select symbol from paper_requests "
         "where status = 'waiting' and side = 'buy' order by 1", config["paper"]["my_desk"])]
     shortlist = list(dict.fromkeys([*mine, *shortlist]))
-    checks = due(store, config, shortlist, now)
-    others = [r[0] for r in store.query(
-        "select symbol from paper_positions union select symbol from strategy_orders where status = 'waiting' and side = 'buy' "
+    # every recommended stock, on both lists, and whatever any account holds or waits for
+    everyone = [r[0] for r in store.query(
+        "select symbol from scan_results where status in ('signal', 'watch') and date >= ? "
+        "union select symbol from paper_positions union select symbol from strategy_orders where status = 'waiting' and side = 'buy' "
         "union select symbol from paper_orders where status = 'waiting' "
-        "union select symbol from paper_requests where status = 'waiting' and side = 'buy' order by 1") if r[0] not in shortlist]
-    checks |= {s: ["red_flags"] for s, kinds in due(store, config, others, now).items() if "red_flags" in kinds}
+        "union select symbol from paper_requests where status = 'waiting' and side = 'buy' order by 1", today - timedelta(days=5))]
+    leads = {}
+    for symbol, url in store.query("select symbol, url from watch_items where published_at >= ? order by urgent desc, published_at desc",
+                                   utc(now - timedelta(days=2))):
+        leads.setdefault(symbol, []).append(url)
+    recommended = list(shortlist)
+    shortlist = list(dict.fromkeys([*mine, *sorted(leads), *shortlist, *everyone]))
+    checks = due(store, config, shortlist, now)
     return {
         "today": str(today),
         "companies": list(checks),
         "checks_due": checks,
-        "deep": [s for s, kinds in checks.items() if "news" in kinds][:settings["deep_companies_per_run"]],
+        "deep": [s for s, kinds in checks.items() if "news" in kinds
+                 and (s in mine or s in leads or s in recommended)][:settings["deep_companies_per_run"]],
+        "leads": {s: urls[:8] for s, urls in leads.items() if s in checks},
         "names": dict(store.query("select symbol, name from companies")),
         "need_company_figures": [s for s in shortlist if s not in have_figures][:settings["company_figures_per_run"]],
         "need_shareholding": [s for s in checks if s not in have_holding],

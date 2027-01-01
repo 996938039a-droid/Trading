@@ -3,7 +3,7 @@ official_domains: [nsdl.co.in, mospi.gov.in, rbi.org.in, pib.gov.in, gst.gov.in,
                    bseindia.com, mausam.imd.gov.in]
 two_sources_within_pct: 1          # two sites "agree" if their figures are this close
 companies_per_run: 30
-deep_companies_per_run: 12         # searched in depth, your own stocks first; the rest get the usual check (plan allowance)
+deep_companies_per_run: 40         # searched in depth: your stocks, ones with fresh headlines, then every idea
 company_figures_per_run: 5         # reading annual reports is slow and uses the most allowance
 news_days: 14
 recheck_after_days: {news: 0.9, red_flags: 5, results_date: 5}   # a check younger than this is not repeated

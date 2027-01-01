@@ -323,3 +323,7 @@ must come with a line copied from its page; the code checks the line is there an
 ratios and growth itself. It cannot tell whether a number came from the right column, so the app shows the page
 number beside each figure. Reports cannot give pledged shares or the price against its own five years. The web
 search run no longer loads figures from PDFs.
+
+## News watcher (1 January 2027)
+
+The owner asked for a free watcher with many feeds and Reddit. Reddit is left out: [new API access closed on 31 October 2026 and feeds ended on 13 November 2026](https://www.redditapis.com/reddit-api-shutdown) (a vendor's summary), and [Reddit removes remaining public access by March 2027](https://support.reddithelp.com/hc/en-us/articles/56522817019156-Changelog-December-10-2026). Feed addresses are from [feeder.co's list checked 25 December 2026](https://feeder.co/knowledge-base/rss-content/indian-news-rss-feeds/) and [SEBI's page](https://www.sebi.gov.in/rss.html); they are tried on the owner's computer before being relied on. NSE is excluded (D1). BSE's feed page could not be read, so it is not used yet.

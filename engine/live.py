@@ -15,7 +15,7 @@ from engine.ingest import candles, instruments
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.intraday import runner
-from engine.news import inbox, reading
+from engine.news import inbox, reading, watch as headlines
 from engine.kite import KiteError
 from engine.paper import broker, manual, morning, snapshots
 from engine.publish import cloud, documents
@@ -175,6 +175,11 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
 
 def build_asked(store: Store, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
     """Outside market hours: build the stock pages you opened in the app."""
+    try:
+        if headlines.poll(store, data_dir, now, say=say):
+            send("watch", headlines.document(store, now) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
+    except Exception as error:
+        say(f"  news watcher failed: {error}")
     cloud.pull_orders(store, say=say)
     for _ in range(5):               # a few at a time, so one bad symbol cannot loop for ever
         if not store.query("select count(*) from paper_requests where side = 'chart' and status = 'waiting'")[0][0]:
@@ -199,7 +204,7 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
     manual.from_file(store, data_dir)
     cloud.pull_orders(store, say=say)
     try:
-        prices = quotes(client, symbols(store, data_dir))
+        prices = quotes(client, [*symbols(store, data_dir), *headlines.settings()["index_alerts"]])
     except KiteError as error:
         say(f"  live prices: {error}")
         return False
@@ -215,6 +220,12 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
             send("buys", documents.clean(snapshots.document(store)) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
     except Exception as error:                     # a picture is never worth stopping prices for
         say(f"  buy pictures failed: {error}")
+    try:                                            # two feeds a round, so prices are not held up
+        headlines.index_alerts(store, prices, now, say=say)
+        if headlines.poll(store, data_dir, now, say=say, most=2):
+            send("watch", headlines.document(store, now) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
+    except Exception as error:
+        say(f"  news watcher failed: {error}")
     read = reading.apply(store, config, now, say=say)      # reports read while this was running
     if inbox.serve(store, config, data_dir, now, say=say):
         news_page(store, data_dir, now, say=say, request=request)

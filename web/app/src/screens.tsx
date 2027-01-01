@@ -398,6 +398,7 @@ export function Macro() {
               <Lines height={60} series={[{ name, color: "var(--blue)", values: rows.map((r) => r.value) }]} />
             </Card>
           ))}
+          <Watched />
           <Card title="News" wide>
             {m.news.length ? m.news.map((n: Any, i: number) => (
               <p key={i} className="news"><span className="muted">{n.date.slice(0, 10)}</span> {n.symbol === "MARKET" ? <b>Market</b> : stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]} · <a href={n.url} rel="noreferrer noopener" target="_blank">{n.title}</a></p>
@@ -755,6 +756,26 @@ function Verdict({ s }: { s: Any }) {
   );
 }
 
+/** Headlines the free watcher matched. Unchecked and unscored. */
+function Watched({ symbol }: { symbol?: string }) {
+  const [items, set] = useState<Any[]>([]);
+  useEffect(() => {
+    let on = true;
+    const read = () => doc<Any>("watch").then((d) => on && set(d.items), () => {});
+    read();
+    const timer = setInterval(read, 60_000);
+    return () => { on = false; clearInterval(timer); };
+  }, []);
+  const shown = items.filter((i) => !symbol || i.symbol === symbol).slice(0, symbol ? 10 : 40);
+  if (!shown.length) return null;
+  return (
+    <Card wide title="Latest headlines (not yet checked)">
+      {shown.map((i) => <p key={i.symbol + i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} {i.date.slice(0, 10)} · {symbol ? "" : <>{stockLink(i.symbol)} · </>}<a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}{i.view ? ` · Claude's reading of the headline: ${i.view}` : ""}</span></p>)}
+      <p className="muted">Picked up by keyword. They do not change any score or trade.</p>
+    </Card>
+  );
+}
+
 function StockView({ s, days, setDays, inBuy }: { s: Any; days: number; setDays: (d: number) => void; inBuy?: boolean }) {
   const { data: saved } = useLoad(plans, "plans");
   const { live, fresh } = useLive();
@@ -821,6 +842,7 @@ function StockView({ s, days, setDays, inBuy }: { s: Any; days: number; setDays:
         <Card title="Score by layer"><Radar rows={s.layers} /><Bars max={100} rows={s.layers.map((l: Any) => ({ label: l.name.replace("_", " "), value: l.score, note: l.note }))} /></Card>
         <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
         <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
+        <Watched symbol={s.symbol} />
         <Card title="Your note (this does not buy anything)"><Decide symbol={s.symbol} /></Card>
       </div>
     </>

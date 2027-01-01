@@ -1,0 +1,39 @@
+# The free news watcher (engine/news/watch.py). It reads public feeds, uses no Claude allowance to do so,
+# and never changes or triggers a trade. Nothing from NSE's website (D1). Reddit is not used: it closed new
+# API access on 31 October 2026 and ended its feeds on 13 November 2026 (docs/DECISIONS.md).
+every_seconds: 300
+keep_days: 14
+feeds:
+  Economic Times markets: https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms
+  Economic Times top: https://economictimes.indiatimes.com/rssfeedstopstories.cms
+  Mint markets: https://www.livemint.com/rss/markets
+  Mint news: https://www.livemint.com/rss/news
+  Business Standard markets: https://www.business-standard.com/rss/markets-106.rss
+  Business Standard top: https://www.business-standard.com/rss/home_page_top_stories.rss
+  Business Standard latest: https://www.business-standard.com/rss/latest.rss
+  BusinessLine: https://www.thehindubusinessline.com/feeder/default.rss
+  RBI press releases: https://rbi.org.in/pressreleases_rss.xml
+  RBI notifications: https://rbi.org.in/notifications_rss.xml
+  SEBI: https://www.sebi.gov.in/sebirss.xml
+  Inc42: https://inc42.com/feed/
+  YourStory: https://yourstory.com/feed
+claude_ratings_per_day: 5     # urgent headlines Claude rates from the headline alone, without searching
+index_alerts:                 # percent move from the previous close that sends one alert a day
+  "NIFTY 50": 1.0
+  "INDIA VIX": 10.0
+
+# a match on a company you follow is kept; "urgent" ones also send an alert
+urgent: [fraud, scam, forensic, raid, search and seizure, enforcement directorate, cbi, arrest, money laundering,
+         auditor resign, auditor quits, cfo resign, ceo resign, md resign, steps down, default, insolvency, bankruptcy,
+         nclt, liquidation, downgrade, sebi order, sebi bar, ban, banned, show cause, penalty, surveillance, asm, gsm,
+         pledge, invoke, profit warning, loss widens, plant shut, shutdown, fire, explosion, recall, usfda warning,
+         import alert, tax demand, gst notice, trading halt, suspension, delisting, whistleblower, data breach,
+         cyber attack, strike, lockout, crash, plunge, tumble, lower circuit]
+topics: [results, earnings, profit, revenue, margin, guidance, quarter, q1, q2, q3, q4, dividend, bonus, split,
+         buyback, rights issue, fund raise, fundraise, qip, ipo, offer for sale, block deal, bulk deal, stake,
+         promoter, shareholding, acquisition, acquire, merger, demerger, amalgamation, joint venture, partnership,
+         agreement, mou, order, contract, wins, bags, tender, capex, expansion, capacity, plant, launch, approval,
+         usfda, patent, licence, license, rating, upgrade, target price, brokerage, appoint, resign, board meet,
+         agm, court, tribunal, supreme court, high court, litigation, arbitration, probe, investigation,
+         regulator, policy, tariff, duty, subsidy, pli, export, import, crude, rupee, repo, inflation, upper circuit,
+         surge, rally, jumps, soars, falls, slips, drops, record high, 52-week, index inclusion, msci, ftse]

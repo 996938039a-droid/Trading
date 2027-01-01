@@ -16,7 +16,7 @@ from engine.screeners.screen import vetoes
 from engine.alerts import push
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
-from engine.news import flags
+from engine.news import flags, watch
 from engine import learn
 from engine.features import pairs
 from engine.news import reading, reports
@@ -426,6 +426,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                   "events": events,
                   "news": latest_news(store, cutoff)},
         "pairs": pairs_page(store, market, data_dir, now),
+        "watch": watch.document(store, now) | {"as_of": now.isoformat()},
         "report_reads": reading.document() | {"as_of": now.isoformat()},
         "buys": snapshots.document(store) | {"as_of": now.isoformat()},
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},

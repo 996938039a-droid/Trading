@@ -222,7 +222,8 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
         say(f"  buy pictures failed: {error}")
     try:                                            # two feeds a round, so prices are not held up
         headlines.index_alerts(store, prices, now, say=say)
-        if headlines.poll(store, data_dir, now, say=say, most=2):
+        # no reading by Claude here: it can take minutes, and prices would stop meanwhile
+        if headlines.poll(store, data_dir, now, say=say, most=2, ask=None):
             send("watch", headlines.document(store, now) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
     except Exception as error:
         say(f"  news watcher failed: {error}")

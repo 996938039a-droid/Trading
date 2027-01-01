@@ -247,3 +247,14 @@ def test_cancel_works_in_market_hours_before_the_price_gets_there():
                        request("2", "cancel", at(D2, 11))])
     assert manual.tick(store, CONFIG, {"A": quote(111.0)}, at(D2, 12), **quiet) == []
     assert store.query("select status from paper_requests order by id") == [("cancelled",), ("done",)]
+
+
+def test_an_approved_auto_buy_over_the_one_stock_limit_still_fills():
+    store = Store()
+    market(store)
+    price(store, "B", D1, 101, 102, 100, 101)
+    manual.add(store, [request("1", "buy", at(D2, 10), 600, entry=104.0, trigger_when="above", valid_days=0),
+                       request("2", "buy", at(D2, 10), 600, symbol="B")])
+    manual.tick(store, CONFIG, {"A": quote(104.5), "B": quote(104.5)}, at(D2, 11), **quiet)
+    found = dict(store.query("select symbol, status from paper_requests"))
+    assert found["A"] == "filled" and found["B"] == "cancelled"      # a plain fake buy that big is still refused

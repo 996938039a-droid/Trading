@@ -44,7 +44,7 @@ function Earnings() {
 }
 
 /** Approve a pick: it is fake bought by your computer when the price reaches the entry. */
-const LIMIT = 50000; // 10% of the fake account in one stock
+const STOCK_PCT = 10, SECTOR_PCT = 25; // the limits in config/rules.yaml
 function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: string; entry: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
   const [said, say] = useState("");
   const [sent, setSent] = useState(false);
@@ -52,8 +52,19 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
   const { live } = useLive();
   const price_ = live?.prices[symbol]?.last ?? now ?? entry;
   const [typed, setTyped] = useState<number>();
-  const shares = typed ?? Math.max(1, Math.min(qty || Infinity, Math.floor(LIMIT / entry)));
+  const account = useMine();
+  const stocks = useIndustries();
+  const shares = typed ?? Math.max(1, Math.min(qty || Infinity, Math.floor((account.value * STOCK_PCT) / 100 / entry)));
   const cost = shares * entry;
+  // what this stock and its sector would come to if this and your other waiting auto-buys all fill
+  const waiting = account.requests.filter((r: Any) => r.side === "buy" && r.status === "waiting" && r.entry && r.symbol !== symbol);
+  const sector = stocks[symbol]?.sector;
+  const inSector = sector ? [...account.holdings.map((h: Any) => [h.symbol, h.qty * h.last]), ...waiting.map((r: Any) => [r.symbol, r.qty * r.entry])]
+    .reduce((sum, [s, v]) => sum + (stocks[s as string]?.sector === sector ? (v as number) : 0), cost) : 0;
+  const short = cost > account.cash; // the fake account cannot borrow
+  const queued = waiting.reduce((sum: number, r: Any) => sum + r.qty * r.entry, 0);
+  const full = account.holdings.length + waiting.length >= 8; // swing max_open_positions
+  const stockPct = (100 * cost) / account.value, sectorPct = (100 * inSector) / account.value;
   const when = intraday || price_ < entry ? "above" : "below";
   const approve = () => {
     say("Sending…");
@@ -67,8 +78,12 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
         : <div className="auto write">
           <label>Shares <input type="number" min={1} value={shares} onChange={(e) => setTyped(Math.max(1, Math.floor(Number(e.target.value))))} /></label>
           <p>Invests about <b>{rupees(cost)}</b>{stop && stop < entry ? <span className="muted"> · about {rupees(shares * (entry - stop))} lost if the stop is hit</span> : null}</p>
-          {cost > LIMIT && <p className="notice">Over the {rupees(LIMIT)} limit for one stock, so this order would be cancelled.</p>}
-          <button className="approve" disabled={said === "Sending…"} onClick={approve}>Auto-buy {shares} at {price(entry)}</button>
+          {short && <p className="notice">Not enough fake cash: you have {rupees(account.cash)} free. Lower the number of shares.</p>}
+          {!short && cost + queued > account.cash && <p className="notice">Warning: your waiting auto-buys and this one need more than your free cash. Whichever reaches its price last would not be bought.</p>}
+          {full && <p className="notice">Warning: you already hold or wait on 8 stocks, the most the account takes. This one is not bought unless a slot is free.</p>}
+          {!short && stockPct > STOCK_PCT + 0.05 && <p className="notice">Warning: this puts {stockPct.toFixed(0)}% of your account in one stock (guide: {STOCK_PCT}%). It will still be bought.</p>}
+          {!short && sectorPct > SECTOR_PCT + 0.05 && <p className="notice">Warning: this takes {sector} to {sectorPct.toFixed(0)}% of your account (guide: {SECTOR_PCT}%). It will still be bought.</p>}
+          <button className="approve" disabled={short || said === "Sending…"} onClick={approve}>Auto-buy {shares} at {price(entry)}</button>
         </div>}
       {said && <p role="status" className="muted">{said}</p>}
     </>
@@ -687,11 +702,11 @@ function PriceHead({ s, live, fresh, levels }: { s: Any; live?: Live; fresh: boo
 }
 
 /** What your own account holds and is waiting on, from the newest figures. */
-function useMine(): { holdings: Any[]; requests: Any[] } {
+function useMine(): { holdings: Any[]; requests: Any[]; value: number; cash: number } {
   const { live } = useLive();
   const { data } = useLoad<Any>(() => doc("portfolio"), "portfolio");
   const desk = data?.desks.find((d: Any) => d.desk === "mine");
-  return { holdings: live?.mine.holdings ?? desk?.holdings ?? [], requests: live?.mine.requests ?? desk?.requests ?? [] };
+  return { holdings: live?.mine.holdings ?? desk?.holdings ?? [], requests: live?.mine.requests ?? desk?.requests ?? [], value: live?.mine.value ?? desk?.value ?? 500000, cash: live?.mine.cash ?? desk?.cash ?? 500000 };
 }
 
 function FakeBuy({ s, mine, live }: { s: Any; mine?: Plan; live?: number }) {

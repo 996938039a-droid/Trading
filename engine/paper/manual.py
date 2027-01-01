@@ -325,7 +325,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
             refused = "no quantity"
         elif not close:
             refused = "no stored prices for this stock"
-        elif value > equity * risk["max_position_pct"] / 100:
+        elif not entry_at and value > equity * risk["max_position_pct"] / 100:   # an auto-buy was warned when approved
             refused = f"more than {risk['max_position_pct']}% of the account in one stock"
         elif value + fee > state["cash"]:
             refused = "not enough fake cash"

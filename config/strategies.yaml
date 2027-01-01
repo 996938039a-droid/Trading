@@ -191,3 +191,4 @@ ml:                                # engine/backtest/ml.py. Factors, models and 
   keep: 30
   trees: {max_depth: 3, learning_rate: 0.03, max_iter: 300, min_samples_leaf: 2000, l2_regularization: 1.0}
   ridge_alpha: 10.0
+  drop_alike_above: 0.9            # ridge only: of two factors moving this much together, keep one

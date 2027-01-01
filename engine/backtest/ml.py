@@ -51,7 +51,89 @@ def price_table(s: dict, nifty: pd.Series) -> pd.DataFrame:
     out["volume_rise"] = v.rolling(5).mean() / v.rolling(60).mean()
     out["traded_value"] = np.log((c * v).rolling(126, min_periods=40).median().clip(lower=1))
     out["against_nifty_63"] = out["return_63"] - (nifty / nifty.shift(63) - 1).reindex(index, method="ffill")
+    out |= indicators(o, h, l, c, v, span, day, nifty.reindex(index, method="ffill").pct_change())
     return pd.DataFrame(out, index=index).replace([np.inf, -np.inf], np.nan)
+
+
+def indicators(o, h, l, c, v, span, day, market) -> dict:
+    """The usual technical indicators, each as a ratio so that a dear and a cheap stock compare."""
+    out = {}
+    ema = lambda s, n: s.ewm(span=n, adjust=False, min_periods=n).mean()
+    wilder = lambda s, n: s.ewm(alpha=1 / n, adjust=False, min_periods=n).mean()
+    macd = ema(c, 12) - ema(c, 26)
+    out["macd"], out["macd_histogram"] = macd / c, (macd - ema(macd, 9)) / c
+    out["ema_12_over_26"] = ema(c, 12) / ema(c, 26) - 1
+    rise, fall = h.diff(), -l.diff()
+    plus = wilder(rise.where((rise > fall) & (rise > 0), 0.0), 14) / wilder(span, 14)
+    minus = wilder(fall.where((fall > rise) & (fall > 0), 0.0), 14) / wilder(span, 14)
+    out["plus_di"], out["minus_di"] = plus, minus
+    out["adx"] = wilder((plus - minus).abs() / (plus + minus).replace(0, np.nan), 14)
+    low, high = l.rolling(14).min(), h.rolling(14).max()
+    stochastic = (c - low) / (high - low).replace(0, np.nan)          # Williams %R is the same figure turned over
+    out["stochastic_k"], out["stochastic_d"] = stochastic, stochastic.rolling(3).mean()
+    typical = (h + l + c) / 3
+    mean = typical.rolling(20).mean()
+    off = (typical - mean).abs().rolling(20).mean()
+    out["cci_20"] = (typical - mean) / (0.015 * off.replace(0, np.nan))
+    money = typical * v
+    up, down = money.where(typical.diff() > 0, 0.0).rolling(14).sum(), money.where(typical.diff() < 0, 0.0).rolling(14).sum()
+    out["money_flow_14"] = up / (up + down).replace(0, np.nan)
+    inside = ((c - l) - (h - c)) / (h - l).replace(0, np.nan)
+    out["chaikin_money_flow"] = (inside.fillna(0) * v).rolling(20).sum() / v.rolling(20).sum().replace(0, np.nan)
+    signed_volume = (np.sign(day).fillna(0) * v)
+    out["on_balance_volume_21"] = signed_volume.rolling(21).sum() / v.rolling(21).sum().replace(0, np.nan)
+    for n in (25,):
+        since_high = h.rolling(n + 1).apply(np.argmax, raw=True)
+        since_low = l.rolling(n + 1).apply(np.argmin, raw=True)
+        out["aroon_up"], out["aroon_down"] = since_high / n, since_low / n
+    for n in (20, 55):
+        bottom, top = l.rolling(n).min(), h.rolling(n).max()
+        out[f"channel_position_{n}"] = (c - bottom) / (top - bottom).replace(0, np.nan)
+    out["band_width"] = 4 * c.rolling(20).std(ddof=0) / c.rolling(20).mean()
+    out["band_squeeze"] = out["band_width"] / out["band_width"].rolling(120, min_periods=40).min() - 1
+    out["keltner_position"] = (c - ema(c, 20)) / wilder(span, 14)
+    for name, n in (("tenkan", 9), ("kijun", 26)):
+        out[f"over_{name}"] = c / ((h.rolling(n).max() + l.rolling(n).min()) / 2) - 1
+    out["over_volume_price_20"] = c / (money.rolling(20).sum() / v.rolling(20).sum().replace(0, np.nan)) - 1
+    together = day.rolling(126, min_periods=60).cov(market)
+    out["beta_126"] = together / market.rolling(126, min_periods=60).var()
+    out["moves_with_nifty_126"] = day.rolling(126, min_periods=60).corr(market)
+    out["own_swing_126"] = (day - out["beta_126"] * market).rolling(126, min_periods=60).std()
+    out["daily_range_swing_21"] = np.sqrt((np.log(h / l) ** 2).rolling(21).mean() / (4 * np.log(2)))
+    out["lopsided_63"] = day.rolling(63).skew()
+    out["up_days_21"] = (day > 0).astype(float).rolling(21).mean()
+    out["thin_trading_21"] = (day.abs() / (c * v).replace(0, np.nan)).rolling(21).mean()
+    return out
+
+
+def kept_columns(values: np.ndarray, limit: float) -> list[int]:
+    """Columns to keep so that no two move together more than `limit`: the first of each such set stays."""
+    found = np.abs(np.nan_to_num(np.corrcoef(np.nan_to_num(values), rowvar=False)))
+    kept: list[int] = []
+    for i in range(values.shape[1]):
+        if all(found[i, j] < limit for j in kept):
+            kept.append(i)
+    return kept
+
+
+def explore(table: pd.DataFrame, names: list, before: date, limit: float) -> list[str]:
+    """A look at the factors on the earlier years only. It chooses nothing."""
+    past = table[table["day"].map(lambda d: d < before)]
+    if len(past) < 100:
+        return []
+    values = past[names].to_numpy(np.float32)
+    target = past["target"]
+    links = {n: past[n].rank().corr(target) for n in names if past[n].nunique() > 1}
+    best = sorted(((n, v) for n, v in links.items() if not np.isnan(v)), key=lambda kv: -abs(kv[1]))
+    together = np.abs(np.nan_to_num(np.corrcoef(np.nan_to_num(values), rowvar=False)))
+    pairs = [(names[i], names[j], together[i, j]) for i in range(len(names)) for j in range(i + 1, len(names))
+             if together[i, j] >= limit]
+    gaps = past[names].isna().mean()
+    return [f"A look at the factors, on years before {before.year} only ({len(past):,} cases):",
+            "    strongest links with what came next (0 is none): " + ", ".join(f"{n} {v:+.3f}" for n, v in best[:15]),
+            f"    {len(pairs)} pairs move together at {limit} or more: "
+            + ", ".join(f"{a}~{b} {v:.2f}" for a, b, v in sorted(pairs, key=lambda p: -p[2])[:40]),
+            "    most often missing: " + ", ".join(f"{n} {v:.0%}" for n, v in gaps.sort_values(ascending=False).head(5).items()), ""]
 
 
 def pattern_factors(data: dict, symbol: str, i: int, nifty: list, config: dict) -> dict:
@@ -155,7 +237,7 @@ def models(config: dict) -> dict:
             "ridge": lambda: Ridge(alpha=rules["ridge_alpha"])}
 
 
-def walk_forward(table: pd.DataFrame, names: list, make, years: list, plain: bool, say=print):
+def walk_forward(table: pd.DataFrame, names: list, make, years: list, plain: bool, say=print, limit: float = 0.9):
     """A prediction for every row of each year, from a model trained on what had finished before it."""
     predicted = np.full(len(table), np.nan)
     x = table[names].to_numpy(np.float32)
@@ -172,9 +254,13 @@ def walk_forward(table: pd.DataFrame, names: list, make, years: list, plain: boo
             spread = np.nan_to_num(np.nanstd(learnt, axis=0))
             spread[spread == 0] = 1
             learnt, seen = (np.nan_to_num((a - middle) / spread) for a in (learnt, seen))
+            # straight-line models are upset by factors that say the same thing; chosen from the past only
+            columns = kept_columns(learnt, limit)
+            say(f"  {year}: {len(columns)} of {learnt.shape[1]} factors kept")
+            learnt, seen = learnt[:, columns], seen[:, columns]
         model = make().fit(learnt, table["target"].to_numpy()[past])
         predicted[now] = model.predict(seen)
-        kept.append((model, now, seen))
+        kept.append((model, now, seen, columns if plain else None))
         say(f"  {year}: trained on {past.sum():,} past cases")
     return predicted, kept
 
@@ -193,9 +279,10 @@ def what_mattered(table, groups: dict, names: list, kept: list, predicted: np.nd
     for group, columns in groups.items():
         at = [names.index(c) for c in columns]
         shuffled = predicted.copy()
-        for model, now, seen in kept:
+        for model, now, seen, columns in kept:
+            mine = at if columns is None else [columns.index(a) for a in at if a in columns]
             mixed = seen.copy()
-            mixed[:, at] = mixed[rng.permutation(len(mixed))][:, at]
+            mixed[:, mine] = mixed[rng.permutation(len(mixed))][:, mine]
             shuffled[now] = model.predict(mixed)
         out[group] = base - rank_skill(table, shuffled, days)
     return out
@@ -227,11 +314,12 @@ def test(store: Store, config: dict, now: datetime, say=print) -> list[str]:
 
     momentum = {f: daily.judge(rotate("momentum", MONTHLY["momentum_filtered" if f else "momentum"], market, days, config),
                                pool, benchmark, config) for f in (False, True)}
+    lines += explore(table, names, date.fromisoformat(halves_rules[1][0]), rules["drop_alike_above"])
     for filtered, result in momentum.items():
         lines.append(f"Plain momentum{' with the market switch' if filtered else ''}\n    {daily.describe(result)}")
     for label, make in models(config).items():
         say(f"Training: {label}")
-        predicted, kept = walk_forward(table, names, make, years, label == "ridge", say)
+        predicted, kept = walk_forward(table, names, make, years, label == "ridge", say, rules["drop_alike_above"])
         by_day: dict = {}
         for day, symbol, p in zip(table["day"], table["symbol"], predicted):
             if not np.isnan(p):

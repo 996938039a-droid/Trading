@@ -379,3 +379,9 @@ The model stays on the owner's computer. The online app writes a question to the
 `chat_questions` (owner only; viewers cannot read it), the 15-minute task's 20-second watch picks it up, and the answer
 is written back as it grows. It needs the computer on and awake. Questions and answers, which can mention holdings,
 are now stored in that private database.
+
+Added before the first run, at the owner's request: the usual technical indicators (MACD, ADX, stochastics, CCI, money
+flow, Aroon, channels, band width, Ichimoku lines, volume-weighted price, beta and others), each as a ratio. A look at
+the factors uses the years before 2019 only and chooses nothing. Factors that move together (0.9 or more) are dropped
+for ridge only, judged on each year's training data; boosted trees keep all of them, as repeated factors do them little
+harm.

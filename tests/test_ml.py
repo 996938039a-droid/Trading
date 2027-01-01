@@ -66,3 +66,12 @@ def test_the_whole_study_runs_on_made_up_prices(monkeypatch):
     monkeypatch.setattr(ml.report, "load", lambda *a: (data, made_up(days, 98), made_up(days, 99), world))
     text = "\n".join(ml.test(Store(), cfg, datetime(2027, 1, 1), say=lambda line: None))
     assert "Boosted trees: rank skill" in text and "Ridge regression with the market switch" in text and "what mattered" in text
+
+
+def test_alike_factors_are_dropped_and_indicators_see_no_future():
+    rng = ml.np.random.default_rng(1)
+    a, b = rng.normal(size=500), rng.normal(size=500)
+    assert ml.kept_columns(ml.np.column_stack([a, a * 2, b]), 0.9) == [0, 2]
+    days = sessions(400)
+    table = ml.price_table(made_up(days, 1), ml.pd.Series(made_up(days, 2)["close"], index=days))
+    assert len(table.columns) == 51 and table.iloc[300].notna().all()

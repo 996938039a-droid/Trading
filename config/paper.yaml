@@ -3,6 +3,10 @@ desks:
   current:             # the live swing screen's signals, bought and sold at chart levels (D31, owner's choice)
     chart_levels: true
     trailing_stop_atr_multiple: 0
+  envelope:            # current, but no buy when the signal close is above the top envelope line (owner's choice, 1 Jan 2027)
+    chart_levels: true
+    trailing_stop_atr_multiple: 0
+    skip_above_envelope: true
   patient:             # the best change from the experiments; it did not beat Nifty 50 there
     moods: [up]
     strength_at_least: 90

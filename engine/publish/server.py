@@ -8,9 +8,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from engine import control
+import duckdb
+
+from engine import chat, control
 from engine.ingest.candles import IST
 from engine.news import reports
+from engine import config
+from engine.ingest.store import Store
+from engine.publish import documents
 
 ROOT = Path(__file__).resolve().parents[2]
 DECISIONS = {"take", "skip", "note"}
@@ -33,6 +38,19 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def stream(self, rows) -> None:
+        """One JSON object per line, sent as it is written. The answer can take many minutes."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            for row in rows:
+                self.wfile.write(json.dumps(row).encode() + b"\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionError):
+            rows.close()                                   # the page was closed: stop the model
 
     def local(self) -> bool:
         return self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
@@ -79,6 +97,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(403, {"error": "refused"})
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 20000)))
+            if self.path == "/api/chat" and str(body.get("question", "")).strip():
+                fresh_page(self.data, str(body.get("symbol", "")).strip().upper())
+                return self.stream(chat.answer(self.data, body))
             if self.path == "/api/paused":
                 control.set_paused(bool(body["paused"]), self.data / "state.json")
                 return self.reply(200, {"paused": bool(body["paused"])})
@@ -111,6 +132,23 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, KeyError, TypeError):
             pass
         return self.reply(400, {"error": "bad request"})
+
+
+def fresh_page(data: Path, symbol: str) -> None:
+    """Build the page of a stock that has none yet, if nothing else is using the database."""
+    if not symbol.replace("&", "").replace("-", "").isalnum() or (data / "publish" / f"stock_{symbol}.json").is_file():
+        return
+    try:
+        store = Store(data / "market.duckdb")
+    except duckdb.IOException:
+        return                                             # the answer will say what is missing
+    try:
+        pages, _ = documents.analyse(store, config.load(), [symbol], datetime.now(IST))
+        documents.write_pages(pages, data / "publish")
+    except (ValueError, KeyError):
+        pass
+    finally:
+        store.db.close()
 
 
 def read_journal(data: Path) -> list:

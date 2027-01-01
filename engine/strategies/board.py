@@ -7,6 +7,7 @@ from engine.ingest.store import Store
 
 SAYS = {
     "current": "The swing screen's ideas: trend, strength, then a breakout or pullback. Entry, stop and target from the chart.",
+    "envelope": "The swing screen's ideas, leaving out any stock already above the top envelope line.",
     "patient": "The same ideas, only in rising markets and the strongest stocks, held longer.",
     "vcp": "A strong uptrend whose swings get tighter and quieter, bought when it breaks out on volume.",
     "flag": "A sharp rise, a short quiet pullback to the 20-day average, bought on a turning candle.",
@@ -30,6 +31,9 @@ RULES = {
                 "Strength: rose more than 70 in 100 stocks over three months.", "Buy when: it breaks its 20-day high on 1.5 times usual volume, or dips to its 20-day average and holds. The total score must be 65 or more.",
                 "Buy: only if the price rises through the chart pattern's breakout or the nearest resistance, within 5 days.",
                 "Stop: under the pattern or the nearest support, at most 8% away. Target: from the pattern or the next resistance.", "Sell at the stop, the target or after 20 trading days. Half size when the market is falling."],
+    "envelope": ["The same ideas, entry, stop and target as Swing screen (chart levels).",
+                 "One difference: no buy when the last close is more than 3% above its 20-day average (the top envelope line).",
+                 "Added on 1 January 2027 after a past test of 8 band ideas. It was the best of them, so part of its result may be luck."],
     "patient": ["The same swing ideas, bought at the next open, with four changes.", "Only while the market is rising.", "Only the strongest 10 in 100 stocks.",
                 "Wider stop (3 usual daily moves) and a target 3 times the risk, with no rising stop.", "Held up to 60 trading days."],
     "vcp": ["Trend: price above the 50, 150 and 200-day averages in that order, the 200-day rising, near the year's high.",
@@ -54,7 +58,8 @@ RULES = {
     "mine": ["Your own choices. In market hours a fake buy or sell fills at the live price within a minute.",
              "At most 10% of the account in one stock and 8 stocks at once.", "A stop or target you set sells automatically while your computer is running."],
 }
-EARLIER = {"current": "Past test of the chart levels: lost 10% a year (2011-2018) and 3% a year (2019-2026), while Nifty rose 7% and 11%.",
+EARLIER = {"envelope": "Past test: +1.8% a year (2011-2018) and +2.5% (2019-2026), against -10.0% and -3.0% without the skip. Still behind the Nifty.",
+           "current": "Past test of the chart levels: lost 10% a year (2011-2018) and 3% a year (2019-2026), while Nifty rose 7% and 11%.",
            "patient": "Best of 14 changes tried, but did not beat Nifty 50 on the later years.",
            "orb": "Lost 2.1% over the last 60 days, and 87% over 2015 to 2026."}
 
@@ -66,7 +71,8 @@ def _past(early: float, late: float, fall: float, trades: int, won: float, faile
 
 
 # the study of 1 Jan 2027 (engine/backtest/candidates.py), after charges
-STUDIED = {"momentum": _past(19.4, 31.4, 52, 503, 54, ["fell 52% from a peak"]),
+STUDIED = {"envelope": _past(1.8, 2.5, 36, 1303, 44, ["did not beat the Nifty in either period", "fell 36% from a peak"]),
+           "momentum": _past(19.4, 31.4, 52, 503, 54, ["fell 52% from a peak"]),
            "momentum_filtered": _past(13.6, 21.5, 37, 571, 53, ["fell 37% from a peak", "its lead over the pool could easily be luck"])}
 
 
@@ -78,10 +84,10 @@ def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:
     start = config["rules"]["risk"]["starting_cash_per_desk"]
     strategies = config["strategies"]
     accounts = {d["desk"]: d for d in book["desks"]}
-    names = {"current": "Swing screen (chart levels)", "patient": "Swing screen (patient rules)",
+    names = {"current": "Swing screen (chart levels)", "envelope": "Swing, skipping above the envelope", "patient": "Swing screen (patient rules)",
              "orb": "Opening range breakout", "mine": "My fake trades"}
     names |= {k: v["name"] for k, v in (strategies["daily"] | strategies["monthly"] | strategies["intraday"]).items()}
-    terms = {"current": "swing", "patient": "swing", "orb": "intraday", "mine": "yours"}
+    terms = {"current": "swing", "envelope": "swing", "patient": "swing", "orb": "intraday", "mine": "yours"}
     terms |= {k: v["term"] for k, v in (strategies["daily"] | strategies["monthly"]).items()} | dict.fromkeys(strategies["intraday"], "intraday")
     rows = []
     for key in ["orb", *strategies["intraday"], *[k for k in accounts if k != "mine"], "mine"]:

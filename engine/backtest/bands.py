@@ -18,19 +18,9 @@ from engine.ingest.store import Store, utc
 from engine.intraday import desk, runner
 from engine.regime import history as regime_history
 from engine.strategies import daily, levels
+from engine.strategies.lines import CANDLES, bands
 
-CANDLES, DEVIATIONS, DAILY_PCT, MINUTE_PCT = 20, 2.0, 3.0, 1.0
-
-
-def bands(closes: list, kind: str, pct: float) -> tuple[float, float, float] | None:
-    """(lower, middle, upper) from the last 20 closes."""
-    recent = closes[-CANDLES:]
-    if len(recent) < CANDLES:
-        return None
-    middle = sum(recent) / CANDLES
-    half = (DEVIATIONS * (sum((c - middle) ** 2 for c in recent) / CANDLES) ** 0.5
-            if kind == "bollinger" else middle * pct / 100)
-    return middle - half, middle, middle + half
+DAILY_PCT, MINUTE_PCT = 3.0, 1.0
 
 
 def swing_levels(original, kind: str, use: str):

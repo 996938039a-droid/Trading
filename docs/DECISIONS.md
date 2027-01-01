@@ -331,3 +331,17 @@ The owner asked for a free watcher with many feeds and Reddit. Reddit is left ou
 ## Combined signal, past test (1 January 2027)
 
 Per year after costs, 2011-2018 and 2019-2026: Nifty +7.4 and +11.1; current swing method -10.0 and -3.0; only its picks the signal calls buy -7.7 and -0.9; the signal's own picks -5.9 and -2.4; those skipping stocks above the top Bollinger band -6.1 and -3.0. News and red flags are not in the test. The signal stays information only; recommendations are unchanged.
+
+## Bands, the envelope-skip account and the chat (1 January 2027, owner's requests)
+
+- Band study (`engine/backtest/bands.py`): of eight ideas, skipping swing buys above the 3% envelope did best (+1.8% and
+  +2.5% a year against -10.0% and -3.0%), still behind the Nifty. The owner asked for it as a separate fake account
+  (`envelope`), and for band signals to count in the combined signal (-2 above the envelope, -1 above the Bollinger
+  band only, nothing below the bands) and be logged with each trade. The existing swing account is unchanged.
+  The combined signal with these points has not yet been re-tested.
+- "Where it may pause" (`engine/backtest/stall.py`): each kind of level is compared with an ordinary price as far away.
+  Shown on stock pages; changes no trade or recommendation until the study has been run and reported.
+- Chat model: the owner wants one trained for finance. Candidate: OpenDataArena/ODA-Fin-RL-8B (Apache-2.0, built on
+  Qwen3-8B). Its authors report 74.6 on nine finance benchmarks against 61.4 for Fin-R1 (arXiv 2603.07223). It is
+  trained on finance exam questions, sentiment and calculations from filings, not on predicting prices or on Indian
+  market data. To be tried on real questions from the owner's data before it is settled.

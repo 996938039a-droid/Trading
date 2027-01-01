@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live, doc } from "./data.ts";
+import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedReports, uploadReport, plans, savePlan, turnOnNotifications, type Note, type Plan, type Live, doc, onThisComputer } from "./data.ts";
+import { Talk } from "./chat.tsx";
 import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, Spark, type Level, type Shape } from "./charts.tsx";
 import { walk } from "./sim.ts";
 import { GLOSSARY } from "./glossary.ts";
@@ -7,7 +8,7 @@ import { PATTERNS, RECORD } from "./patterns.ts";
 import { Card, Page, Term, Updated, useLoad , useLive } from "./ui.tsx";
 
 type Any = any; // published documents are checked by the engine's tests
-const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (chart levels)", patient: "Swing (patient rules)" };
+const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (chart levels)", envelope: "Swing (envelope skip)", patient: "Swing (patient rules)" };
 const price = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const stockLink = (s: string) => <a href={`#stock/${encodeURIComponent(s)}`}>{s}</a>;
 
@@ -751,7 +752,42 @@ function Verdict({ s }: { s: Any }) {
       {!!v.for.length && <><p className="muted">In favour</p><ul>{v.for.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.against.length && <><p className="muted">Against</p><ul>{v.against.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.unchecked.length && <p className="muted">Not checked yet: {v.unchecked.join(", ")}.</p>}
-      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. Tested on past prices without news and red flags, buying on it lost money in 2011–2018 and in 2019–2026 and trailed the Nifty, so read it as a summary of the charts, not a tip. It changes no automatic trade.</p>
+      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. It now counts the bands too, which has not been re-tested. Before that, tested on past prices without news and red flags, buying on it lost money in 2011–2018 and in 2019–2026 and trailed the Nifty, so read it as a summary of the charts, not a tip. It changes no automatic trade.</p>
+    </Card>
+  );
+}
+
+function BandSignals({ s }: { s: Any }) {
+  const b = s.band_signals;
+  if (!b) return null;
+  return (
+    <Card title="Bollinger bands and envelope">
+      {b.signals.length ? <ul className="facts">{b.signals.map((x: Any) => <li key={x.name}><b className={x.tone === "down" ? "down" : ""}>{x.name[0].toUpperCase() + x.name.slice(1)}.</b> {x.tested}</li>)}</ul>
+        : <p>No signal. The last close is inside both.</p>}
+      <dl><div><dt>Bollinger, top</dt><dd>{price(b.bollinger[2])}</dd></div><div><dt>Middle</dt><dd>{price(b.bollinger[1])}</dd></div><div><dt>Bottom</dt><dd>{price(b.bollinger[0])}</dd></div></dl>
+      <dl><div><dt>Envelope, top</dt><dd>{price(b.envelope[2])}</dd></div><div><dt>Bottom</dt><dd>{price(b.envelope[0])}</dd></div></dl>
+      <p className="muted">Tick them under the chart to draw them. Neither changes an automatic trade.</p>
+    </Card>
+  );
+}
+
+/** Levels over a rising price, with how often each kind turned a stock back before. */
+function Stall({ s, live }: { s: Any; live?: number }) {
+  const t = s.stall;
+  if (!t) return null;
+  const now = live ?? t.close;
+  const past = (p: Any) => {
+    if (!p) return "Not tested on past prices yet.";
+    const last = p.periods.at(-1);
+    return `Reached ${last.reached_pct.toFixed(0)}% of the time. Then turned back ${last.turned_pct.toFixed(0)}%, against ${last.chance_pct.toFixed(0)}% at an ordinary price as far away. ${p.means_something ? "Better than chance in both test periods." : "No better than chance."}`;
+  };
+  return (
+    <Card title="Where it may pause">
+      <p>{t.on_run ? <b>It is on a run.</b> : "It is not on a run at the moment, so this matters less."}</p>
+      {t.levels.length ? <ul className="facts">{t.levels.map((l: Any) => <li key={l.kind}>
+        <b>{l.kind[0].toUpperCase() + l.kind.slice(1)}: {price(l.price)}</b> {l.price > now ? `· ${(100 * (l.price / now - 1)).toFixed(1)}% above` : <span className="up">· passed today</span>}
+        <br /><span className="muted">{past(l.past)}</span></li>)}</ul> : <p className="muted">No level nearby above the price.</p>}
+      <p className="muted">Levels are worked out from finished days up to {t.as_of_day}. They change no trade.</p>
     </Card>
   );
 }
@@ -837,12 +873,16 @@ function StockView({ s, days, setDays, inBuy }: { s: Any; days: number; setDays:
             <div className="actions">{!chart && <AutoBuy symbol={s.symbol} entry={s.plan.entry_about} stop={mine?.stop ?? s.plan.stop} target={mine?.target ?? s.plan.target} qty={mine?.qty ?? s.qty} />}<a className="button ghost" href={`#scenario/${s.symbol}`}>{mine ? "Change my plan" : "Set my own stop and target"}</a></div>
           </> : <p className="muted">No trade plan.</p>}
         </Card>
+        <BandSignals s={s} />
+        <Stall s={s} live={fresh ? q?.last : undefined} />
         <Card title="Reasons for"><ul className="facts">{s.for.map((r: string) => <li key={r}>✓ {r}</li>)}</ul></Card>
         <Card title="Reasons against"><ul className="facts">{s.against.map((r: string) => <li key={r}>✗ {r}</li>)}{s.unchecked.map((r: string) => <li key={r}>? not checked: {r}</li>)}</ul></Card>
         <Card title="Score by layer"><Radar rows={s.layers} /><Bars max={100} rows={s.layers.map((l: Any) => ({ label: l.name.replace("_", " "), value: l.score, note: l.note }))} /></Card>
         <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
         <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
         <Watched symbol={s.symbol} />
+        {onThisComputer ? <div className="full stack"><h2>Ask about {s.symbol}</h2><div className="grid"><Talk key={s.symbol} symbol={s.symbol} fixed /></div></div>
+          : <Card title={`Ask about ${s.symbol}`}><p className="muted">The chat runs on your laptop. Open the app there, at 127.0.0.1:8765, to use it.</p></Card>}
         <Card title="Your note (this does not buy anything)"><Decide symbol={s.symbol} /></Card>
       </div>
     </>

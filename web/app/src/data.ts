@@ -5,7 +5,7 @@ export type Note = { symbol: string; decision: "take" | "skip" | "note"; note: s
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-const onThisComputer = ["127.0.0.1", "localhost"].includes(location.hostname);
+export const onThisComputer = ["127.0.0.1", "localhost"].includes(location.hostname);
 
 export const cloud: SupabaseClient | null = !onThisComputer && url && key ? createClient(url, key) : null;
 

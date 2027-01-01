@@ -149,6 +149,8 @@ verdict:
     strength: 1              # beat the Nifty over 63 sessions (negative when it lagged)
     market_down: -1          # the Nifty is below its average
     news: 1                  # only on the stock page: past news cannot be tested
+    above_envelope: -2       # close above the top envelope line: skipping these did better on past prices
+    above_bollinger: -1      # above the top Bollinger band only: skipping these lost less
   buy_at_least: 4
   avoid_at_most: -2
   exit_at_most: -3
@@ -157,3 +159,19 @@ verdict:
 learning:
   closed_trades_needed: 30     # per group, with and without, before anything is concluded
   worse_by_pct: 1.0            # average result this much worse makes a group an idea to test
+
+bands:                             # drawn on the stock pages; tested in engine/backtest/bands.py
+  candles: 20
+  deviations: 2.0
+  envelope_pct: 3.0
+  squeeze_lookback: 120            # "unusually narrow" means the narrowest of this many days
+
+stall:                             # where a rising stock may pause. Written before testing.
+  run_low_days: 20
+  run_atr: 3.0                     # on a run: this far above the 20-day low, and above the 20-day average
+  peak_lookback: 250
+  within_atr: 6.0                  # levels further away than this are not listed
+  reach_days: 20
+  after_days: 10
+  break_atr: 1.0                   # through: a close this far past it. turned back: a fall this far below it
+  beats_chance_by_pct: 5           # in both test periods, before we say it means anything

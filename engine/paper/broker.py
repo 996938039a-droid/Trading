@@ -13,7 +13,7 @@ from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.news import flags
 from engine.screeners import screen
-from engine.strategies import levels
+from engine.strategies import levels, lines
 
 POSITION = ("symbol", "day", "ref_day", "ref_close", "qty", "entry", "stop", "first_stop", "target", "atr",
             "sessions", "charges", "last", "high")
@@ -251,6 +251,15 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
             rules, found = config["strategies"]["levels"], {}
             queued = {r[0] for r in store.query("select symbol from paper_orders where desk = ? and status = 'waiting'", desk)}
             fresh = [p for p in fresh if p["symbol"] not in queued]     # one waiting buy per stock (as tested)
+            if variant.get("skip_above_envelope"):
+                pct = config["strategies"]["bands"]["envelope_pct"]
+                stretched = [p for p in fresh if (band := lines.bands(market.bars[p["symbol"]]["close"], "envelope", pct))
+                             and market.bars[p["symbol"]]["close"][-1] > band[2]]
+                # kept as cancelled orders, so the trade log follows what they did anyway
+                store.put("paper_orders", [{"desk": desk, "symbol": p["symbol"], "signal_day": latest, "created_at": cutoff,
+                                            "close": p["close"], "atr": p["atr"], "score": p["score"], "status": "cancelled",
+                                            "note": "above the top envelope line"} for p in stretched])
+                fresh = [p for p in fresh if p not in stretched]
             for p in fresh:
                 b = market.bars[p["symbol"]]
                 if got := levels.levels(b["high"], b["low"], b["close"], len(b["close"]) - 1, p["atr"], rules):

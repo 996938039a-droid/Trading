@@ -11,7 +11,7 @@ import pandas as pd
 
 from engine import control
 
-from engine.strategies import board, candles, levels, shapes, verdict
+from engine.strategies import board, candles, levels, lines, shapes, verdict
 from engine.screeners.screen import vetoes
 from engine.alerts import push
 from engine.ingest.candles import IST
@@ -26,6 +26,7 @@ from engine.simulate import engine as simulator, paths
 
 BARS_SHOWN = 130
 PATHS_SHOWN = 300
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 
 def clean(value):
@@ -184,6 +185,30 @@ def combined(store: Store, config: dict, market, result, cutoff) -> dict | None:
     return verdict.call(points, veto, config) | {"as_of_day": str(rows[-1][0]), "unchecked": unchecked}
 
 
+def stall_study(data_dir: Path) -> dict:
+    try:
+        return json.loads((data_dir / "stall_study.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def stall_view(store: Store, config: dict, symbol: str, cutoff, study: dict) -> dict | None:
+    """Levels over the last close, and how often each kind turned a rising stock back."""
+    rows = bars(store, symbol, cutoff, 300)
+    if len(rows) < 60:
+        return None
+    high, low, close = ([r[k] for r in rows] for k in (2, 3, 4))
+    i, atr = len(rows) - 1, levels.ind.atr_all(high, low, close)[-1]
+    if not atr:
+        return None
+    rules = config["strategies"]["stall"]
+    return {"as_of_day": str(rows[-1][0]), "close": close[-1], "on_run": lines.run_size(high, low, close, i, atr, rules) is not None,
+            "tested_on": study.get("ran"),
+            "levels": [{"kind": kind, "price": price, "away_pct": 100 * (price / close[-1] - 1),
+                        "past": study.get("kinds", {}).get(kind)}
+                       for kind, price in lines.above(high, low, close, i, atr, config)]}
+
+
 def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     """Everything about one stock: chart, plan, reasons, layers, simulation and news."""
     mood = market.shared()["regime"]
@@ -200,6 +225,8 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     out["candles"] = chart_candles(store, config, result.symbol, cutoff)
     out["weekly"] = weekly_view(store, config, result.symbol, cutoff)
     out["verdict"] = combined(store, config, market, result, cutoff)
+    out["band_signals"] = lines.band_signals([r[4] for r in bars(store, result.symbol, cutoff, 300)], config)
+    out["stall"] = stall_view(store, config, result.symbol, cutoff, stall_study(DATA_DIR))
     name = store.query("select name from companies where symbol = ?", result.symbol)
     out["name"] = name[0][0] if name else result.symbol
     if result.plan and mood and result.facts.get("atr"):
@@ -436,6 +463,13 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
                      "push_key": push.public_key(data_dir), "cash": config["rules"]["risk"]["starting_cash_per_desk"]},
     }
     return clean(documents)
+
+
+def write_pages(pages: dict, folder: Path) -> None:
+    """Add or replace single documents, leaving the rest as they are."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, data in pages.items():
+        (folder / f"{name}.json").write_text(json.dumps(data, separators=(",", ":"), default=str), encoding="utf-8")
 
 
 def write(documents: dict, folder: Path) -> None:

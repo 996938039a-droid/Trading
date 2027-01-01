@@ -5,7 +5,7 @@ The price part uses only candles up to the day asked about, so engine/backtest/v
 
 from engine.features import indicators as ind
 
-from . import candles, shapes
+from . import candles, lines, shapes
 
 STRENGTH_SESSIONS = 63
 
@@ -49,6 +49,12 @@ def read(rows: list, today, nifty: list, config: dict, weekly: list | None = Non
         net = sum(1 if s["side"] == "up" else -1 for s in signs)
         add(points["candle_signals"] * ((net > 0) - (net < 0)),
             f"Recent candles lean {'up' if net > 0 else 'down'}: " + ", ".join(s["name"] for s in signs))
+    stretched = lines.band_signals(close, config)
+    names = [s["name"] for s in stretched["signals"]] if stretched else []
+    if "above the top envelope line" in names:
+        add(points["above_envelope"], "Above the top envelope line: stretched, and swing buys here did worse on past prices")
+    elif "above the top Bollinger band" in names:
+        add(points["above_bollinger"], "Above the top Bollinger band: stretched")
     weeks = shapes.weeks(rows[-650:], today) if weekly is None else weekly
     if len(weeks) > 15:
         w_high, w_low, w_close = ([r[k] for r in weeks] for k in (2, 3, 4))

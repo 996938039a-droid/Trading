@@ -1,5 +1,5 @@
 // Small hand-drawn charts. Every one has words or signs as well as colour.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
 
 export const BLUE = "var(--blue)", RED = "var(--red)", AQUA = "var(--aqua)", MUTED = "var(--muted)";
@@ -185,6 +185,9 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
   const box = useRef<HTMLDivElement>(null);
   const series = useRef<any>(null);
   const timed = typeof bars[0]?.[0] === "number";
+  const [bollinger, setBollinger] = useState(() => localStorage.getItem("bollinger") !== "off");
+  const [envelope, setEnvelope] = useState(() => localStorage.getItem("envelope") === "on");
+  const pct = timed ? 1 : 3; // the envelope width the past test used on minute and daily candles
   // the chart is built once; new candles, lines and patterns are fed in without rebuilding, so zoom and scroll stay put
   useEffect(() => {
     if (!box.current) return;
@@ -195,9 +198,11 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
     });
     const candles = chart.addSeries(CandlestickSeries, { upColor: v("--up"), borderUpColor: v("--up"), wickUpColor: v("--up"), downColor: v("--down"), borderDownColor: v("--down"), wickDownColor: v("--down") });
     const average = chart.addSeries(LineSeries, { color: v("--orange"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const band = (color: string, style: number) => chart.addSeries(LineSeries, { color, lineWidth: 1, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const bands = [band(v("--blue"), 0), band(v("--blue"), 0), band(v("--muted"), 3), band(v("--muted"), 3)];
     const volume = chart.addSeries(HistogramSeries, { priceScaleId: "volume", color: v("--grid"), priceLineVisible: false, lastValueVisible: false });
     chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-    series.current = { chart, candles, average, volume, markers: createSeriesMarkers(candles, []), ranged: 0, drawn: [], lines: [], focused: undefined };
+    series.current = { chart, candles, average, volume, bands, markers: createSeriesMarkers(candles, []), ranged: 0, drawn: [], lines: [], focused: undefined };
     return () => { series.current = null; chart.remove(); };
   }, [timed]);
   useEffect(() => {
@@ -208,6 +213,14 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
     const kept = s.ranged && scale.scrollPosition() < 1.5 ? scale.getVisibleRange() : null; // you have scrolled back
     s.candles.setData(bars.map(([time, open, high, low, close]) => ({ time: time as any, open, high, low, close })));
     s.average.setData(bars.slice(19).map((b, i) => ({ time: b[0] as any, value: bars.slice(i, i + 20).reduce((a, x) => a + x[4], 0) / 20 })));
+    const closes = bars.map((b) => b[4]);
+    const edges = (k: number) => {
+      const recent = closes.slice(k - 19, k + 1), middle = recent.reduce((a, x) => a + x, 0) / 20;
+      const spread = 2 * Math.sqrt(recent.reduce((a, x) => a + (x - middle) ** 2, 0) / 20), wide = (middle * pct) / 100;
+      return [middle + spread, middle - spread, middle + wide, middle - wide];
+    };
+    const drawn = bars.slice(19).map((b, k) => ({ time: b[0] as any, edges: edges(k + 19) }));
+    s.bands.forEach((line: any, n: number) => line.setData((n < 2 ? bollinger : envelope) ? drawn.map((d) => ({ time: d.time, value: d.edges[n] })) : []));
     s.volume.setData(bars.map((b) => ({ time: b[0] as any, value: b[5] })));
     if (today && bars.length && today.time >= (bars[bars.length - 1][0] as string)) s.candles.update(today);
     s.lines.forEach((line: any) => s.candles.removePriceLine(line));
@@ -235,13 +248,15 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
       if (at >= 0 && seen && at < seen.from) scale.setVisibleLogicalRange({ from: at - 5, to: bars.length + 2 });
     }
     s.focused = focus;
-  }, [bars, levels, days, shapes, signals, focus, bought, timed, today?.time, today?.open, today?.high, today?.low, today?.close]);
+  }, [bars, levels, days, shapes, signals, focus, bought, timed, bollinger, envelope, today?.time, today?.open, today?.high, today?.low, today?.close]);
   return (
     <>
       <div ref={box} className="candles" />
       <div className="chart-key">
         {levels.map((l) => <span key={l.title}><i style={{ background: `var(${l.color})` }} />{title(l.title)} {l.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>)}
         <span><i style={{ background: "var(--orange)" }} />{timed ? "20-candle" : "20-day"} average</span>
+        <label><input type="checkbox" checked={bollinger} onChange={(e) => { setBollinger(e.target.checked); localStorage.setItem("bollinger", e.target.checked ? "on" : "off"); }} /><i style={{ background: "var(--blue)" }} />Bollinger bands</label>
+        <label><input type="checkbox" checked={envelope} onChange={(e) => { setEnvelope(e.target.checked); localStorage.setItem("envelope", e.target.checked ? "on" : "off"); }} /><i style={{ background: "var(--muted)" }} />Envelope ({pct}%)</label>
       </div>
       <div className="chart-picks">
         {(shapes ?? []).map((x) => <button type="button" key={x.name} aria-pressed={focus === x.name} onClick={() => setFocus?.(focus === x.name ? undefined : x.name)}>

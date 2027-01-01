@@ -1,0 +1,86 @@
+import json
+
+from engine import chat, config
+from engine.backtest import stall
+from engine.strategies import lines
+
+CONFIG = config.load()
+
+
+def test_band_signals_name_a_stretched_price():
+    found = lines.band_signals([100.0] * 30 + [110.0], CONFIG)
+    assert {s["name"] for s in found["signals"]} == {"above the top envelope line", "above the top Bollinger band"}
+    assert found["bollinger"][0] < found["bollinger"][1] < found["bollinger"][2]
+    assert lines.band_signals([100.0] * 5, CONFIG) is None
+
+
+def test_run_needs_a_rise_above_the_average():
+    flat = [100.0] * 40
+    assert lines.run_size(flat, flat, flat, 39, 1.0, CONFIG["strategies"]["stall"]) is None
+    rising = [100.0 + i for i in range(40)]
+    assert lines.run_size(rising, rising, rising, 39, 1.0, CONFIG["strategies"]["stall"]) == 19
+
+
+def test_levels_are_over_the_price_and_within_reach():
+    close = [100 + (i % 20) for i in range(320)]
+    high, low = [c + 1 for c in close], [c - 1 for c in close]
+    found = lines.above(high, low, close, 300, 2.0, CONFIG)
+    assert found and all(close[300] < price <= close[300] + 12 for _, price in found)
+
+
+def test_outcome_of_reaching_a_level():
+    rules = CONFIG["strategies"]["stall"]
+    through = [100.0, 106.0] + [106.0] * 40
+    assert stall.outcome(through, through, through, 0, 104.0, 1.0, rules) == "through"
+    close = [100.0, 103.0, 101.0] + [101.0] * 40
+    high = [100.0, 104.5, 101.0] + [101.0] * 40
+    assert stall.outcome(high, close, close, 0, 104.0, 1.0, rules) == "turned"
+    assert stall.outcome(close, close, close, 0, 120.0, 1.0, rules) == "missed"
+    assert stall.outcome(close, close, close, 30, 104.0, 1.0, rules) is None
+
+
+def put(folder, name, value):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+
+
+def sample(tmp_path):
+    docs = tmp_path / "publish"
+    put(docs, "symbols", {"rows": [["ABCD", "Alpha Beta Limited", 101.5]], "flags": {}})
+    put(docs, "stock_ABCD", {"symbol": "ABCD", "name": "Alpha Beta Limited", "score": 62.0,
+                             "bars": [[f"2026-01-{d:02d}", 100, 102, 99, 101.5, 1000] for d in range(1, 29)],
+                             "verdict": {"score": 3, "new": "wait"}, "news": [{"title": "Order won", "date": "2026-01-20"}]})
+    put(docs, "today", {"headline": "Markets are rising", "mood": "up"})
+
+
+def test_chat_sends_the_stock_data_and_says_what_is_missing(tmp_path):
+    sample(tmp_path)
+    found = chat.assemble(tmp_path, "How is Alpha Beta doing?", None, chat.settings())
+    assert found["symbol"] == "ABCD"
+    assert "101.5" in found["data"] and "Order won" in found["data"] and "Markets are rising" in found["data"]
+    assert "Live price" in found["missing"] and "Combined signal" in found["included"]
+
+
+def test_chat_says_what_did_not_fit(tmp_path):
+    sample(tmp_path)
+    small = chat.settings() | {"context_tokens": 700, "answer_tokens": 100}
+    found = chat.assemble(tmp_path, "ABCD?", None, small)
+    assert found["cut"] or found["left_out"]
+    assert len(found["data"]) < 1800
+
+
+def test_figures_that_were_not_sent_are_listed():
+    assert chat.unmatched("It closed at 101.50, about 102, over 3 days, target 150.", "close: 101.5") == ["150"]
+
+
+def test_chat_answer_streams_and_checks(tmp_path):
+    sample(tmp_path)
+
+    def model(settings, messages):
+        assert "DATA" in messages[0]["content"]
+        yield "thinking", "999 maybe"
+        yield "text", "Close 101.5, target 250."
+
+    out = list(chat.answer(tmp_path, {"question": "ABCD?"}, model=model))
+    assert out[0]["meta"]["symbol"] == "ABCD"
+    assert out[-1] == {"done": {"unmatched": ["250"]}}

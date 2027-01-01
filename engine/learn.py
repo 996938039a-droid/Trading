@@ -15,7 +15,7 @@ from engine.features import indicators as ind
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.news import flags
-from engine.strategies import board, candles, daily, levels, shapes, verdict
+from engine.strategies import board, candles, daily, levels, lines, shapes, verdict
 
 FOLLOW = 20      # sessions a skipped buy is followed for
 TAGS = {  # start of the reason in engine/strategies/verdict.py: (tag, words)
@@ -28,6 +28,9 @@ TAGS = {  # start of the reason in engine/strategies/verdict.py: (tag, words)
     "Recent candles lean down": ("candles_down", "candle signals leaning down"),
     "Stronger": ("stronger", "stronger than the Nifty"), "Weaker": ("weaker", "weaker than the Nifty"),
     "The Nifty is below": ("market_down", "the Nifty below its average"),
+    "Above the top envelope line": ("above_envelope", "the price above the top envelope line"),
+    "Above the top Bollinger band": ("above_bollinger", "the price above the top Bollinger band"),
+    "Below the bottom band": ("below_bands", "the price below a bottom band"),
 }
 WORDS = {tag: words for tag, words in TAGS.values()}
 
@@ -62,7 +65,11 @@ def seen(store: Store, config: dict, symbol: str, day: date) -> dict:
     mean = lambda n: round(sum(close[-n:]) / n, 2) if len(close) >= n else None
     volume = [r[5] for r in rows[-21:]]
     opening = utc(datetime.combine(day, time.fromisoformat(config["paper"]["market_opens_at"]), IST))
-    return {"tags": tags(points), "score": sum(p for p, _ in points), "reasons": [t for _, t in points],
+    found = lines.band_signals(close, config)
+    bands = [s["name"] for s in found["signals"]] if found else []
+    below = ["below_bands"] if any(n.startswith("below") for n in bands) else []     # logged, but no points
+    return {"tags": tags(points) + below, "score": sum(p for p, _ in points), "reasons": [t for _, t in points],
+            "band_signals": bands,
             "daily_patterns": names(shapes.read([str(d) for d in days[-len(recent):]], high[-len(recent):],
                                                 low[-len(recent):], close[-len(recent):], atr, c["pivot"], c["shapes"]) if atr else []),
             "weekly_patterns": names(weekly),

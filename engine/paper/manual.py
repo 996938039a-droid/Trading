@@ -35,9 +35,27 @@ def add(store: Store, rows: list[dict]) -> int:
             days = row.get("valid_days")
             store.put("paper_triggers", [{"id": str(row["id"]), "entry": row["entry"], "trigger_when": row["trigger_when"],
                                           "valid_days": 5 if days is None else days}])
-        if row["side"] == "buy" and row.get("term") in TERMS:
+        if row["side"] in ("buy", "update") and row.get("term") in TERMS:
             store.put("paper_terms", [{"id": str(row["id"]), "term": row["term"]}])
     return store.put("paper_requests", fresh)
+
+
+def keep_or_not(store: Store, held: dict) -> list[str]:
+    """"Keep overnight" and its reverse: an update that names a trade type and no stop changes the holding's type."""
+    done = []
+    for key, symbol, term in store.query("select r.id, r.symbol, t.term from paper_requests r join paper_terms t on t.id = r.id "
+                                         "where r.status = 'waiting' and r.side = 'update' and r.stop is null "
+                                         "order by r.created_at"):
+        bought = store.query("select id from paper_requests where symbol = ? and side = 'buy' and status = 'filled' "
+                             "order by created_at desc limit 1", symbol)
+        if symbol not in held or not bought:
+            store.query("update paper_requests set status = 'cancelled', note = 'not held' where id = ?", key)
+            continue
+        store.put("paper_terms", [{"id": bought[0][0], "term": term}])
+        note = "not sold at 3:10 now" if term != "intraday" else "sold at 3:10 again"
+        store.query("update paper_requests set status = 'done', note = ? where id = ?", note, key)
+        done.append(f"{symbol}: {note}.")
+    return done
 
 
 def term_of(store: Store, symbol: str) -> str | None:
@@ -92,6 +110,7 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
     opens = time.fromisoformat(config["paper"]["market_opens_at"])
     slip = config["backtest"]["slippage_pct"] / 100
     state, held = broker.account(store, desk, config), broker.positions(store, desk)
+    keep_or_not(store, held)
     for symbol, p in held.items():
         broker.adjust_for_splits(store, symbol, p)
     name = config["universe"]["indices"][0].split(":", 1)[1]
@@ -250,6 +269,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
             sell(symbol, q["last"], "target")
 
     cancel(store)
+    done += keep_or_not(store, held)          # before the 3:10 sale, so a late tap still counts
     holidays = set(config["data"]["holidays"])
     exit_at = time.fromisoformat(config["rules"]["desks"]["intraday"]["exit_at"])
     # intraday buys are sold the same day, or at the first price seen afterwards

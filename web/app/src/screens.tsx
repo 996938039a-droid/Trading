@@ -140,6 +140,22 @@ function SellButton({ symbol }: { symbol: string }) {
   return <button className="sell" disabled={!!said || asked} onClick={sell}>{asked ? "Selling…" : said || "Sell"}</button>;
 }
 
+/** An intraday buy is sold at 3:10 unless you keep it. Kept today, it can be switched back the same day. */
+function KeepSwitch({ h }: { h: Any }) {
+  const [said, say] = useState("");
+  const { live } = useLive();
+  const { requests } = useMine();
+  const mine = requests.filter((r: Any) => r.symbol === h.symbol && r.side === "update" && r.term);
+  const waiting = mine.some((r: Any) => r.status === "waiting");
+  const kept = h.term !== "Intraday" && h.day === live?.date && mine.some((r: Any) => r.status === "done" && r.term === "swing");
+  if (h.term !== "Intraday" && !kept) return null;
+  const send = () => { say("Sending…"); fakeOrder({ symbol: h.symbol, side: "update", term: kept ? "intraday" : "swing" }).then(() => say(""), (e: Error) => say(e.message)); };
+  return (
+    <p className="keep write"><button type="button" disabled={said === "Sending…" || waiting} onClick={send}>{waiting ? "Switching…" : kept ? "Sell at 3:10 after all" : "Keep overnight"}</button>
+      <span className="muted">{said && said !== "Sending…" ? said : kept ? "Kept: sold only at your stop or target." : "Sells at 3:10 today unless you keep it."}</span></p>
+  );
+}
+
 /** The bottom of an idea: its chart, then Sell if you hold it, Cancel if a buy is waiting, else approve. */
 function Actions({ chart, ...pick }: { chart?: boolean; symbol: string; entry?: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
   const account = useMine();
@@ -960,6 +976,7 @@ export function Portfolio() {
                 <div><dt>Target</dt><dd>{h.target ? h.target.toFixed(2) : "none"}</dd></div>
                 <div><dt>At target</dt><dd>{h.target ? <>{gain(h.qty * (h.target - h.entry))}<small>{signed(100 * (h.target / h.entry - 1), "%", 1)}</small></> : "none"}</dd></div>
               </dl>
+              {d.desk === "mine" && <KeepSwitch h={h} />}
               <Industry symbol={h.symbol} />
             </div>))}</div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
           {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}

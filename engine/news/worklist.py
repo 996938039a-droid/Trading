@@ -53,7 +53,7 @@ def build(store: Store, config: dict, now: datetime) -> dict:
         "union select symbol from paper_requests where status = 'waiting' and side = 'buy' order by 1", today - timedelta(days=5))]
     leads = {}
     for symbol, url in store.query("select symbol, url from watch_items where published_at >= ? order by urgent desc, published_at desc",
-                                   utc(now - timedelta(days=2))):
+                                   utc(now - timedelta(days=3))):      # reaches back over a weekend
         leads.setdefault(symbol, []).append(url)
     recommended = list(shortlist)
     shortlist = list(dict.fromkeys([*mine, *sorted(leads), *shortlist, *everyone]))

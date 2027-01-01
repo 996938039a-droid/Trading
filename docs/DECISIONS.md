@@ -431,6 +431,28 @@ Event dates: Budgets from Wikipedia's Union budget page (23 July 2024 from gener
 election results from Wikipedia's election pages; Diwali sessions from dhan.co's table of muhurat sessions; the move of
 monthly expiry to Tuesday from NSE's change reported by Angel One and others.
 
+**Result (1 January 2027): neither version passes, and nothing changes in the app.** 124 factors, 261,169 cases, run once
+on the rules above. Columns as in the first study.
+
+| Version | 2011-2018 | 2019-2026 | Worst fall | Trades | Won | Luck | Why it fails |
+|---|---|---|---|---|---|---|---|
+| Fuller model | +15.5% | +25.0% | 36% | 1,387 | 58% | 0.132 | fall, luck, behind momentum in both periods |
+| Fuller model, market switch | +9.7% | +18.5% | 24% | 1,069 | 58% | 0.698 | behind the pool in the first period, luck, behind momentum |
+
+Rank skill with every factor +0.066 and +0.063; the same model on the first study's factors only +0.082 and +0.059. So the
+34 added factors lowered the skill in the first period and barely raised it in the second: no clear gain.
+
+Skill lost when shuffled, first period then second: price and volume +0.035, +0.031; more price and volume +0.007, +0.016;
+answers to the world +0.005, +0.002; market +0.004, 0.000; patterns +0.001, +0.003; more market +0.001, 0.000; calendar
+0.000, +0.002; events 0.000, -0.001; sector -0.001, +0.001; world -0.001, -0.001; own season -0.003, +0.004; related stocks
+-0.005, +0.004; pause levels -0.007, +0.002.
+
+Strongest added factors on years before 2019: companion_strength -0.053, own_momentum +0.050, breakout_volume -0.048 and
+own_season +0.034. Most often missing: breakout_volume 18%, years_2_to_3 17%, own_season 16%.
+
+Reading: more factors of the kinds we hold do not help. Six machine learning versions have now been tried on these years, so
+another try on the same prices would prove little.
+
 ## Chat in the online app (1 January 2027, owner's request)
 
 The model stays on the owner's computer. The online app writes a question to the private Supabase table

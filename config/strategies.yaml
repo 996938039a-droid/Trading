@@ -101,6 +101,25 @@ intraday:                        # one-minute candles; long only; out by the des
     stop_minutes: 10
     target_r: 2
     min_stop_pct: 0.3
+curve:                           # engine/strategies/curve.py. The owner's idea; rules in docs/DECISIONS.md, written first
+  speedup:
+    term: swing
+    name: "Speeding up of the 20-day average"
+    average: 20
+    slope_over: 5                # the slope is the line through this many values of the average
+    change_over: 5               # speed-up: slope now minus slope this many sessions ago
+    smooth: 3
+    flat: 0.0333                 # usual daily moves a day; also the band for the speed-up
+    confirm_days: 3
+    exit_days: 2
+    rising_average: 50
+    rising_over: 10
+    above_at_most: 2             # usual moves above the average
+    stop_moves: 2
+    max_open_positions: 10
+    max_sector_pct: 25
+    need_rising: true            # do not buy while the average itself is flat or falling
+    sell_all_on_fade: false      # false: half when the speed-up stops, the rest when the average turns flat
 test:
   halves: [["2011-01-01", "2018-12-31"], ["2019-01-01", "2030-12-31"]]
   min_trades: 100

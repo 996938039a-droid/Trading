@@ -214,7 +214,7 @@ def scorecard(store: Store, config: dict, data_dir: Path | None = None) -> dict:
     need = config["strategies"]["learning"]["closed_trades_needed"]
     rows = entries(store)
     trades = [r for r in rows if r["kind"] == "trade" and "after" in r]
-    known = config["strategies"]["daily"] | config["strategies"]["monthly"] | config["strategies"].get("intraday", {})
+    known = config["strategies"]["daily"] | config["strategies"]["monthly"] | config["strategies"]["curve"] | config["strategies"].get("intraday", {})
     names = {config["paper"]["my_desk"]: "You", "intraday": "Intraday desk"} | {k: v["name"] for k, v in known.items()}
     desks = [{"desk": d, "name": names.get(d, d), "open": sum(r["desk"] == d and r["kind"] == "trade" and "after" not in r for r in rows)}
              | figures([t for t in trades if t["desk"] == d])

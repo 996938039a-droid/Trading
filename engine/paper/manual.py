@@ -101,7 +101,7 @@ def label(store: Store, config: dict, desk: str, symbol: str) -> str:
     """What to call a holding's trade on screens and in alerts."""
     if desk == config["paper"]["my_desk"]:
         return TERMS.get(term_of(store, symbol), "Own buy")
-    return TERMS.get((config["strategies"]["daily"] | config["strategies"]["monthly"]).get(desk, {}).get("term"), "Swing")
+    return TERMS.get((config["strategies"]["daily"] | config["strategies"]["monthly"] | config["strategies"]["curve"]).get(desk, {}).get("term"), "Swing")
 
 
 def sessions_since(made: datetime, today: date, holidays: set) -> int:

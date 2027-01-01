@@ -20,6 +20,7 @@ SAYS = {
     "mine": "What you asked to fake buy and sell.",
     "momentum": "The 15 stocks that rose most steadily over a year, changed once a month. Did not pass the past test.",
     "momentum_filtered": "The same, but all cash while the Nifty is weak. Did not pass the past test.",
+    "speedup": "Your idea: buy when the rise of the 20-day average speeds up, sell as it flattens.",
     "model": "The 15 stocks a machine learning model ranks highest, changed once a month. Did not pass the past test.",
 }
 MOMENTUM = ["Once a month, rank the liquid stocks by the past year's rise (leaving out the latest month) against how much they swing.",
@@ -32,6 +33,11 @@ RULES = {
               "Buy the top 15 in equal amounts at the next open. Keep a holding while it stays in the top 30.",
               "No stop or target: a stock is sold only when it drops down the list.",
               "Added on 1 January 2027 to test the model on new prices. Months of trading are needed before this says much."],
+    "speedup": ["The 500 most traded stocks, only while the Nifty is above its 200-day average.",
+                "Speed-up: how much the slope of the 20-day average has changed over 5 days.",
+                "Buy when: it has been clearly speeding up for 3 days, the average is rising, the 50-day average is rising and the price is just above the 20-day average.",
+                "Sell half when it stops speeding up for 2 days. Sell the rest when the average turns flat or down for 2 days.",
+                "Stop: 2 usual daily moves under the buy price. At most 10 stocks, 10% in one, 25% in one sector, 1% at risk a trade."],
     "current": ["Looks at: the 500 most traded stocks.", "Trend: price above its 50-day average, and that above the 200-day.",
                 "Strength: rose more than 70 in 100 stocks over three months.", "Buy when: it breaks its 20-day high on 1.5 times usual volume, or dips to its 20-day average and holds. The total score must be 65 or more.",
                 "Buy: only if the price rises through the chart pattern's breakout or the nearest resistance, within 5 days.",
@@ -94,9 +100,9 @@ def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:
     accounts = {d["desk"]: d for d in book["desks"]}
     names = {"current": "Swing screen (chart levels)", "envelope": "Swing, skipping above the envelope", "patient": "Swing screen (patient rules)",
              "orb": "Opening range breakout", "mine": "My fake trades"}
-    names |= {k: v["name"] for k, v in (strategies["daily"] | strategies["monthly"] | strategies["intraday"]).items()}
+    names |= {k: v["name"] for k, v in (strategies["daily"] | strategies["monthly"] | strategies["curve"] | strategies["intraday"]).items()}
     terms = {"current": "swing", "envelope": "swing", "patient": "swing", "orb": "intraday", "mine": "yours"}
-    terms |= {k: v["term"] for k, v in (strategies["daily"] | strategies["monthly"]).items()} | dict.fromkeys(strategies["intraday"], "intraday")
+    terms |= {k: v["term"] for k, v in (strategies["daily"] | strategies["monthly"] | strategies["curve"]).items()} | dict.fromkeys(strategies["intraday"], "intraday")
     rows = []
     for key in ["orb", *strategies["intraday"], *[k for k in accounts if k != "mine"], "mine"]:
         if key in accounts:

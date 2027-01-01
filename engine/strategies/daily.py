@@ -18,7 +18,7 @@ from engine.ingest.store import Store, utc
 from engine.news import flags
 from engine.paper import broker
 
-from . import monthly as momentum
+from . import curve, monthly as momentum
 from .patterns import SETUPS, Stock, exit_signal
 
 
@@ -367,7 +367,13 @@ def run(store: Store, config: dict, now: datetime, say=print) -> None:
         if orders:
             say(f"  {name}: {len(orders)} order(s) written from {latest}")
 
+    curve.run(store, config, now, market, data, days, fresh, say=say)
     momentum.run(store, config, now, market, days, fresh, say=say)
+
+
+def desks(config: dict) -> dict:
+    """Every strategy account that keeps its own orders, with its settings."""
+    return config["strategies"]["daily"] | config["strategies"]["monthly"] | config["strategies"]["curve"]
 
 
 def finish(store: Store, desk: str, symbol: str, signal_day, status: str, note: str) -> None:

@@ -479,3 +479,24 @@ month's last session and training cases that finished before that year. It takes
 `data/model_ranking.json`, and is normally made by the first morning run of the month, which then takes about 40 minutes
 longer. The weekly job only covers a ranking that run could not make. The board shows the past
 test and says it failed. Judging it on new prices will need many months.
+
+## Speeding-up strategy on the 20-day average (2 January 2027, owner's idea). Rules written before any test
+
+The owner's idea: watch the rate of change of the slope of the 20-day average; buy when the rise speeds up, sell when
+the average comes close to flat. The owner left the selling rule and the finer points to Claude. Numbers are in
+`config/strategies.yaml` (`curve:`). They are judgement, not fitted.
+
+- Unit: one "usual move" is the 14-day average true range (ATR). Slope: the straight line through the last 5 values of
+  the 20-day average, in usual moves a day. Speed-up: slope today minus slope 5 sessions earlier, averaged over 3 days.
+- Flat band: 1/30 of a usual move a day, used for both the slope and the speed-up.
+- Buy: speed-up above the band for 3 days and not on the day before those; slope itself at least the band (the average
+  is not still falling or flat); 50-day average higher than 10 sessions ago; close above the 20-day average by at most
+  2 usual moves; Nifty above its 200-day average; the month's liquid pool of 500, strongest over six months first.
+- Sell half when the speed-up is zero or less for 2 days. Sell the rest when the slope is under the band for 2 days,
+  having reached it since the buy, or falling faster than the band for 2 days. Stop: 2 usual moves under the buy price.
+- 1% of the account at risk a trade, 10% a stock, 10 stocks, 25% a sector. Buys at the next open, not if it opens more
+  than 3% above the signal close.
+- Compared with: selling everything when the speed-up stops; the same buys without the "not still falling" rule;
+  Nifty, the pool and plain momentum. The account trades the first version whatever the test says (owner asked to start).
+- Pass mark: the dashboard's (`daily.judge`), both periods, after costs. Three versions are tried. Delisted companies are
+  missing and today's sector names are used for the past, both of which flatter the result.

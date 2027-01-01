@@ -9,7 +9,7 @@ import json
 import re
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -40,10 +40,16 @@ def number(x: float) -> str:
     return f"{x:.2f}".rstrip("0").rstrip(".")
 
 
+def clock(seconds: int) -> str:
+    """Intraday candle times are seconds that read as India clock time."""
+    return f"{datetime.fromtimestamp(seconds, timezone.utc):%Y-%m-%d %H:%M}"
+
+
 def compact(value) -> str:
     """JSON without braces, quotes or long arrays of candles, so the model reads more facts."""
     if isinstance(value, dict):
-        return "; ".join(f"{k}: {compact(v)}" for k, v in value.items() if k not in SKIP and v not in (None, "", [], {}))
+        return "; ".join(f"{k}: {clock(v) if k == 'time' and isinstance(v, int) else compact(v)}"
+                         for k, v in value.items() if k not in SKIP and v not in (None, "", [], {}))
     if isinstance(value, (list, tuple)):
         return " | ".join(compact(v) for v in value)
     if isinstance(value, bool):

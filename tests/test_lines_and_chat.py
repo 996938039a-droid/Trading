@@ -1,6 +1,6 @@
 import json
 
-from engine import chat, config
+from engine import chat, cli, config
 from engine.backtest import stall
 from engine.strategies import lines
 
@@ -91,3 +91,10 @@ def test_a_broken_out_pattern_gives_a_target_level(monkeypatch):
                                                           {"status": "forming", "target": 103.0}])
     flat = [100.0] * 300
     assert ("pattern target", 106.0) in lines.above(flat, flat, flat, 299, 2.0, CONFIG)
+
+
+def test_opened_pages_are_built_soon_after_they_are_asked_for():
+    ticks, lists, built = iter(range(0, 1000, 20)), [set(), {"a"}, {"a"}, {"a", "b"}], []
+    cli.watch_opened(print, asked=lambda: lists.pop(0) if lists else set(), build=lambda now, say: built.append(1) or True,
+                     seconds=100, sleep=lambda s: None, clock=lambda: next(ticks))
+    assert len(built) == 2

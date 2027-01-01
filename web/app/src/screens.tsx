@@ -558,7 +558,7 @@ export function Stock({ symbol, inBuy }: { symbol: string; inBuy?: boolean }) {
     const read = () => doc<Any>(`stock_${symbol}`).then((d) => on && set(d), () => {
       if (sent || !on) return;
       sent = true;   // ask the computer to build this page
-      fakeOrder({ symbol, side: "chart" }).then(() => on && setAsked("Building the chart and analysis. Your computer does it in about a minute in market hours, and within about 15 minutes at other times, if it is on."), (e: Error) => on && setAsked(e.message));
+      fakeOrder({ symbol, side: "chart" }).then(() => on && setAsked("Building the chart and analysis. It usually takes a minute or two, if your computer is on and awake."), (e: Error) => on && setAsked(e.message));
     });
     read();
     const timer = setInterval(read, 6_000);
@@ -617,13 +617,16 @@ function Patterns({ shapes, candles, pick }: { shapes?: Shape[]; candles?: Any[]
       {!shapes.length && <p className="muted">No clear chart pattern right now.</p>}
       {candles && <>
         <p><b>Candle signals</b> <span className="muted">last 3 finished candles</span></p>
-        {candles.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} pick={pick} /> <span className={`tag ${p.side === "up" ? "up" : p.side === "down" ? "down" : ""}`}>{SIDES[p.side]}</span></span><span className="muted">{String(p.time).length > 8 ? String(p.time).slice(0, 10) : p.time}</span></div>)}
+        {candles.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} pick={pick} /> <span className={`tag ${p.side === "up" ? "up" : p.side === "down" ? "down" : ""}`}>{SIDES[p.side]}</span></span><span className="muted">{when(p.time)}</span></div>)}
         {!candles.length && <p className="muted">None in the last 3 candles.</p>}
       </>}
       {(shapes.length > 0 || !!candles?.length) && <p className="muted">A pattern is only a reading of the chart. It can fail, and no single one is tested on past prices here.</p>}
     </>
   );
 }
+
+/** Intraday times are seconds that read as India clock time; daily ones are dates. */
+const when = (t: string | number) => typeof t === "number" ? `${new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ")} IST` : t.slice(0, 10);
 
 const SIDES: Record<string, string> = { up: "positive", down: "negative", neutral: "neutral" };
 

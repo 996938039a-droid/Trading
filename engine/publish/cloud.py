@@ -7,6 +7,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from engine import control, env
@@ -93,6 +94,12 @@ def pull_orders(store, request=call, say=print) -> None:
             say(f"  {count} new fake order(s) from the app")
     except (CloudError, KeyError, ValueError) as error:
         say(f"  could not read fake orders: {error}")
+
+
+def chart_requests(request=call) -> set:
+    """Ids of stock pages asked for in the online app in the last hour."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {row["id"] for row in request("GET", f"fake_orders?select=id&side=eq.chart&created_at=gt.{since}") or []}
 
 
 def pull_reports(folder: Path | None = None, listing=None, fetch=None, say=print) -> None:

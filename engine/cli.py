@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import sys
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -120,18 +121,39 @@ def take_from_app(store: Store, say) -> None:
     reading.apply(store, config.load(), datetime.now(IST), say=say)
 
 
-def build_opened(now: datetime, say) -> None:
+WATCH_SECONDS, LOOK_EVERY = 14 * 60, 20
+
+
+def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, sleep=time.sleep, clock=time.monotonic) -> None:
+    """Until the report reader runs again, build a page within seconds of it being opened in the app.
+
+    Only the online list is read each time; the database is opened when there is something new on it.
+    """
+    asked, build = asked or cloud.chart_requests, build or build_opened
+    built, until = set(), clock() + seconds
+    while clock() < until:
+        try:
+            found = asked() - built
+        except (cloud.CloudError, ValueError, KeyError):
+            found = set()
+        if found and build(datetime.now(IST), say):
+            built |= found
+        sleep(LOOK_EVERY)
+
+
+def build_opened(now: datetime, say) -> bool:
     """Build the stock pages opened in the app, when nothing else is using the database."""
     try:
         pages = Store(DATA_DIR / "market.duckdb")
     except duckdb.IOException:
-        return                                     # live prices hold it and build the pages themselves
+        return False                               # live prices hold it and build the pages themselves
     try:
         live.build_asked(pages, config.load(), DATA_DIR, now, say=say)
     except Exception as error:                     # never fail the report reader over a page
         say(f"Opened pages not built: {error}")
     finally:
         pages.db.close()
+    return True
 
 
 def read_reports(store: Store | None, now: datetime, say) -> int:
@@ -254,6 +276,8 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         if args.command == "reports" and args.step == "read":
             code = read_reports(store, now, say)
             build_opened(now, say)                 # this task runs every 15 minutes
+            if cloud.settings():
+                watch_opened(say)
             return code
         if args.command == "collect" and store is None:
             try:

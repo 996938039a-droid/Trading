@@ -354,7 +354,7 @@ def shorten(block: str, room: float) -> str:
 
 # these change during the day, so they are put last: the model rereads everything after the first change
 CHANGES = {"Newest price, later than the last close above", "Your own trade, orders, plan and notes", "Where it may pause (levels above)",
-           "Today's intraday idea and patterns", "Today's prices, 15-minute candles", "Your live account"}
+           "Inside today only (minutes, not daily): intraday idea and patterns", "Today's prices, 15-minute candles", "Your live account"}
 
 
 def newest(data: Path, symbol: str) -> str:

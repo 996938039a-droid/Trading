@@ -192,3 +192,28 @@ ml:                                # engine/backtest/ml.py. Factors, models and 
   trees: {max_depth: 3, learning_rate: 0.03, max_iter: 300, min_samples_leaf: 2000, l2_regularization: 1.0}
   ridge_alpha: 10.0
   drop_alike_above: 0.9            # ridge only: of two factors moving this much together, keep one
+
+ml_full:                           # engine/backtest/ml_full.py. Written before the first study's result was seen.
+  hold: 15                         # traded as in `ml`
+  keep: 30
+  least_years: 3                   # earlier years needed before a stock's own season counts
+  trees: {learning_rate: 0.03, max_iter: 300, l2_regularization: 1.0, max_features: 0.3}
+  settings:                        # one is chosen for each year, by how it ranked the last `check_years` before that year
+    - {max_depth: 3, min_samples_leaf: 2000}
+    - {max_depth: 5, min_samples_leaf: 1000}
+    - {max_depth: 3, min_samples_leaf: 2000, half_life_years: 4}      # recent years count for more
+    - {max_depth: 5, min_samples_leaf: 1000, half_life_years: 4}
+  check_years: 2
+  least_cases_to_choose: 20000     # with fewer past cases the first setting is used
+  seeds: 3                         # the trees are an average of this many
+  ridge_alpha: 10.0
+  drop_alike_above: 0.9
+  expiry_tuesday_from: 2025-09-01  # monthly futures and options: last Thursday before this, last Tuesday after
+  events:                          # sources in docs/DECISIONS.md
+    budget: [2008-02-29, 2009-02-16, 2009-07-06, 2010-02-26, 2011-02-28, 2012-03-16, 2013-02-28, 2014-02-17, 2014-07-10,
+             2015-02-28, 2016-02-29, 2017-02-01, 2018-02-01, 2019-02-01, 2019-07-05, 2020-02-01, 2021-02-01, 2022-02-01,
+             2023-02-01, 2024-02-01, 2024-07-23, 2025-02-01, 2026-02-01]
+    election_result: [2009-05-16, 2014-05-16, 2019-05-23, 2024-06-04]
+    diwali: [2008-10-28, 2009-10-17, 2010-11-05, 2011-10-26, 2012-11-13, 2013-11-03, 2014-10-23, 2015-11-11, 2016-10-30,
+             2017-10-19, 2018-11-07, 2019-10-27, 2020-11-14, 2021-11-04, 2022-10-24, 2023-11-12, 2024-11-01, 2025-10-21,
+             2026-11-08]           # the day of the special Diwali session

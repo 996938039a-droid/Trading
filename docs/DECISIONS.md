@@ -373,6 +373,29 @@ Traded monthly like momentum, with and without the market switch, after costs. A
 dashboard's pass mark (`daily.judge`) AND beats plain momentum in both periods. Four versions are tried, so one lucky
 pass is possible. Delisted companies are missing from the prices, which flatters every version. Nothing trades on it.
 
+## Fuller machine learning ranking (1 January 2027, owner's request)
+
+Written while the first study was still running and before its result was seen. The owner asked for everything that
+matters even slightly and is available, and for the most suitable model. `engine/backtest/ml_full.py` keeps every factor
+of the first study and adds: each stock's own season (its lead over the Nifty after this date in earlier years) and its
+sector's; days to and from the Budget, election results and Diwali, and to the monthly expiry; what its five closest
+companions did; how it usually answers oil, the dollar, US shares, US yields and the rupee; how smooth its rise was; its
+momentum without the market's part; its move on its busiest day of the quarter; the next pause level and how often it was
+tested; the age and volume of its last breakout; and how much stocks move as one. Event dates count only within 30 days.
+
+Model: an equal blend of boosted trees (averaged over three seeds) and ridge regression. For each year the trees' setting
+is one of four, picked by how well it ranked the two years before, so the year being tested never helps to choose. Trees
+suit tables with gaps and factors that matter only together; deep learning needs far more data than this. One model is
+traded, with and without the market switch, so two versions are tried. The pass rule is the first study's. The same model
+on the first study's factors shows what the added ones are worth; that is a comparison, not a third try.
+
+Left out: company figures (3 companies), shareholding (two quarters), fund flows (since July 2026), news and red flags
+(about a month), 15-minute prices (about 100 stocks) and weekly expiry (start date not confirmed).
+
+Event dates: Budgets from Wikipedia's Union budget page (23 July 2024 from general knowledge: that page's summary said 22);
+election results from Wikipedia's election pages; Diwali sessions from dhan.co's table of muhurat sessions; the move of
+monthly expiry to Tuesday from NSE's change reported by Angel One and others.
+
 ## Chat in the online app (1 January 2027, owner's request)
 
 The model stays on the owner's computer. The online app writes a question to the private Supabase table

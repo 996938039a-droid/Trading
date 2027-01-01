@@ -283,7 +283,7 @@ def describe(r: dict) -> str:
                        for h in r["halves"])
     return (f"{'PASSES' if r['passes'] else 'does not pass'}. {halves}. Worst fall {r['worst_fall']:.0f}%, "
             f"{r['trades']} trades, {r['win_pct']:.0f}% won, luck {r['luck']:.3f}."
-            + ("" if r["passes"] else " Because it " + "; ".join(r["failed"]) + "."))
+            + ("" if r["passes"] else " Why not: " + "; ".join(r["failed"]) + "."))
 
 
 # ---- forward, with fake money ----

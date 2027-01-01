@@ -19,11 +19,12 @@ LATE = timedelta(minutes=5)
 _TOKENS: dict = {}
 
 
-def daily_view(store: Store, config: dict, symbol: str, day) -> dict:
-    """Daily candles before the day of the buy, and the patterns in them."""
+def daily_view(store: Store, config: dict, symbol: str, day, forming: list | None = None) -> dict:
+    """Daily candles before `day` and the patterns in them. `forming` adds that day's unfinished candle."""
     c = config["strategies"]["levels"]
     rows = store.query("select date, open, high, low, close, volume from candles_day where symbol = ? and date < ? "
                        "order by date desc limit ?", symbol, day, c["shapes"]["lookback_candles"])[::-1]
+    rows += [(day, *forming)] if forming else []
     if len(rows) < 2:
         return {"bars": [], "shapes": [], "candles": []}
     days, opens, high, low, close = ([r[k] for r in rows] for k in (0, 1, 2, 3, 4))

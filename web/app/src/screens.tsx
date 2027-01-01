@@ -643,7 +643,9 @@ function IntradayChart({ symbol }: { symbol: string }) {
   const [focus, setFocus] = useState<string>();
   const buys = useBuys(symbol);
   const idea = list?.ideas.find((i: Any) => i.symbol === symbol);
-  const source = idea ?? own, date = idea ? list.date : own?.date;
+  // the list stops updating in the afternoon; a later reading of the same day takes over
+  const later = own && idea && own.date === list.date && Date.parse(own.as_of) - Date.parse(list.as_of) > 120_000;
+  const source = later ? own : idea ?? own, date = idea && !later ? list.date : own?.date;
   const marks = useMemo(() => buys.filter((b) => b.day === date).map((b) => ({ time: slot(b.at), price: b.price })), [buys, date]);
   const { live, fresh } = useLive();
   const bars = withTick(source?.bars5, live?.date === date ? live : undefined, symbol);
@@ -709,6 +711,18 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
   const q = live?.prices[s.symbol];
   const buys = useBuys(s.symbol);
   const marks = useMemo(() => buys.map((b) => ({ time: b.day, price: b.price })), [buys]);
+  const [now, setNow] = useState<Any>();
+  useEffect(() => {
+    let on = true;
+    const read = () => doc<Any>(`today_${s.symbol}`).then((d) => on && setNow(d), () => {});
+    setNow(undefined);
+    read();
+    const timer = setInterval(read, 60_000);
+    return () => { on = false; clearInterval(timer); };
+  }, [s.symbol]);
+  // patterns re-read in market hours, until the stored daily candles catch up
+  const early = now?.daily && now.date > String(s.bars.at(-1)?.[0]) ? now : undefined;
+  const shapes = early ? early.daily.shapes : s.shapes, signals = early ? early.daily.candles : s.candles;
   const mine = saved?.[s.symbol];
   const [focus, setFocus] = useState<string>();
   const chart = s.chart_levels;
@@ -726,8 +740,9 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
         <Card wide title={chart ? "Swing (days to weeks): daily candles" : "Price"}>
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
           <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
-          <Candles key={s.symbol} bars={s.bars} levels={levels} days={days} shapes={s.shapes} signals={s.candles} focus={focus} setFocus={setFocus} bought={marks} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
-          <Patterns shapes={s.shapes} candles={s.candles} pick={setFocus} />
+          <Candles key={s.symbol} bars={s.bars} levels={levels} days={days} shapes={shapes} signals={signals} focus={focus} setFocus={setFocus} bought={marks} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
+          {early && <p className="muted"><span className="tag">provisional</span> Patterns read at {early.as_of.slice(11, 16)}{early.date === live?.date ? "" : ` on ${early.date}`} with that day's unfinished candle. They can change until the close.</p>}
+          <Patterns shapes={shapes} candles={signals} pick={setFocus} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
         {chart && <Card title="Swing levels (days to weeks)">

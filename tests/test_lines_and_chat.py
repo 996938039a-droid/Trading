@@ -134,7 +134,7 @@ def test_chat_keeps_your_trade_apart_from_the_automatic_accounts(tmp_path):
     put(tmp_path / "publish", "portfolio", {"desks": [{"desk": "current", "holdings": [held | {"entry": 90.0}]},
                                                       {"desk": "mine", "holdings": [held]}]})
     data = chat.assemble(tmp_path, "ABCD?", None, chat.settings())["data"]
-    yours, others = data.split("## Your own trade")[1].split("## The automatic practice accounts")
+    yours, others = (data.split(title)[1].split("\n## ")[0] for title in ("## Your own trade", "## The automatic practice accounts"))
     assert "result_if_target_hit_before_charges: 125" in yours and "result_if_stop_hit_before_charges: -50" in yours
     assert "automatic_account: current" in others and "automatic_account" not in yours
     general = chat.assemble(tmp_path, "How am I doing?", None, chat.settings())["data"]
@@ -168,3 +168,11 @@ def test_chat_spells_out_short_names_and_sends_todays_candles(tmp_path):
     data = chat.assemble(tmp_path, "ABCD?", None, chat.settings())["data"]
     assert "typical_3_month_change_pct: 5.74" in data and "if_you_do_not_hold_it: wait" in data and "doji" in data
     assert "2026-01-29 09:15,7,8,7,8,32" in data and "2026-01-28 09:15" not in data
+
+
+def test_chat_measures_pause_levels_from_the_newest_price():
+    past = {"periods": [{}, {"reached_pct": 90.8, "turned_pct": 51.1, "chance_pct": 56.0}], "means_something": False}
+    text = chat.pauses({"close": 100.0, "on_run": False, "levels": [{"kind": "envelope", "price": 101.0, "past": past},
+                                                                  {"kind": "round number", "price": 110.0, "past": past}]}, 104.0)
+    assert "envelope 101: already passed" in text and "round number 110: 5.77% above the newest price" in text
+    assert "reached 91% of the time" in text and "no better than chance" in text

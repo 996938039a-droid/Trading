@@ -94,9 +94,27 @@ SECTOR = {"strength": "typical_3_month_change_pct", "momentum": "points_better_t
 SIMULATION = {"passes": "passes_every_check", "p_target": "chance_target_first", "p_stop": "chance_stop_first", "p_time": "chance_time_runs_out",
               "ev": "average_result_rs", "cvar95": "average_of_worst_1_in_20_rs", "same_mood": "days_like_today",
               "wilder": "bigger_swings", "costly": "higher_costs", "risk_rs": "loss_at_stop_rs"}
-PAUSE = {"away_pct": "pct_above_close", "past": "past_test_2011_2018_then_2019_2026", "times": "cases", "turned_pct": "then_turned_back_pct",
-         "through_pct": "then_went_through_pct", "chance_pct": "turned_back_at_an_ordinary_price_pct", "means_something": "better_than_chance"}
 VERDICT = {"new": "if_you_do_not_hold_it", "held": "if_you_hold_it"}
+
+
+def pauses(stall: dict | None, last: float | None) -> str | None:
+    """The levels still above the newest price, in words: the model misread the bare percentages."""
+    if not stall:
+        return None
+    price = last or stall["close"]
+    out = ["It is on a run." if stall.get("on_run") else "It is not on a run by the rule used here."]
+    for level in stall.get("levels", []):
+        if level["price"] <= price:
+            out.append(f"- {level['kind']} {number(level['price'])}: already passed, the newest price is {number(price)}.")
+            continue
+        text = f"- {level['kind']} {number(level['price'])}: {number(100 * (level['price'] / price - 1))}% above the newest price."
+        if periods := (level.get("past") or {}).get("periods"):
+            p = periods[-1]
+            text += (f" On past prices it was reached {p['reached_pct']:.0f}% of the time. Of those times it then turned back "
+                     f"{p['turned_pct']:.0f}%, and at an ordinary price {p['chance_pct']:.0f}%"
+                     + (", so better than chance." if level["past"].get("means_something") else ", so no better than chance."))
+        out.append(text)
+    return "\n".join(out)
 
 
 def record(performance: dict) -> dict | None:
@@ -223,7 +241,7 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
     part = lambda value: compact(value) if value not in (None, [], {}) else None
     return [
         ("Red flags", flagged or ("none found" if page else None)),
-        ("Newest price, later than the last close below", part(now and now | {"read_at": live.get("as_of")})),
+        ("Newest price, later than the last close above", part(now and now | {"read_at": live.get("as_of")})),
         ("Last close and summary", part(head and head | {"last_close": page["bars"][-1][4] if page.get("bars") else None,
                                                         "close_date": page["bars"][-1][0] if page.get("bars") else None})),
         ("Your own trade, orders, plan and notes", part(mine) or "you have none in this stock"),
@@ -232,7 +250,7 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
         ("Combined signal", part(renamed(page.get("verdict"), VERDICT))),
         ("Swing entry, stop and target from the chart", part(page.get("chart_levels"))),
         ("Bollinger bands and envelope", part(named(page))),
-        ("Where it may pause (levels above)", part(renamed(page.get("stall"), PAUSE))),
+        ("Where it may pause (levels above)", pauses(page.get("stall"), (now or {}).get("last"))),
         ("Chart patterns, daily", part(page.get("shapes"))),
         ("Candle signals, daily", part(page.get("candles"))),
         ("Chart patterns, weekly", part(weekly.get("shapes"))),
@@ -304,7 +322,7 @@ def background(data: Path) -> list[tuple[str, str | None]]:
     today, rules = read(docs, "today") or {}, read(docs, "settings") or {}
     market = {k: today.get(k) for k in ("prices_up_to", "headline", "mood", "inputs", "paused")}
     tests = ("Combined signal, bands included: buying on it made -4.5% a year (2011-2018) and +0.4% (2019-2026), far behind the Nifty. "
-             "Intraday ideas: every version tested lost about 92% of its money over 2015-2026. "
+             "Intraday ideas only (not swing trades): every version tested lost about 92% of its money over 2015-2026. "
              "Skipping swing buys above the top envelope line made +1.8% and +2.5% a year against -10.0% and -3.0% "
              "without, still behind the Nifty's +7.4% and +11.1%.")
     return [("Market now", compact(market) if today else None),
@@ -328,6 +346,17 @@ def shorten(block: str, room: float) -> str:
     return block[:end if end > 0 else low] + "\n(cut short)\n"
 
 
+# these change during the day, so they are put last: the model rereads everything after the first change
+CHANGES = {"Newest price, later than the last close above", "Your own trade, orders, plan and notes", "Where it may pause (levels above)",
+           "Today's intraday idea and patterns", "Today's prices, 15-minute candles", "Your live account"}
+
+
+def newest(data: Path, symbol: str) -> str:
+    live = read(data / "publish", "live") or {}
+    price = (live.get("prices") or {}).get(symbol)
+    return f"\nIts newest price is {number(float(price['last']))}, read {str(live.get('as_of'))[:16]}. Use this one, not the last close." if price else ""
+
+
 def assemble(data: Path, question: str, symbol: str | None, config: dict, history: list = ()) -> dict:
     """The DATA text that fits, with lists of what went in, what did not fit and what does not exist."""
     symbols = (read(data / "publish", "symbols") or {}).get("rows", [])
@@ -335,7 +364,7 @@ def assemble(data: Path, question: str, symbol: str | None, config: dict, histor
     wanted = background(data) + (stock_sections(data, symbol) if symbol else general_sections(data))
     room = (config["context_tokens"] - config["answer_tokens"]) / config["token_margin"]
     room -= tokens(SYSTEM) + tokens(question) + sum(tokens(h.get("content", "")) for h in history) + 250
-    text, included, cut, left_out, missing = [], [], [], [], []
+    text, moving, included, cut, left_out, missing = [], [], [], [], [], []
     for title, body in wanted:
         if not body:
             missing.append(title)
@@ -349,14 +378,15 @@ def assemble(data: Path, question: str, symbol: str | None, config: dict, histor
         else:
             left_out.append(title)
             continue
-        text.append(block)
+        (moving if title in CHANGES else text).append(block)
         room -= tokens(block)
     # no clock time up here: the model rereads everything after the first change, which takes minutes
     head = f"Today is {datetime.now(IST):%A %d %B %Y}. " + (f"The question is about {symbol}." if symbol else
            "The question is not about one named stock.")
     notes = "".join(f"\n{words}: {', '.join(found)}." for words, found in
                     (("Cut short to fit", cut), ("Did not fit", left_out), ("Not stored", missing)) if found)
-    return {"symbol": symbol, "data": head + "\n" + "".join(text) + notes + f"\nThe time is {datetime.now(IST):%H:%M} in India.", "included": included, "cut": cut,
+    return {"symbol": symbol, "data": head + "\n" + "".join(text + moving) + notes + f"\nThe time is {datetime.now(IST):%H:%M} in India."
+            + (newest(data, symbol) if symbol else ""), "included": included, "cut": cut,
             "left_out": left_out, "missing": missing}
 
 

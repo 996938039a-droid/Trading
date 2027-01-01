@@ -131,7 +131,9 @@ def backtest(data: dict, days: list, picks: dict, moods: dict, config: dict) -> 
                 if qty <= 0 or qty * entry + fee > cash:
                     continue
                 cash -= qty * entry + fee
-                held[symbol] = {"day": day, "qty": qty, "entry": entry, "stop": w["stop"], "first_stop": w["stop"],
+                # a dip buy that opened above the entry: the day's high may have come before the fall to it
+                late = dip and open_ > w["entry"]
+                held[symbol] = {"day": day, "late": late, "qty": qty, "entry": entry, "stop": w["stop"], "first_stop": w["stop"],
                                 "target": w["target"], "atr": entry - w["stop"], "sessions": 0, "charges": fee,
                                 "last": entry, "high": entry}
             elif w["left"] <= 0:
@@ -145,7 +147,8 @@ def backtest(data: dict, days: list, picks: dict, moods: dict, config: dict) -> 
                 continue
             b = data[symbol]
             # on the entry day the low may come before the buy, so it is assumed to come after: the stop counts
-            if done := simulate.step(p, b["open"][i], b["high"][i], b["low"][i], b["close"][i], p["day"] == day,
+            high = b["close"][i] if p["late"] and p["day"] == day else b["high"][i]
+            if done := simulate.step(p, b["open"][i], high, b["low"][i], b["close"][i], p["day"] == day,
                                      c["max_sessions"], 0):
                 close_position(symbol, day, *done)
         curve.append((day, cash + sum(p["qty"] * p["last"] for p in held.values())))

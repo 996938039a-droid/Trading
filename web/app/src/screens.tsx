@@ -3,6 +3,7 @@ import { addNote, fakeOrder, fakeOrders, isPaused, journal, setPaused, uploadedR
 import { Bars, Candles, Dial, Donut, Fan, gain, Heat, Histogram, Lines, Quadrant, Radar, rupees, signed, Spark, type Level, type Shape } from "./charts.tsx";
 import { walk } from "./sim.ts";
 import { GLOSSARY } from "./glossary.ts";
+import { PATTERNS, RECORD } from "./patterns.ts";
 import { Card, Page, Term, Updated, useLoad , useLive } from "./ui.tsx";
 
 type Any = any; // published documents are checked by the engine's tests
@@ -293,7 +294,7 @@ export function Desks() {
               <Industry symbol={i.symbol} />
               <Now symbol={i.symbol} close={i.spark?.at(-1)} />
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={i.spark ?? []} /></a>
-              {i.levels?.pattern && <p>Pattern: <b>{i.levels.pattern}</b></p>}
+              {i.levels?.pattern && <p>Pattern: <PatternName name={i.levels.pattern} /></p>}
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
               {i.levels ? <dl><div><dt>Swing entry</dt><dd>{price(i.levels.entry)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.levels.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.levels.target)}</dd></div></dl> : i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
               {i.qty != null && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
@@ -403,7 +404,7 @@ function IntradayIdeas() {
               <Now symbol={i.symbol} close={i.price} />
               <dl><div><dt>Today's entry</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={(i.bars5 ?? []).map((x: Any) => x[4])} /></a>
-              <p className="muted">{i.pattern ? <>Entry is above: <b>{i.pattern}</b>. </> : null}Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p>
+              <p className="muted">{i.pattern ? <>Entry is above: <PatternName name={i.pattern} />. </> : null}Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p>
               <Actions chart symbol={i.symbol} entry={i.buy_above} stop={i.stop} target={i.target} now={i.price} intraday />
             </Card>
           ))}</div>
@@ -459,18 +460,44 @@ function Entries({ symbol, swing }: { symbol: string; swing?: number }) {
   return <p className="notice"><b>{symbol} has two entries because they are two different trades.</b> Intraday, sold today: buy above {price(today)}. Swing, held days to weeks: buy above {price(swing)}. Pick one.</p>;
 }
 
-/** What can be seen on the chart, in words, with the prices each pattern points to. */
-function Patterns({ shapes }: { shapes?: Shape[] }) {
+/** What can be seen on the chart, in words, with the prices each pattern points to. Tap a name to learn it. */
+function Patterns({ shapes, candles }: { shapes?: Shape[]; candles?: Any[] }) {
   if (!shapes) return null;
   return (
     <>
-      <p><b>Patterns on this chart</b></p>
-      {shapes.map((p) => <div className="row" key={p.name}><span><b>{p.name[0].toUpperCase() + p.name.slice(1)}</b> <span className="tag">{p.status}</span><br />
+      <p><b>Patterns on this chart</b> <span className="muted">tap a name to see what it means</span></p>
+      {shapes.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} /> <span className="tag">{p.status}</span><br />
         <span className="muted">{p.side === "up" ? `Buy above ${price(p.level)} · stop ${price(p.stop)} · target ${price(p.target)}`
           : `Warning: a fall below ${price(p.level)} points to ${price(p.target)}. Wrong if it rises above ${price(p.stop)}.`}</span></span></div>)}
-      {!shapes.length && <p className="muted">No clear pattern right now.</p>}
-      {shapes.length > 0 && <p className="muted">A pattern is only a reading of the chart. It can fail, and the warnings are not tested on past prices.</p>}
+      {!shapes.length && <p className="muted">No clear chart pattern right now.</p>}
+      {candles && <>
+        <p><b>Candle signals</b> <span className="muted">last 3 finished candles</span></p>
+        {candles.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} /> <span className={`tag ${p.side === "up" ? "up" : p.side === "down" ? "down" : ""}`}>{SIDES[p.side]}</span></span><span className="muted">{String(p.time).length > 8 ? String(p.time).slice(0, 10) : p.time}</span></div>)}
+        {!candles.length && <p className="muted">None in the last 3 candles.</p>}
+      </>}
+      {(shapes.length > 0 || !!candles?.length) && <p className="muted">A pattern is only a reading of the chart. It can fail, and no single one is tested on past prices here.</p>}
     </>
+  );
+}
+
+const SIDES: Record<string, string> = { up: "positive", down: "negative", neutral: "neutral" };
+
+function PatternName({ name }: { name: string }) {
+  const [open, setOpen] = useState(false);
+  const info = PATTERNS[name];
+  const label = name[0].toUpperCase() + name.slice(1);
+  if (!info) return <b>{label}</b>;
+  return (
+    <span className="pattern">
+      <button type="button" aria-expanded={open} title={`${SIDES[info.side]}: ${info.means}`} onClick={() => setOpen(!open)}>{label}</button>
+      {open && <span className="tip" onClick={() => setOpen(false)}>
+        <b className={info.side === "up" ? "up" : info.side === "down" ? "down" : ""}>Usually read as {SIDES[info.side]}.</b>
+        <span><b>What it is:</b> {info.is}</span>
+        <span><b>What it suggests:</b> {info.means}</span>
+        <span><b>Watch out:</b> {info.care}</span>
+        <span className="muted">{RECORD}</span>
+      </span>}
+    </span>
   );
 }
 
@@ -501,7 +528,7 @@ function IntradayChart({ symbol }: { symbol: string }) {
       {entry && <p><b>Today's buy above {price(entry)} · Target {price(target)} · Stop {price(stop)}</b> {idea && <span className="tag">{idea.state}</span>}</p>}
       {live?.prices[symbol] && <p className="muted">{fresh ? "● Live" : "Last seen"} {price(live.prices[symbol].last)} at {live.as_of.slice(11, 19)}. The last candle moves with it.</p>}
       <Candles bars={bars} levels={levels} days={80} shapes={source?.shapes} />
-      <Patterns shapes={source?.shapes} />
+      <Patterns shapes={source?.shapes} candles={source?.candles} />
       {entry && <Actions symbol={symbol} entry={entry} stop={stop} target={target} now={live?.prices[symbol]?.last} intraday />}
     </Card>
   );
@@ -528,7 +555,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
           <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
           <Candles bars={s.bars} levels={levels} days={days} shapes={s.shapes} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
-          <Patterns shapes={s.shapes} />
+          <Patterns shapes={s.shapes} candles={s.candles} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
         {chart && <Card title="Swing levels (days to weeks)">

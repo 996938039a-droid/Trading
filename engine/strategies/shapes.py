@@ -78,9 +78,53 @@ def find(high: list, low: list, close: list, atr: float, p: int, c: dict) -> lis
     return sorted(out, key=lambda s: s["level"])
 
 
+def more(high: list, low: list, close: list, atr: float, p: int, c: dict) -> list[dict]:
+    """Further patterns that are only shown. No entry uses them, so the tested rules stay as they were."""
+    n = len(close)
+    if not atr or n < 4 * p + 4:
+        return []
+    tops, bottoms = swings(high, low, p, n - c["lookback_candles"])
+    same = c["same_level_atr"] * atr
+    now, out = close[-1], []
+
+    def add(name, level, under, height, points):
+        if level > now > under and height >= c["min_height_atr"] * atr:
+            out.append({"name": name, "level": level, "under": under, "height": height, "points": sorted(points)})
+
+    if len(bottoms) >= 3:
+        three = bottoms[-3:]
+        lows_ = [v for _, v in three]
+        if max(lows_) - min(lows_) <= 1.5 * same and min(low[three[-1][0]:]) >= min(lows_) - same:
+            neck = max(high[three[0][0]:three[-1][0] + 1])
+            add("triple bottom", neck, min(lows_), neck - min(lows_), three)
+    if len(tops) >= 2 and len(bottoms) >= 2:
+        (a, one), (b, two) = tops[-2:]
+        (c1, first), (c2, second) = bottoms[-2:]
+        points = [(a, one), (b, two), (c1, first), (c2, second)]
+        if max(high[b:]) <= two and min(low[c2:]) >= second:
+            if two < one - same and second > first + same:
+                add("symmetrical triangle", two, second, one - first, points)
+            elif two < one - same and second < first - same and one - two > first - second + same:
+                add("falling wedge", two, second, one - second, points)
+    if tops:
+        k, top = tops[-1]
+        since = n - 1 - k
+        if c["flag_candles"][0] + 1 <= since <= c["flag_candles"][1] and max(high[k + 1:]) <= top:
+            start = max(0, k - c["pole_candles"])
+            foot = min(low[start:k + 1])
+            pole, mid = top - foot, k + 1 + since // 2
+            early_high, late_high = max(high[k + 1:mid]), max(high[mid:])
+            early_low, late_low = min(low[k + 1:mid]), min(low[mid:])
+            if (pole >= c["pole_atr"] * atr and top - early_low <= c["flag_retrace_at_most"] * pole
+                    and late_high < early_high - same / 2 and late_low > early_low + same / 2):
+                add("bull pennant", early_high, early_low, pole, [(low.index(foot, start), foot), (k, top)])
+    return out
+
+
 # the same shapes upside down
 MIRROR = {"double bottom": "double top", "inverse head and shoulders": "head and shoulders",
-          "ascending triangle": "descending triangle", "bull flag": "bear flag", "cup and handle": "rounded top"}
+          "ascending triangle": "descending triangle", "bull flag": "bear flag", "cup and handle": "inverted cup and handle",
+          "triple bottom": "triple top", "falling wedge": "rising wedge", "bull pennant": "bear pennant"}
 RECENT = 3       # a breakout this many candles ago is still "happening"
 
 
@@ -95,7 +139,8 @@ def read(times: list, high: list, low: list, close: list, atr: float, p: int, c:
         h, l, cl = (high, low, close) if sign == 1 else ([-v for v in low], [-v for v in high], [-v for v in close])
         for ago in range(RECENT + 1):
             end = len(cl) - ago
-            for f in find(h[:end], l[:end], cl[:end], atr, p, c):
+            shown = find(h[:end], l[:end], cl[:end], atr, p, c) + more(h[:end], l[:end], cl[:end], atr, p, c)
+            for f in shown:
                 broke = cl[-1] > f["level"]
                 name = f["name"] if sign == 1 else MIRROR.get(f["name"])
                 if not name or name in seen or (ago and not broke):

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from engine import control
-from engine.strategies import board, levels, shapes
+from engine.strategies import board, candles, levels, shapes
 from engine.alerts import push
 from engine.ingest.store import Store, utc
 from engine.news import reading, reports
@@ -131,6 +131,14 @@ def chart_shapes(store: Store, config: dict, symbol: str, cutoff) -> list[dict]:
                        config["strategies"]["levels"]["pivot"], config["strategies"]["levels"]["shapes"])
 
 
+def chart_candles(store: Store, config: dict, symbol: str, cutoff) -> list[dict]:
+    rows = bars(store, symbol, cutoff, 30)
+    if not rows:
+        return []
+    days, opens, high, low, close = ([r[k] for r in rows] for k in (0, 1, 2, 3, 4))
+    return candles.read([str(d) for d in days], opens, high, low, close, shapes.usual_range(high, low))
+
+
 def chart_levels(store: Store, config: dict, symbol: str, cutoff) -> dict | None:
     rows = bars(store, symbol, cutoff, 260)
     if len(rows) < 2:
@@ -153,6 +161,7 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
                            "date title url tone importance", result.symbol, cutoff)}
     out["chart_levels"] = chart_levels(store, config, result.symbol, cutoff)
     out["shapes"] = chart_shapes(store, config, result.symbol, cutoff)
+    out["candles"] = chart_candles(store, config, result.symbol, cutoff)
     name = store.query("select name from companies where symbol = ?", result.symbol)
     out["name"] = name[0][0] if name else result.symbol
     if result.plan and mood and result.facts.get("atr"):

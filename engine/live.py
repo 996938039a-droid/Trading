@@ -135,7 +135,7 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
                 got = client.candles(_TOKENS[today][symbol], "minute", f"{today} 09:00:00", f"{now.astimezone(IST):%Y-%m-%d %H:%M}:00")
                 five = runner.five_minute(candles.parse(got))
                 publish({"date": str(today), "as_of": now.astimezone(IST).isoformat(), "bars5": five,
-                         "shapes": runner.today_shapes(config, five)}, data_dir, request, name=f"today_{symbol}")
+                         "shapes": runner.today_shapes(config, five), "candles": runner.today_candles(five)}, data_dir, request, name=f"today_{symbol}")
     except (KiteError, cloud.CloudError, OSError, ValueError, KeyError) as error:
         say(f"  today's candles for {', '.join(wanted)} failed: {error}")
 

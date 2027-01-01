@@ -36,15 +36,17 @@ function Earnings() {
       <p className="amount">{gain(total)} <span className="pill">{signed((100 * total) / start, "%", 2)}</span></p>
       <div className="stats">
         <span>Account value<b>{rupees(value)}</b></span>
-        <span>Today<b className={tone(today ?? 0)}>{today == null ? "no live price" : gain(today)}</b></span>
-        {charges != null && <>
-          <span>Gain or loss before charges<b className={tone(total + charges)}>{gain(total + charges)}</b></span>
-          <span>Charges paid<b>{gain(-charges)}</b></span>
-          <span>After charges<b className={tone(total)}>{gain(total)}</b></span>
-        </>}
-        <span>In open trades, before charges<b className={tone(open)}>{gain(open)}{invested ? ` (${signed((100 * open) / invested, "%", 2)})` : ""}</b></span>
-        <span>Closed trades{charges != null ? ", before charges" : " and charges"}<b className={tone(total - open + (charges ?? 0))}>{gain(total - open + (charges ?? 0))}</b></span>
+        <span>Today<b>{today == null ? "no live price" : gain(today)}</b></span>
       </div>
+      <ul className="ledger">
+        <li><span>Open trades{invested ? ` (${signed((100 * open) / invested, "%", 2)})` : ""}</span><b>{gain(open)}</b></li>
+        <li><span>Closed trades{charges == null ? " and charges" : ""}</span><b>{gain(total - open + (charges ?? 0))}</b></li>
+        {charges != null && <>
+          <li className="sum"><span>Gain or loss before charges</span><b>{gain(total + charges)}</b></li>
+          <li><span>Charges paid</span><b>{gain(-charges)}</b></li>
+        </>}
+        <li className="sum total"><span>{charges == null ? "Total" : "After charges"}</span><b>{gain(total)}</b></li>
+      </ul>
     </section>
   );
 }
@@ -310,9 +312,14 @@ export function Today() {
         </Card>
         <Card title="Fake money accounts">
           {t.desks.map((d: Any) => (
-            <a className="row" href="#portfolio" key={d.desk}>
-              <span><b>{DESKS[d.desk] ?? d.desk}</b><br /><span className="muted">{d.holdings} held, {d.waiting} waiting{d.halted ? ", HALTED" : ""}</span></span>
-              <span className="right">{rupees(d.value)}<br />{signed(100 * (d.value / d.start - 1), "%")}{d.charges != null && <><br /><span className="muted">before charges {gain(d.value - d.start + d.charges)}<br />charges {gain(-d.charges)}</span></>}</span>
+            <a className="account" href="#portfolio" key={d.desk}>
+              <span className="name"><b>{DESKS[d.desk] ?? d.desk}</b><span className="muted">{d.holdings} held, {d.waiting} waiting{d.halted ? ", HALTED" : ""}</span></span>
+              <span className="worth"><b>{rupees(d.value)}</b><span className={tone(d.value - d.start)}>{signed(100 * (d.value / d.start - 1), "%", 2)}</span></span>
+              {d.charges != null && <span className="split">
+                <span><small>Before charges</small>{gain(d.value - d.start + d.charges)}</span>
+                <span><small>Charges</small>{gain(-d.charges)}</span>
+                <span><small>After charges</small>{gain(d.value - d.start)}</span>
+              </span>}
             </a>
           ))}
         </Card>
@@ -870,14 +877,19 @@ export function Portfolio() {
         <div className="grid">
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
           <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={100} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
-          <Card title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
+          <Card full title="Where the money is (25% limit a sector)"><Donut parts={[...Object.entries(d.sectors).map(([name, value]) => ({ name, value: value as number })), { name: "cash", value: d.cash }]} /></Card>
           <Card full title="Holdings">{d.holdings.length ? <div className="positions">{d.holdings.map((h: Any) => (
             <div className="position" key={h.symbol}>
               <div className="head"><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /></span>{d.desk === "mine" && <SellButton symbol={h.symbol} />}</div>
               <dl>
-                {[["Shares", h.qty], ["Bought at", h.entry.toFixed(2)], ["Now", h.last.toFixed(2)], ["Stop", h.stop ? h.stop.toFixed(2) : "none"], ["Target", h.target ? h.target.toFixed(2) : "none"], ["Gain at target", h.target ? `${rupees(h.qty * (h.target - h.entry))} (${signed(100 * (h.target / h.entry - 1), "%", 1)})` : "none"]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-                <div><dt>Result</dt><dd className={tone(h.pnl)}>{gain(h.pnl)}</dd></div>
-                <div><dt>%</dt><dd className={tone(h.pnl)}>{signed(100 * (h.last / h.entry - 1), "%", 2)}</dd></div>
+                <div><dt>Shares</dt><dd>{h.qty}</dd></div>
+                <div><dt>Bought at</dt><dd>{h.entry.toFixed(2)}</dd></div>
+                <div><dt>Now</dt><dd>{h.last.toFixed(2)}</dd></div>
+                <div><dt>Result</dt><dd className={tone(h.pnl)}>{gain(h.pnl)}<small>{signed(100 * (h.last / h.entry - 1), "%", 2)}</small></dd></div>
+                <div><dt>Invested</dt><dd>{rupees(h.qty * h.entry)}</dd></div>
+                <div><dt>Stop</dt><dd>{h.stop ? h.stop.toFixed(2) : "none"}</dd></div>
+                <div><dt>Target</dt><dd>{h.target ? h.target.toFixed(2) : "none"}</dd></div>
+                <div><dt>At target</dt><dd>{h.target ? <>{gain(h.qty * (h.target - h.entry))}<small>{signed(100 * (h.target / h.entry - 1), "%", 1)}</small></> : "none"}</dd></div>
               </dl>
               <Industry symbol={h.symbol} />
             </div>))}</div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>

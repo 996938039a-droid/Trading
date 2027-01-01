@@ -239,6 +239,8 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
       <div className="chart-key">
         {levels.map((l) => <span key={l.title}><i style={{ background: `var(${l.color})` }} />{title(l.title)} {l.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>)}
         <span><i style={{ background: "var(--orange)" }} />{timed ? "20-candle" : "20-day"} average</span>
+      </div>
+      <div className="chart-picks">
         {(shapes ?? []).map((x) => <button type="button" key={x.name} aria-pressed={focus === x.name} onClick={() => setFocus?.(focus === x.name ? undefined : x.name)}>
           <i style={{ background: x.side === "up" ? "var(--violet)" : "var(--yellow)" }} />{title(x.name)}</button>)}
         {focus && <button type="button" onClick={() => setFocus?.(undefined)}>Show all</button>}

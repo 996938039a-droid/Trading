@@ -476,5 +476,6 @@ The 23 July 2024 Budget date in `config/strategies.yaml` is confirmed by PIB (st
 The owner picked it from a decision card after seeing that it did not pass. It trades like the momentum account: monthly,
 top 15, kept while in the top 30, no market switch, ₹5 lakh. The ranking is made as the study made it, from data up to the
 month's last session and training cases that finished before that year. It takes about 40 minutes, is kept in
-`data/model_ranking.json`, and is made by the weekly job or the first morning run of the month. The board shows the past
+`data/model_ranking.json`, and is normally made by the first morning run of the month, which then takes about 40 minutes
+longer. The weekly job only covers a ranking that run could not make. The board shows the past
 test and says it failed. Judging it on new prices will need many months.

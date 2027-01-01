@@ -392,7 +392,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         if args.command == "weekly":
             alerting = True
             jobs.weekly(store, loaded, now, DATA_DIR, say=say)
-            model_ranking(store, loaded, now, say)          # ready before the next month's first morning
+            model_ranking(store, loaded, now, say)          # in case the month.s first morning run could not make it
             learn.update(store, loaded, now, say=say)
             learn.test_ideas(store, loaded, now, DATA_DIR, say=say)
             return 0

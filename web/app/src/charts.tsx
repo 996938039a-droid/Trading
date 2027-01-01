@@ -186,7 +186,7 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
   const series = useRef<any>(null);
   const timed = typeof bars[0]?.[0] === "number";
   const [bollinger, setBollinger] = useState(() => localStorage.getItem("bollinger") !== "off");
-  const [envelope, setEnvelope] = useState(() => localStorage.getItem("envelope") === "on");
+  const [envelope, setEnvelope] = useState(() => localStorage.getItem("envelope") !== "off");
   const pct = timed ? 1 : 3; // the envelope width the past test used on minute and daily candles
   // the chart is built once; new candles, lines and patterns are fed in without rebuilding, so zoom and scroll stay put
   useEffect(() => {

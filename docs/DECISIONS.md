@@ -500,3 +500,17 @@ the average comes close to flat. The owner left the selling rule and the finer p
   Nifty, the pool and plain momentum. The account trades the first version whatever the test says (owner asked to start).
 - Pass mark: the dashboard's (`daily.judge`), both periods, after costs. Three versions are tried. Delisted companies are
   missing and today's sector names are used for the past, both of which flatter the result.
+
+**Result (2 January 2027): no version passes.** Run once on the rules above, after costs and slippage. A year, 2011-2018 then
+2019-2026: the Nifty +7.4% and +11.1%; the pool (an equal share of every stock) +10.0% and +16.8%.
+
+| Version | 2011-2018 | 2019-2026 | Worst fall | Trades | Won | Luck |
+|---|---|---|---|---|---|---|
+| Half when the speed-up stops, the rest when the average turns flat (traded) | -0.2% | +3.3% | 32% | 1,532 | 38% | 1.000 |
+| Sell everything when the speed-up stops | -2.3% | +2.0% | 40% | 3,079 | 41% | 1.000 |
+| First version, buying even while the average is flat or falling | -0.1% | +6.9% | 31% | 1,662 | 37% | 0.999 |
+| Plain momentum, to compare | +19.4% | +31.4% | 52% | 503 | 54% | 0.009 |
+
+All three trail the Nifty and the pool in both periods. Selling only part when the speed-up stops did better than selling
+everything. Waiting for the average to stop falling before buying did not help. The fake account trades the first version,
+as decided before the test; the third did better here, but choosing it now would be picking by the result.

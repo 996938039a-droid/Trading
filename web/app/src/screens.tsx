@@ -151,10 +151,12 @@ function KeepSwitch({ h }: { h: Any }) {
   const waiting = mine.some((r: Any) => r.status === "waiting");
   const kept = h.term !== "Intraday" && h.day === live?.date && mine.some((r: Any) => r.status === "done" && r.term === "swing");
   if (h.term !== "Intraday" && !kept) return null;
-  const send = () => { say("Sending…"); fakeOrder({ symbol: h.symbol, side: "update", term: kept ? "intraday" : "swing" }).then(() => say(""), (e: Error) => say(e.message)); };
+  const [sent, setSent] = useState<boolean>(); // what `kept` was when you tapped
+  const pending = waiting || sent === kept;       // one tap is one request: wait for it to show
+  const send = () => { say(""); setSent(kept); fakeOrder({ symbol: h.symbol, side: "update", term: kept ? "intraday" : "swing" }).catch((e: Error) => { setSent(undefined); say(e.message); }); };
   return (
-    <p className="keep write"><button type="button" disabled={said === "Sending…" || waiting} onClick={send}>{waiting ? "Switching…" : kept ? "Sell at 3:10 after all" : "Keep overnight"}</button>
-      <span className="muted">{said && said !== "Sending…" ? said : kept ? "Kept: sold only at your stop or target." : "Sells at 3:10 today unless you keep it."}</span></p>
+    <p className="keep write"><button type="button" disabled={pending} onClick={send}>{pending ? "Switching…" : kept ? "Sell at 3:10 after all" : "Keep overnight"}</button>
+      <span className="muted">{said ? said : kept ? "Kept: sold only at your stop or target." : "Sells at 3:10 today unless you keep it."}</span></p>
   );
 }
 

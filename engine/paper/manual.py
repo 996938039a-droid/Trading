@@ -51,10 +51,12 @@ def keep_or_not(store: Store, held: dict) -> list[str]:
         if symbol not in held or not bought:
             store.query("update paper_requests set status = 'cancelled', note = 'not held' where id = ?", key)
             continue
+        changed = term_of(store, symbol) != term
         store.put("paper_terms", [{"id": bought[0][0], "term": term}])
         note = "not sold at 3:10 now" if term != "intraday" else "sold at 3:10 again"
         store.query("update paper_requests set status = 'done', note = ? where id = ?", note, key)
-        done.append(f"{symbol}: {note}.")
+        if changed:                              # a second tap says nothing twice
+            done.append(f"{symbol}: {note}.")
     return done
 
 

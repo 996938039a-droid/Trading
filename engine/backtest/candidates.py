@@ -19,8 +19,8 @@ from engine.features import indicators as ind
 from engine.ingest.candles import IST
 from engine.ingest.store import Store
 from engine.strategies import daily
+from engine.strategies.monthly import ranked, score
 
-YEAR, MONTH = 252, 21
 MONTHLY = {   # how many are held, and how far down the list a holding may slip before it is sold
     "momentum": dict(name="Momentum: strongest over 12 months, checked monthly", hold=15, keep=30, filtered=False),
     "momentum_filtered": dict(name="Momentum, in cash while Nifty is below its 200-day average", hold=15, keep=30, filtered=True),
@@ -29,33 +29,6 @@ MONTHLY = {   # how many are held, and how far down the list a holding may slip 
 }
 DIP = dict(name="Short dip in an uptrend (2-day RSI)", max_open_positions=8, rsi_below=10, out_above_average=5,
            max_stop_pct=8, max_sessions=10)
-
-
-def score(kind: str, close: list, i: int) -> float | None:
-    """Higher is better. Uses candles up to i only."""
-    if i < YEAR:
-        return None
-    year = close[i - YEAR:i + 1]
-    if kind == "near_high":
-        return close[i] / max(year)
-    moves = [b / a - 1 for a, b in zip(year, year[1:])]
-    mean = sum(moves) / len(moves)
-    vol = (sum((m - mean) ** 2 for m in moves) / len(moves)) ** 0.5
-    if not vol:
-        return None
-    if kind == "low_vol":
-        return -vol
-    return (close[i - MONTH] / close[i - YEAR] - 1) / vol      # momentum skips the latest month
-
-
-def ranked(kind: str, market, day) -> list[str]:
-    found = []
-    for symbol in market.strength(day):            # the month's liquid stocks
-        s = market.stocks[symbol]
-        value = score(kind, s.close, s.index[day])
-        if value is not None:
-            found.append((value, symbol))
-    return [symbol for _, symbol in sorted(found, reverse=True)]
 
 
 def rotate(kind: str, rules: dict, market, days: list, config: dict) -> dict:

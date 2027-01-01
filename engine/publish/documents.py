@@ -217,7 +217,8 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
     mine = desks[-1]
     mine["requests"] = requests_shown(store)
     mine["waiting"] = [r for r in mine["requests"] if r["status"] == "waiting"]
-    held = sorted({h["symbol"] for d in desks for h in d["holdings"]})
+    strategy_desks = config["strategies"]["daily"] | config["strategies"]["monthly"]      # they have their own pages
+    held = sorted({h["symbol"] for d in desks if d["desk"] not in strategy_desks for h in d["holdings"]})
     matrix = []
     if len(held) > 1:
         series = [dict((r[0], r[4]) for r in bars(store, s, cutoff, 61)) for s in held]
@@ -371,7 +372,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
     globe = world(store, cutoff)
     strategy_board = board.build(store, config, book, data_dir)
     # the pattern strategies have their own screen, so portfolio and today keep the other accounts
-    book = book | {"desks": [d for d in book["desks"] if d["desk"] not in config["strategies"]["daily"]]}
+    book = book | {"desks": [d for d in book["desks"] if d["desk"] not in config["strategies"]["daily"] | config["strategies"]["monthly"]]}
     documents |= {
         "today": {"as_of": now, "prices_up_to": market.bars[market.benchmark]["date"][-1], "headline": headline,
                   "mood": mood, "inputs": market.shared()["regime_inputs"], "paused": control.paused(),

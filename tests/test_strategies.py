@@ -123,7 +123,7 @@ def test_luck_and_board():
     store = Store()
     book = {"desks": [{"desk": d, "value": 500_000.0, "curve": [], "holdings": []} for d in broker.accounts(CONFIG)]}
     rows = board.build(store, CONFIG, book, __import__("pathlib").Path("/nonexistent"))["rows"]
-    assert len(rows) == 11 and {r["term"] for r in rows} == {"intraday", "swing", "long", "yours"}
+    assert len(rows) == 13 and {r["term"] for r in rows} == {"intraday", "swing", "long", "yours"}
 
 
 def test_intraday_triggers():

@@ -30,6 +30,9 @@ Rules:
 - If the DATA does not have something, say it is not in the data.
 - You cannot predict prices. Say what the data shows and what is uncertain.
 - The past tests in the DATA matter: if a signal lost money when tested, say so when you mention it.
+- Say the time frame of every pattern, candle signal and level: 5-minute, 15-minute, daily or weekly. A 5 or 15-minute
+  signal is not the day's candle. Before calling a level "still to be broken", compare it with the newest price.
+- Asked whether to hold or buy, give the simulation's chances of the stop and the target coming first.
 - An idea with "passes: no" failed the simulator's checks. Say so whenever you name it.
 - A buy order that is waiting, cancelled or skipped is not held, so it is no risk to the money now.
 - Write plain text. No LaTeX, no \\boxed{}.
@@ -257,8 +260,8 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
         ("Chart patterns, daily", part(page.get("shapes"))),
         ("Candle signals, daily", part(page.get("candles"))),
         ("Chart patterns, weekly", part(weekly.get("shapes"))),
-        ("Today's intraday idea and patterns", part({"idea": idea, "shapes": intraday.get("shapes"),
-                                                     "candles": intraday.get("candles"), "date": intraday.get("date"),
+        ("Inside today only (minutes, not daily): intraday idea and patterns", part({"idea": idea, "patterns_5_minute": intraday.get("shapes"),
+                                                     "candle_signals_5_minute": intraday.get("candles"), "date": intraday.get("date"),
                                                      "patterns_15_minute": (intraday.get("m15") or {}).get("shapes"),
                                                      "daily_patterns_with_today": (intraday.get("daily") or {}).get("shapes"),
                                                      "daily_candle_signals_with_today": (intraday.get("daily") or {}).get("candles")})

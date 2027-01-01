@@ -102,6 +102,66 @@ def at_exits(h: dict) -> dict:
     return {f"result_if_{name}_hit_before_charges": round(h["qty"] * (h[name] - h["entry"]), 2) for name in ("target", "stop") if h.get(name)}
 
 
+def seen_then(buy: dict) -> dict:
+    """A buy with the patterns of that moment, without the candles."""
+    daily = buy.get("daily") or {}
+    return {k: v for k, v in buy.items() if k not in ("daily", "minute")} | {
+        "patterns_then": daily.get("shapes"), "candle_signals_then": daily.get("candles"), "values_then": daily.get("values")}
+
+
+def named(page: dict) -> dict | None:
+    """The band figures with their names: three bare numbers in a row say nothing."""
+    found = page.get("band_signals")
+    if not found:
+        return None
+    return {"signals": found.get("signals") or "none, the price is inside both"} | {
+        words: dict(zip(("bottom", "middle", "top"), found[key]))
+        for key, words in (("bollinger", "Bollinger bands"), ("envelope", "envelope lines"))}
+
+
+def elsewhere(docs: Path, symbol: str, skip: set) -> list[dict]:
+    """What the strategy accounts hold in it. The portfolio screen leaves those accounts out."""
+    rows = []
+    for row in (read(docs, "strategies") or {}).get("rows", []):
+        if row.get("key") in skip:
+            continue
+        rows += [{"automatic_account": row.get("name"), "holds": h | at_exits(h)} for h in row.get("holdings") or []
+                 if h.get("symbol") == symbol]
+        rows += [{"automatic_account": row.get("name"), "closed_trade": t} for t in row.get("closed") or []
+                 if t.get("symbol") == symbol][-3:]
+    return rows
+
+
+def company_figures(docs: Path, symbol: str) -> list[dict]:
+    """What was read from the annual reports you uploaded."""
+    return [{k: r.get(k) for k in ("year", "status", "unit", "figures", "ratios", "missing")}
+            for r in (read(docs, "report_reads") or {}).get("reads", []) if r.get("symbol") == symbol]
+
+
+def screen_says(docs: Path, symbol: str) -> dict | None:
+    ideas = read(docs, "ideas") or {}
+    found = {words: next((r for r in ideas.get(key) or [] if r.get("symbol") == symbol), None)
+             for words, key in (("swing_idea", "ideas"), ("long_term_idea", "long_term"), ("screened_out", "rejected"))}
+    return {k: v for k, v in found.items() if v} or None
+
+
+def neighbours(industries: dict, symbol: str) -> list[dict]:
+    """The most traded other companies in the same industry."""
+    stocks = industries.get("stocks") or {}
+    mine = (stocks.get(symbol) or {}).get("industry")
+    found = [{"symbol": s} | {k: v.get(k) for k in ("close", "d1", "m1", "m3", "y1", "off_high", "score")}
+             for s, v in stocks.items() if mine and s != symbol and v.get("industry") == mine]
+    return sorted(found, key=lambda r: -(stocks[r["symbol"]].get("traded_cr") or 0))[:8]
+
+
+def moving_with(pairs: dict, symbol: str) -> dict | None:
+    found = (pairs.get("by_stock") or {}).get(symbol)
+    if not found:
+        return None
+    say = lambda rows: ", ".join(f"{s} (correlation {number(float(v))})" for s, v in rows)
+    return {"moves_together_with": say(found.get("with", [])), "moves_against": say(found.get("against", []))}
+
+
 def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
     """(title, text) in order of importance. None means there is nothing stored to send."""
     docs = data / "publish"
@@ -136,10 +196,11 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
         ("Last close and summary", part(head and head | {"last_close": page["bars"][-1][4] if page.get("bars") else None,
                                                         "close_date": page["bars"][-1][0] if page.get("bars") else None})),
         ("Your own trade, orders, plan and notes", part(mine) or "you have none in this stock"),
-        ("The automatic practice accounts' trades in it, not yours", part(others)),
+        ("The automatic practice accounts' trades in it, not yours",
+         part(others + elsewhere(docs, symbol, {d["desk"] for d in portfolio.get("desks", [])} | {"mine"}))),
         ("Combined signal", part(page.get("verdict"))),
         ("Swing entry, stop and target from the chart", part(page.get("chart_levels"))),
-        ("Bollinger bands and envelope", part(page.get("band_signals"))),
+        ("Bollinger bands and envelope", part(named(page))),
         ("Where it may pause (levels above)", part(page.get("stall"))),
         ("Chart patterns, daily", part(page.get("shapes"))),
         ("Candle signals, daily", part(page.get("candles"))),
@@ -147,15 +208,23 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
         ("Today's intraday idea and patterns", part({"idea": idea, "shapes": intraday.get("shapes"),
                                                      "candles": intraday.get("candles"), "date": intraday.get("date")})
          if idea or intraday else None),
+        ("What today's screens say about it", part(screen_says(docs, symbol))),
+        ("Company figures from annual reports you uploaded", part(company_figures(docs, symbol))),
         ("Score by layer", part(page.get("layers"))),
         ("Plan, facts and simulation", part(plan)),
         ("News stored", lines(page["news"]) if page.get("news") else None),
         ("Headlines not yet checked", lines(watched) if watched else None),
         ("Sector and industry figures", part(sector)),
         ("Sector strength today", part(today.get("sectors"))),
-        ("Stocks that move with or against it", part((pairs.get("by_stock") or {}).get(symbol))),
+        ("Stocks that move with or against it", part(moving_with(pairs, symbol))),
+        ("Other companies in the same industry (d1, m1, m3, y1 are % changes)", part(neighbours(industries, symbol))),
         ("Your past fake trades in it", lines(trades[-15:]) if trades else None),
-        ("What the chart showed when you bought", lines(buys) if buys else None),
+        ("What the chart showed when you bought", lines([seen_then(b) for b in buys]) if buys else None),
+        ("Your trading record so far", part(performance.get("learning"))),
+        ("World markets", part(today.get("world"))),
+        ("Money flows and coming events", part({"flows": (today.get("flows") or [])[-10:], "events": today.get("events")}) if today else None),
+        ("India figures", part((read(docs, "macro") or {}).get("releases"))),
+        ("How fresh each kind of data is", part((read(docs, "health") or {}).get("sources"))),
         ("Daily prices, last 60 sessions", daily_table(page["bars"], 60) if page.get("bars") else None),
         ("Weekly prices, last year", daily_table(weekly["bars"], 52) if weekly.get("bars") else None),
     ]
@@ -185,6 +254,7 @@ def general_sections(data: Path) -> list[tuple[str, str | None]]:
         ("World markets", part(today.get("world"))),
         ("Money flows and events", part({"flows": (today.get("flows") or [])[-20:], "events": today.get("events")}) if today else None),
         ("India figures", part(macro.get("releases"))),
+        ("How fresh each kind of data is", part((read(docs, "health") or {}).get("sources"))),
         ("Headlines not yet checked", lines([i for i in watched if i.get("urgent")][:15] + [i for i in watched if not i.get("urgent")][:15]) if watched else None),
         ("Stored news", lines(macro.get("news", [])[:30]) if macro.get("news") else None),
         ("How the strategies are doing", part(strategies)),           # the longest, so it must not push out the rest

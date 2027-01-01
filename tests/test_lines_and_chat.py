@@ -144,3 +144,16 @@ def test_chat_keeps_your_trade_apart_from_the_automatic_accounts(tmp_path):
 def test_answer_marks_are_dropped_even_in_pieces():
     pieces = [("thinking", "<answer>?"), ("text", "<"), ("text", "answer"), ("text", ">\nUp 5 "), ("text", "< 6. </ans"), ("text", "wer>")]
     assert "".join(p for k, p in chat.untagged(pieces) if k == "text") == "Up 5 < 6. "
+
+
+def test_chat_sends_strategy_holdings_report_figures_and_named_bands(tmp_path):
+    sample(tmp_path)
+    docs = tmp_path / "publish"
+    put(docs, "strategies", {"rows": [{"key": "vcp", "name": "Tight swings", "holdings": [{"symbol": "ABCD", "qty": 2, "entry": 90, "stop": 80, "target": 120}]}]})
+    put(docs, "report_reads", {"reads": [{"symbol": "ABCD", "year": 2026, "status": "read", "ratios": [{"label": "Debt to equity", "value": 0.4}]}]})
+    put(docs, "buys", {"buys": {"ABCD": [{"day": "2026-01-02", "price": 100, "daily": {"shapes": [{"name": "double bottom"}], "candles": [], "bars": [[1]]}}]}})
+    page = json.loads((docs / "stock_ABCD.json").read_text())
+    put(docs, "stock_ABCD", page | {"band_signals": {"bollinger": [95, 100, 105], "envelope": [97, 100, 103], "signals": []}})
+    text = chat.assemble(tmp_path, "ABCD?", None, chat.settings())["data"]
+    for expected in ("Tight swings", "Debt to equity", "double bottom", "bottom: 95; middle: 100; top: 105"):
+        assert expected in text, expected

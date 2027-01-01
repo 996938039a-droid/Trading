@@ -14,6 +14,7 @@ from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.news import flags
 from engine.paper import broker
+from engine.strategies import model
 
 YEAR, MONTH = 252, 21
 
@@ -45,9 +46,9 @@ def ranked(kind: str, market, day) -> list[str]:
     return [symbol for _, symbol in sorted(found, reverse=True)]
 
 
-def decide(rules: dict, market, day, held: dict, avoid=()) -> list[tuple[str, str]]:
+def decide(rules: dict, market, day, held: dict, avoid=(), order=None) -> list[tuple[str, str]]:
     """(symbol, side) for this month, sales first, from candles up to `day`."""
-    order = ranked("momentum", market, day)
+    order = ranked("momentum", market, day) if order is None else order
     if rules["filtered"] and not market.open_for_buys(day):
         order = []
     place = {symbol: n for n, symbol in enumerate(order)}
@@ -113,12 +114,20 @@ def run(store: Store, config: dict, now: datetime, market, days: list, fresh: bo
         store.put("paper_positions", [{"desk": name, "symbol": s} | {k: p[k] for k in broker.POSITION[1:]} for s, p in held.items()])
         store.put("paper_accounts", [{"desk": name} | state])
 
-        month_end = max((d for d in days if (d.year, d.month) < (today.year, today.month)), default=None)
+        month_end = model.latest_month_end(days, today)
         since = utc(datetime.combine(today.replace(day=1), time.min, IST))
         if not fresh or not month_end or store.query("select count(*) from strategy_orders where desk = ? and created_at >= ?",
                                                      name, since)[0][0]:
             continue
-        orders = [(s, side) for s, side in decide(rules, market, month_end, held, flags.flagged(store, config, cutoff)) if side == "sell" or not control.paused()]
+        order = None
+        if rules.get("ranking") == "model":
+            try:
+                order = model.ranking(store, config, now, month_end, say)
+            except Exception as problem:                    # the other accounts and the morning run carry on
+                say(f"  {name}: no ranking, so no orders ({type(problem).__name__}: {problem})")
+            if not order:
+                continue
+        orders = [(s, side) for s, side in decide(rules, market, month_end, held, flags.flagged(store, config, cutoff), order) if side == "sell" or not control.paused()]
         store.put("strategy_orders", [{"desk": name, "symbol": s, "signal_day": month_end, "created_at": cutoff, "side": side,
                                        "close": None, "stop": None, "target": None, "score": len(orders) - n,
                                        "status": "waiting", "note": ""} for n, (s, side) in enumerate(orders)])

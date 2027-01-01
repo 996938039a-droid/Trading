@@ -8,7 +8,7 @@ import { PATTERNS, RECORD } from "./patterns.ts";
 import { Card, Page, Term, Updated, useLoad , useLive } from "./ui.tsx";
 
 type Any = any; // published documents are checked by the engine's tests
-const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (chart levels)", envelope: "Swing (envelope skip)", patient: "Swing (patient rules)" };
+const DESKS: Record<string, string> = { mine: "My fake trades", current: "Swing (chart levels)", envelope: "Swing (envelope skip)", patient: "Swing (patient rules)", model: "Machine learning model" };
 const price = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const stockLink = (s: string) => <a href={`#stock/${encodeURIComponent(s)}`}>{s}</a>;
 

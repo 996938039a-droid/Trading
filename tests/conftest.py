@@ -3,12 +3,14 @@
 import pytest
 
 from engine import control, env
+from engine.strategies import model
 
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(env, "ENV", tmp_path / ".env")
     monkeypatch.setattr(control, "STATE", tmp_path / "state.json")
+    monkeypatch.setattr(model, "CACHE", tmp_path / "model_ranking.json")
     for name in ("SUPABASE_URL", "SUPABASE_SECRET_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
         monkeypatch.delenv(name, raising=False)
 import pytest

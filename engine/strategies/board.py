@@ -20,6 +20,7 @@ SAYS = {
     "mine": "What you asked to fake buy and sell.",
     "momentum": "The 15 stocks that rose most steadily over a year, changed once a month. Did not pass the past test.",
     "momentum_filtered": "The same, but all cash while the Nifty is weak. Did not pass the past test.",
+    "model": "The 15 stocks a machine learning model ranks highest, changed once a month. Did not pass the past test.",
 }
 MOMENTUM = ["Once a month, rank the liquid stocks by the past year's rise (leaving out the latest month) against how much they swing.",
             "Buy the top 15 in equal amounts at the next open. Keep a holding while it stays in the top 30.",
@@ -27,6 +28,10 @@ MOMENTUM = ["Once a month, rank the liquid stocks by the past year's rise (leavi
 RULES = {
     "momentum": MOMENTUM,
     "momentum_filtered": MOMENTUM + ["Sell everything and wait in cash while the Nifty is below its 200-day average (checked monthly)."],
+    "model": ["Once a month, a model trained on past years ranks the liquid stocks, mostly from their price and volume.",
+              "Buy the top 15 in equal amounts at the next open. Keep a holding while it stays in the top 30.",
+              "No stop or target: a stock is sold only when it drops down the list.",
+              "Added on 1 January 2027 to test the model on new prices. Months of trading are needed before this says much."],
     "current": ["Looks at: the 500 most traded stocks.", "Trend: price above its 50-day average, and that above the 200-day.",
                 "Strength: rose more than 70 in 100 stocks over three months.", "Buy when: it breaks its 20-day high on 1.5 times usual volume, or dips to its 20-day average and holds. The total score must be 65 or more.",
                 "Buy: only if the price rises through the chart pattern's breakout or the nearest resistance, within 5 days.",
@@ -58,7 +63,8 @@ RULES = {
     "mine": ["Your own choices. In market hours a fake buy or sell fills at the live price within a minute.",
              "At most 10% of the account in one stock and 8 stocks at once.", "A stop or target you set sells automatically while your computer is running."],
 }
-EARLIER = {"envelope": "Past test: +1.8% a year (2011-2018) and +2.5% (2019-2026), against -10.0% and -3.0% without the skip. Still behind the Nifty.",
+EARLIER = {"model": "Past test: +15.5% a year (2011-2018) and +25.0% (2019-2026), with a 36% fall. Plain momentum did better in both periods.",
+           "envelope": "Past test: +1.8% a year (2011-2018) and +2.5% (2019-2026), against -10.0% and -3.0% without the skip. Still behind the Nifty.",
            "current": "Past test of the chart levels: lost 10% a year (2011-2018) and 3% a year (2019-2026), while Nifty rose 7% and 11%.",
            "patient": "Best of 14 changes tried, but did not beat Nifty 50 on the later years.",
            "orb": "Lost 2.1% over the last 60 days, and 87% over 2015 to 2026."}
@@ -70,8 +76,10 @@ def _past(early: float, late: float, fall: float, trades: int, won: float, faile
                        {"from": 2019, "to": 2026, "per_year": late, "nifty": 11.1, "pool": 16.8}]}
 
 
-# the study of 1 Jan 2027 (engine/backtest/candidates.py), after charges
-STUDIED = {"envelope": _past(1.8, 2.5, 36, 1303, 44, ["did not beat the Nifty in either period", "fell 36% from a peak"]),
+# the studies of 1 Jan 2027 (engine/backtest/candidates.py and ml_full.py), after charges
+STUDIED = {"model": _past(15.5, 25.0, 36, 1387, 58, ["fell 36% from a peak", "its lead over the pool could easily be luck",
+                                                 "made less than plain momentum in both periods"]),
+           "envelope": _past(1.8, 2.5, 36, 1303, 44, ["did not beat the Nifty in either period", "fell 36% from a peak"]),
            "momentum": _past(19.4, 31.4, 52, 503, 54, ["fell 52% from a peak"]),
            "momentum_filtered": _past(13.6, 21.5, 37, 571, 53, ["fell 37% from a peak", "its lead over the pool could easily be luck"])}
 

@@ -24,6 +24,7 @@ from engine.intraday import runner as intraday
 from engine.publish import cloud, server
 from engine.strategies import daily as strategies
 from engine.strategies import levels as chart_levels
+from engine.strategies import model
 from engine import learn
 from engine.paper import broker, manual, morning
 from engine.simulate import calibration, engine as simulator
@@ -208,6 +209,14 @@ def alert_fills(store: Store, config: dict, now: datetime) -> None:
                       f"[{manual.label(store, config, desk, symbol)}] Fake {side} {qty} {symbol} at {price:,.2f} ({desk} desk, {day})", now, say=say)
 
 
+def model_ranking(store, config: dict, now, say=print) -> list[str]:
+    """The machine learning account's ranking for the month that has just ended, made now if not already kept."""
+    days = [r[0] for r in store.query("select distinct date from candles_day where symbol = ? order by date",
+                                      config["universe"]["indices"][0].split(":", 1)[1])]
+    month_end = model.latest_month_end(days, now.astimezone(IST).date())
+    return model.ranking(store, config, now, month_end, say) if month_end else []
+
+
 def main(argv: list[str] | None = None, client: KiteClient | None = None, store: Store | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tr", description="Trading research. It never places orders.")
     parser.add_argument("--version", action="version", version=__version__)
@@ -245,6 +254,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     replay = commands.add_parser("replay", help="run the intraday desk on recorded days")
     replay.add_argument("first", type=date.fromisoformat, metavar="DATE")
     replay.add_argument("last", type=date.fromisoformat, nargs="?", metavar="END_DATE")
+    commands.add_parser("model-ranking", help="rank stocks for the machine learning account (about 40 minutes)")
     commands.add_parser("web", help="open the dashboard on this computer")
     commands.add_parser("pause", help="kill switch: no new fake orders")
     commands.add_parser("resume", help="turn new signals back on")
@@ -382,9 +392,14 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
         if args.command == "weekly":
             alerting = True
             jobs.weekly(store, loaded, now, DATA_DIR, say=say)
+            model_ranking(store, loaded, now, say)          # ready before the next month's first morning
             learn.update(store, loaded, now, say=say)
             learn.test_ideas(store, loaded, now, DATA_DIR, say=say)
             return 0
+        if args.command == "model-ranking":
+            order = model_ranking(store, loaded, now, say)
+            say("Top 15: " + ", ".join(order[:15]) if order else "No ranking could be made.")
+            return 0 if order else 1
         if args.command == "backup":
             jobs.backup(store, DATA_DIR, now, say=say)
             return 0

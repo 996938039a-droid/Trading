@@ -173,11 +173,11 @@ def month_ends(days: list) -> list:
     return [a for a, b in zip(days, days[1:]) if a.month != b.month]
 
 
-def build(data: dict, benchmark: dict, vix: dict, world: dict, sectors: dict, market, config: dict, say=print):
+def build(data: dict, benchmark: dict, vix: dict, world: dict, sectors: dict, market, config: dict, say=print, also=()):
     """(one row per stock and sampled day, factor names, {group: columns})."""
     rules, days = config["strategies"]["ml"], benchmark["date"]
     first = next(i for i, d in enumerate(days) if d >= market.days[0])
-    chosen = sorted(set(days[max(0, first - 750)::rules["every_sessions"]]) | set(month_ends(days)))
+    chosen = sorted(set(days[max(0, first - 750)::rules["every_sessions"]]) | set(month_ends(days)) | set(also))
     chosen = [d for d in chosen if d >= days[max(0, first - 750)]]
     # pools for the years before the first test year, which are only trained on
     earlier = daily.Market(data, benchmark, config, [d for d in days if d >= chosen[0]])

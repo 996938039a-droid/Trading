@@ -78,6 +78,13 @@ monthly:                         # ranked at month end, traded at the next open.
     hold: 15
     keep: 30
     filtered: true               # all cash while Nifty is below its 200-day average
+  model:                         # the fuller machine learning ranking (engine/strategies/model.py). Owner's choice, did not pass
+    term: long
+    name: "Machine learning model, top 15 each month"
+    hold: 15
+    keep: 30
+    filtered: false
+    ranking: model
 intraday:                        # one-minute candles; long only; out by the desk's exit time
   vwap:
     name: "VWAP pullback"

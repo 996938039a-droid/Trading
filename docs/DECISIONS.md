@@ -470,3 +470,11 @@ The chat's thinking step is off (`config/chat.yaml`). One comparison on the same
 against about 18 without (worked out for a fresh start), with no worse an answer. One question is thin evidence.
 
 The 23 July 2024 Budget date in `config/strategies.yaml` is confirmed by PIB (static.pib.gov.in, doc2024723352501.pdf).
+
+## A fake account for the fuller model (1 January 2027, owner's choice)
+
+The owner picked it from a decision card after seeing that it did not pass. It trades like the momentum account: monthly,
+top 15, kept while in the top 30, no market switch, ₹5 lakh. The ranking is made as the study made it, from data up to the
+month's last session and training cases that finished before that year. It takes about 40 minutes, is kept in
+`data/model_ranking.json`, and is made by the weekly job or the first morning run of the month. The board shows the past
+test and says it failed. Judging it on new prices will need many months.

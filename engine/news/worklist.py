@@ -40,6 +40,11 @@ def build(store: Store, config: dict, now: datetime) -> dict:
     macro = {name: [str(r[0]) for r in store.query(
         "select distinct period from macro_releases where indicator = ? order by period desc limit 3", name)]
         for name in settings["ranges"]["macro"]}
+    # your own holdings and waiting buys come first and get the full search, like the shortlist
+    mine = [r[0] for r in store.query(
+        "select symbol from paper_positions where desk = ? union select symbol from paper_requests "
+        "where status = 'waiting' and side = 'buy' order by 1", config["paper"]["my_desk"])]
+    shortlist = list(dict.fromkeys([*mine, *shortlist]))
     checks = due(store, config, shortlist, now)
     others = [r[0] for r in store.query(
         "select symbol from paper_positions union select symbol from strategy_orders where status = 'waiting' and side = 'buy' "
@@ -50,11 +55,18 @@ def build(store: Store, config: dict, now: datetime) -> dict:
         "today": str(today),
         "companies": list(checks),
         "checks_due": checks,
+        "deep": [s for s, kinds in checks.items() if "news" in kinds][:settings["deep_companies_per_run"]],
         "names": dict(store.query("select symbol, name from companies")),
         "need_company_figures": [s for s in shortlist if s not in have_figures][:settings["company_figures_per_run"]],
         "need_shareholding": [s for s in checks if s not in have_holding],
         "flow_days_already_held": flow_days,
         "macro_periods_already_held": macro,
         "news_days": settings["news_days"],
+        "already_held": {s: urls for s in checks if (urls := [r[0] for r in store.query(
+            "select url from news_items where symbol = ? and published_at >= ? order by published_at desc limit 20",
+            s, utc(now - timedelta(days=settings["news_days"])))])},
+        "your_stocks": mine,
+        "sectors": sorted({r[0] for s in mine for r in store.query(
+            "select arg_max(sector, published_at) from sectors where symbol = ?", s) if r[0]}),
         "never_fetch": config["search_terms"]["never_fetch"],
     }

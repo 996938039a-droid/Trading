@@ -10,6 +10,10 @@ morning:  # trading days, before the market opens
   - "rupee opening {date}"
   - "India stock market news today {date}"
 
+per_sector:       # for the sectors of the owner's own holdings
+  - "{sector} sector India stocks news {date}"
+  - "{sector} India government policy OR regulation {month}"
+
 daily_market:
   - "FII DII net buy sell {date}"
   - "India VIX close {date}"
@@ -21,6 +25,11 @@ per_shortlisted_company:
   news:
     - "{company} news {month}"
     - "{company} results date board meeting {month}"
+    - "{company} BSE corporate announcement {month}"
+    - "{company} quarterly results profit revenue {month}"
+    - "{company} order win OR contract OR expansion OR acquisition {month}"
+    - "{company} block deal OR stake sale OR fund raising {month}"
+    - "{company} rating OR target price brokerage {month}"
   red_flags:  # a hit blocks the idea until checked; no hit does not prove the company is clean
     - "{company} auditor resignation OR forensic audit OR fraud"
     - "{company} default OR insolvency OR rating downgrade"

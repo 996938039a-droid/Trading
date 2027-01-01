@@ -514,3 +514,9 @@ the average comes close to flat. The owner left the selling rule and the finer p
 All three trail the Nifty and the pool in both periods. Selling only part when the speed-up stops did better than selling
 everything. Waiting for the average to stop falling before buying did not help. The fake account trades the first version,
 as decided before the test; the third did better here, but choosing it now would be picking by the result.
+
+## Average lengths 2 to 10 days for the speeding-up strategy (2 January 2027, owner's request). Written before the run
+
+Only the length of the average changes (other rules as above, first version). All nine and the 20-day are
+shown. The length is picked by the yearly return in 2011-2018 and then judged on 2019-2026. Nine more tries raise the
+chance of a lucky result. The account keeps 20 days unless the owner asks to change it.

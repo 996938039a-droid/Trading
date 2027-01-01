@@ -39,9 +39,10 @@ def figures(s, rules: dict) -> dict:
 
 def lines_for(market, symbol: str, rules: dict) -> dict:
     cache = market.__dict__.setdefault("_curve", {})
-    if symbol not in cache:
-        cache[symbol] = figures(market.stocks[symbol], rules)
-    return cache[symbol]
+    key = (symbol, *(rules[k] for k in ("average", "slope_over", "change_over", "smooth", "rising_average")))
+    if key not in cache:                  # versions with other lengths must not share lines
+        cache[key] = figures(market.stocks[symbol], rules)
+    return cache[key]
 
 
 def entry(s, f: dict, i: int, rules: dict) -> dict | None:

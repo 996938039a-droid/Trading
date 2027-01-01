@@ -90,3 +90,10 @@ def test_a_sector_is_never_more_than_a_quarter():
     curve.advance(cash, held, [order(s) for s in "ABCD"], date(2026, 1, 2), lambda s: (100, 101, 99, 100),
                   dict.fromkeys("ABCD", "Auto"), RULES, CONFIG)
     assert sum(p["qty"] * p["entry"] for p in held.values()) <= 0.2501 * cash and len(held) == 3
+
+
+def test_other_lengths_do_not_share_lines():
+    closes, days = path(), sessions(len(path()))
+    market = Market({"UP": bars(closes, days)}, bars([1000 * 1.001 ** n for n in range(len(days))], days), CONFIG, days[200:])
+    short = curve.lines_for(market, "UP", RULES | {"average": 2})
+    assert curve.lines_for(market, "UP", RULES)["average"] != short["average"]

@@ -12,6 +12,7 @@ from engine import control
 from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.news import flags
 from engine.paper import broker
 
 YEAR, MONTH = 252, 21
@@ -44,7 +45,7 @@ def ranked(kind: str, market, day) -> list[str]:
     return [symbol for _, symbol in sorted(found, reverse=True)]
 
 
-def decide(rules: dict, market, day, held: dict) -> list[tuple[str, str]]:
+def decide(rules: dict, market, day, held: dict, avoid=()) -> list[tuple[str, str]]:
     """(symbol, side) for this month, sales first, from candles up to `day`."""
     order = ranked("momentum", market, day)
     if rules["filtered"] and not market.open_for_buys(day):
@@ -52,7 +53,7 @@ def decide(rules: dict, market, day, held: dict) -> list[tuple[str, str]]:
     place = {symbol: n for n, symbol in enumerate(order)}
     sells = [s for s in held if place.get(s, rules["keep"]) >= rules["keep"]]
     room = rules["hold"] - (len(held) - len(sells))
-    buys = [s for s in order[:rules["keep"]] if s not in held][:max(0, room)]
+    buys = [s for s in order[:rules["keep"]] if s not in held and s not in avoid][:max(0, room)]
     return [(s, "sell") for s in sells] + [(s, "buy") for s in buys]
 
 
@@ -69,9 +70,12 @@ def run(store: Store, config: dict, now: datetime, market, days: list, fresh: bo
                                   "and created_at < ? order by side desc, score desc", name,
                                   utc(datetime.combine(day, opens, IST)))
             equity = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
+            bad = flags.flagged(store, config, utc(datetime.combine(day, opens, IST)))
             for symbol, signal_day, side in waiting:
                 found, note = broker.bar(store, symbol, day, cutoff), ""
-                if side == "sell" and symbol in held and found:
+                if side == "buy" and symbol in bad:
+                    note = f"red flag: {bad[symbol]}"
+                elif side == "sell" and symbol in held and found:
                     p, price = held.pop(symbol), found[0] * (1 - slip)
                     fee = delivery(p["qty"] * price, "sell", costs)["total"]
                     state["cash"] += p["qty"] * price - fee
@@ -114,7 +118,7 @@ def run(store: Store, config: dict, now: datetime, market, days: list, fresh: bo
         if not fresh or not month_end or store.query("select count(*) from strategy_orders where desk = ? and created_at >= ?",
                                                      name, since)[0][0]:
             continue
-        orders = [(s, side) for s, side in decide(rules, market, month_end, held) if side == "sell" or not control.paused()]
+        orders = [(s, side) for s, side in decide(rules, market, month_end, held, flags.flagged(store, config, cutoff)) if side == "sell" or not control.paused()]
         store.put("strategy_orders", [{"desk": name, "symbol": s, "signal_day": month_end, "created_at": cutoff, "side": side,
                                        "close": None, "stop": None, "target": None, "score": len(orders) - n,
                                        "status": "waiting", "note": ""} for n, (s, side) in enumerate(orders)])

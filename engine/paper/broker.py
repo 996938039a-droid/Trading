@@ -11,6 +11,7 @@ from engine import control
 from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.news import flags
 from engine.screeners import screen
 from engine.strategies import levels
 
@@ -108,6 +109,10 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
                 risk *= config["rules"]["regime"]["effects"]["down"]["risk_multiplier"]
             chart = store.query("select entry, stop, target from paper_levels where desk = ? and symbol = ? "
                                 "and signal_day = ?", desk, symbol, signal_day)
+            bad = flags.flagged(store, config, utc(datetime.combine(day, opens_at, IST)))
+            if symbol in bad and created < utc(datetime.combine(day, opens_at, IST)):
+                finish("cancelled", f"red flag: {bad[symbol]}")
+                continue
             if chart:
                 if created >= utc(datetime.combine(day, opens_at, IST)):
                     continue

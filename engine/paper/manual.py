@@ -10,7 +10,7 @@ from pathlib import Path
 
 from engine import control
 from engine.backtest import simulate
-from engine.backtest.costs import delivery
+from engine.backtest.costs import delivery, intraday as intraday_costs
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 
@@ -56,6 +56,32 @@ def keep_or_not(store: Store, held: dict) -> list[str]:
         store.query("update paper_requests set status = 'done', note = ? where id = ?", note, key)
         done.append(f"{symbol}: {note}.")
     return done
+
+
+def charge_kind(bought: date, sold: date):
+    """Bought and sold the same day is an intraday trade to the broker, whatever it was called. Else delivery."""
+    return intraday_costs if bought == sold else delivery
+
+
+def restate_charges(store: Store, config: dict) -> int:
+    """Correct finished same-day trades that were charged at delivery rates, and the cash they took."""
+    desk, costs, changed = config["paper"]["my_desk"], config["costs"], 0
+    for symbol, day, qty, entry, price in store.query("select symbol, entry_day, qty, entry, exit from paper_trades "
+                                                      "where desk = ? and entry_day = exit_day", desk):
+        old = dict(store.query("select side, charges from paper_fills where desk = ? and symbol = ? and date = ?", desk, symbol, day))
+        new = {"buy": intraday_costs(qty * entry, "buy", costs)["total"], "sell": intraday_costs(qty * price, "sell", costs)["total"]}
+        if set(old) != set(new) or all(abs(old[s] - new[s]) < 0.005 for s in new):
+            continue
+        back = sum(old.values()) - sum(new.values())
+        for side, fee in new.items():
+            store.query("update paper_fills set charges = ? where desk = ? and symbol = ? and date = ? and side = ?",
+                        fee, desk, symbol, day, side)
+        store.query("update paper_trades set pnl = pnl + ? where desk = ? and symbol = ? and entry_day = ? and exit_day = ?",
+                    back, desk, symbol, day, day)
+        store.query("update paper_accounts set cash = cash + ? where desk = ?", back, desk)
+        store.query("update paper_equity set value = value + ? where desk = ? and date >= ?", back, desk, day)
+        changed += 1
+    return changed
 
 
 def term_of(store: Store, symbol: str) -> str | None:
@@ -109,6 +135,7 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
     swing = config["rules"]["desks"]["swing"]
     opens = time.fromisoformat(config["paper"]["market_opens_at"])
     slip = config["backtest"]["slippage_pct"] / 100
+    restate_charges(store, config)
     state, held = broker.account(store, desk, config), broker.positions(store, desk)
     keep_or_not(store, held)
     for symbol, p in held.items():
@@ -126,9 +153,13 @@ def settle(store: Store, config: dict, now: datetime, say=print) -> None:
     def sell(symbol, day, price, why):
         p = held.pop(symbol)
         price *= 1 - slip
-        fee = delivery(p["qty"] * price, "sell", costs)["total"]
-        state["cash"] += p["qty"] * price - fee
-        pnl = p["qty"] * (price - p["entry"]) - fee - p["charges"]
+        kind = charge_kind(p["day"], day)
+        fee = kind(p["qty"] * price, "sell", costs)["total"]
+        bought = kind(p["qty"] * p["entry"], "buy", costs)["total"]    # the buy's rate is known only now
+        state["cash"] += p["qty"] * price - fee + p["charges"] - bought
+        pnl = p["qty"] * (price - p["entry"]) - fee - bought
+        store.query("update paper_fills set charges = ? where desk = ? and symbol = ? and date = ? and side = 'buy'",
+                    bought, desk, symbol, p["day"])
         store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": day, "side": "sell", "qty": p["qty"],
                                    "price": price, "charges": fee}])
         store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": day,
@@ -227,6 +258,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
     slip = config["backtest"]["slippage_pct"] / 100
     today = now.astimezone(IST).date()
     opened = utc(datetime.combine(today, time.fromisoformat(config["paper"]["market_opens_at"]), IST))
+    restate_charges(store, config)
     state, held = broker.account(store, desk, config), broker.positions(store, desk)
     state["started"] = state["started"] or today
     state["last_day"] = state["last_day"] or broker.previous_session(today, set(config["data"]["holidays"]))
@@ -245,9 +277,13 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
     def sell(symbol, price, why):
         p = held.pop(symbol)
         price *= 1 - slip
-        fee = delivery(p["qty"] * price, "sell", costs)["total"]
-        state["cash"] += p["qty"] * price - fee
-        pnl = p["qty"] * (price - p["entry"]) - fee - p["charges"]
+        kind = charge_kind(p["day"], today)
+        fee = kind(p["qty"] * price, "sell", costs)["total"]
+        bought = kind(p["qty"] * p["entry"], "buy", costs)["total"]    # the buy's rate is known only now
+        state["cash"] += p["qty"] * price - fee + p["charges"] - bought
+        pnl = p["qty"] * (price - p["entry"]) - fee - bought
+        store.query("update paper_fills set charges = ? where desk = ? and symbol = ? and date = ? and side = 'buy'",
+                    bought, desk, symbol, p["day"])
         store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": today, "side": "sell", "qty": p["qty"],
                                    "price": price, "charges": fee}])
         store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": today,
@@ -326,7 +362,7 @@ def tick(store: Store, config: dict, quotes: dict, now: datetime, say=print) -> 
             continue
         price = q["last"] * (1 + slip)
         value = (qty or 0) * price
-        fee = delivery(value, "buy", costs)["total"] if value else 0
+        fee = (intraday_costs if intraday else delivery)(value, "buy", costs)["total"] if value else 0
         close = store.query("select date, close from candles_day where symbol = ? and date < ? order by date desc limit 1",
                             symbol, today)
         traded = store.query("select count(*) from paper_fills where desk = ? and symbol = ? and date = ?",

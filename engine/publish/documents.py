@@ -15,6 +15,7 @@ from engine.strategies import board, candles, levels, shapes
 from engine.alerts import push
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.news import flags
 from engine.features import pairs
 from engine.news import reading, reports
 from engine.paper import broker, manual, snapshots
@@ -385,7 +386,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
         "industries": {"as_of": now, "stocks": industry_list(store, cutoff, {r.symbol: r.total for r in results})},
         "strategies": strategy_board,
         # every stock that can be fake bought: its last close and name
-        "symbols": {"rows": stock_list(store, cutoff)},
+        "symbols": {"rows": stock_list(store, cutoff), "flags": flags.flagged(store, config, cutoff)},
         "performance": performance(store, data_dir),
         "macro": {"releases": records(store, "select indicator, period, arg_max(value, published_at) from macro_releases "
                                       "where published_at <= ? group by indicator, period order by indicator, period",

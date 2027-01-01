@@ -57,6 +57,8 @@ const STOCK_PCT = 10, SECTOR_PCT = 25; // the limits in config/rules.yaml
 function useWarnings(symbol: string, cost: number): string[] {
   const account = useMine();
   const stocks = useIndustries();
+  const [flags, setFlags] = useState<Record<string, string>>({});
+  useEffect(() => { doc<Any>("symbols").then((d) => setFlags(d.flags ?? {}), () => {}); }, []);
   if (!cost) return [];
   // what this stock and its sector come to if this and your other waiting auto-buys all fill
   const waiting = account.requests.filter((r: Any) => r.side === "buy" && r.status === "waiting" && r.entry && r.symbol !== symbol);
@@ -65,8 +67,8 @@ function useWarnings(symbol: string, cost: number): string[] {
     .reduce((sum, [x, v]) => sum + (stocks[x as string]?.sector === sector ? (v as number) : 0), cost) : 0;
   const queued = waiting.reduce((sum: number, r: Any) => sum + r.qty * r.entry, 0);
   const stockPct = (100 * cost) / account.value, sectorPct = (100 * inSector) / account.value;
-  const out: string[] = [];
-  if (cost > account.cash) return [`Not enough fake cash: you have ${rupees(account.cash)} free, so this would not be bought. Lower the number of shares.`];
+  const out: string[] = flags[symbol] ? [`Red flag on record: ${flags[symbol]}. The automatic accounts do not buy it; your own buy still goes through.`] : [];
+  if (cost > account.cash) return [...out, `Not enough fake cash: you have ${rupees(account.cash)} free, so this would not be bought. Lower the number of shares.`];
   if (stockPct > STOCK_PCT + 0.05) out.push(`This puts ${stockPct.toFixed(0)}% of your account in one stock (guide: ${STOCK_PCT}%). It is still bought.`);
   if (sectorPct > SECTOR_PCT + 0.05) out.push(`This takes ${sector} to ${sectorPct.toFixed(0)}% of your account (guide: ${SECTOR_PCT}%). It is still bought.`);
   if (queued && cost + queued > account.cash) out.push("Your waiting auto-buys and this one need more than your free cash. Whichever fills last is not bought.");

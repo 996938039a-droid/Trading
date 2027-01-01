@@ -274,3 +274,28 @@ def test_keeping_an_intraday_buy_stops_the_sale_at_the_end_of_the_day():
     manual.tick(store, CONFIG, {"A": quote(106.0)}, late.replace(minute=12), **quiet)
     manual.tick(store, CONFIG, {"A": quote(106.0)}, late.replace(minute=13), **quiet)
     assert "A" not in broker.positions(store, "mine")
+
+
+def test_a_same_day_round_trip_is_charged_at_intraday_rates_and_old_ones_are_corrected():
+    from engine.backtest.costs import delivery, intraday
+
+    store = Store()
+    market(store)
+    manual.add(store, [request("1", "buy", at(D2, 10), 100, term="intraday")])
+    manual.tick(store, CONFIG, {"A": quote(104.0)}, at(D2, 11), **quiet)
+    manual.tick(store, CONFIG, {"A": quote(106.0)}, at(D2, 15).replace(minute=11), **quiet)
+    fees = dict(store.query("select side, charges from paper_fills where desk = 'mine'"))
+    qty, entry, out, pnl = store.query("select qty, entry, exit, pnl from paper_trades where desk = 'mine'")[0]
+    assert fees["buy"] == intraday(qty * entry, "buy", CONFIG["costs"])["total"]
+    assert abs(pnl - (qty * (out - entry) - sum(fees.values()))) < 0.01
+    cash = broker.account(store, "mine", CONFIG)["cash"]
+    assert abs(cash - (broker.account(Store(), "mine", CONFIG)["cash"] + pnl)) < 0.01
+    # as an older version recorded it
+    old = {s: delivery(qty * p, s, CONFIG["costs"])["total"] for s, p in (("buy", entry), ("sell", out))}
+    extra = sum(old.values()) - sum(fees.values())
+    for side, fee in old.items():
+        store.query("update paper_fills set charges = ? where side = ?", fee, side)
+    store.query("update paper_trades set pnl = pnl - ?", extra)
+    store.query("update paper_accounts set cash = cash - ?", extra)
+    assert manual.restate_charges(store, CONFIG) == 1 and manual.restate_charges(store, CONFIG) == 0
+    assert abs(broker.account(store, "mine", CONFIG)["cash"] - cash) < 0.01

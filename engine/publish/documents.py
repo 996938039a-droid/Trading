@@ -11,7 +11,8 @@ import pandas as pd
 
 from engine import control
 
-from engine.strategies import board, candles, levels, shapes
+from engine.strategies import board, candles, levels, shapes, verdict
+from engine.screeners.screen import vetoes
 from engine.alerts import push
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
@@ -165,6 +166,23 @@ def weekly_view(store: Store, config: dict, symbol: str, cutoff) -> dict:
     return {"bars": [[str(r[0]), *r[1:]] for r in rows[-c["lookback_candles"]:]], "shapes": found}
 
 
+def combined(store: Store, config: dict, market, result, cutoff) -> dict | None:
+    """One signal for the stock page, as of the last finished session. It changes no trade."""
+    rows = bars(store, result.symbol, cutoff, 650)
+    if len(rows) < 60:
+        return None
+    index = config["universe"]["indices"][0].split(":", 1)[1]
+    nifty = [r[4] for r in bars(store, index, cutoff, 300)]
+    today = cutoff.replace(tzinfo=timezone.utc).astimezone(IST).date()
+    points = verdict.read(rows, today, nifty, config)
+    news = (result.layers.get("news") or {}).get("score")
+    weight = config["strategies"]["verdict"]["points"]["news"]
+    if news is not None and (news >= 60 or news <= 40):
+        points.append((weight, "Recent news is good") if news >= 60 else (-weight, "Recent news is bad"))
+    veto, unchecked = vetoes(market, result.symbol, "swing")
+    return verdict.call(points, veto, config) | {"as_of_day": str(rows[-1][0]), "unchecked": unchecked}
+
+
 def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     """Everything about one stock: chart, plan, reasons, layers, simulation and news."""
     mood = market.shared()["regime"]
@@ -180,6 +198,7 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
     out["shapes"] = chart_shapes(store, config, result.symbol, cutoff)
     out["candles"] = chart_candles(store, config, result.symbol, cutoff)
     out["weekly"] = weekly_view(store, config, result.symbol, cutoff)
+    out["verdict"] = combined(store, config, market, result, cutoff)
     name = store.query("select name from companies where symbol = ?", result.symbol)
     out["name"] = name[0][0] if name else result.symbol
     if result.plan and mood and result.facts.get("atr"):

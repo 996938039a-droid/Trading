@@ -726,6 +726,33 @@ function Buys({ symbol }: { symbol: string }) {
   return <Card wide title="When you bought: what the chart showed then">{buys.map((b) => <BuyThen key={b.day} buy={b} />)}</Card>;
 }
 
+/** The combined signal. What it says depends on whether you hold the stock. */
+function Verdict({ s }: { s: Any }) {
+  const v = s.verdict;
+  const { holdings } = useMine();
+  const { live } = useLive();
+  if (!v) return null;
+  const held = holdings.find((h: Any) => h.symbol === s.symbol);
+  const entry = s.chart_levels?.entry, now = live?.prices[s.symbol]?.last;
+  const word: string = held ? v.held : v.new;
+  const line = word === "exit" ? "The signals have turned against it. Consider selling."
+    : word === "hold" ? "Nothing strong enough against it to sell. Your stop still protects you."
+    : word === "avoid" ? "Do not buy."
+    : word === "buy" ? (entry && (now == null || now < entry) ? `Enough points to buy, but only if it rises to ${price(entry)}.` : "Enough points to buy.")
+    : `Not enough in its favour yet: ${v.score} points, ${v.buy_at_least} needed.`;
+  return (
+    <Card wide title="Combined signal">
+      <p><span className={`verdict ${word}`}>{word.toUpperCase()}</span> <span className="muted">{held ? "you hold it" : "you do not hold it"}</span></p>
+      <p><b>{line}</b></p>
+      {!!v.veto.length && <p className="down">Red flag: {v.veto.join(", ")}</p>}
+      {!!v.for.length && <><p className="muted">In favour</p><ul>{v.for.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
+      {!!v.against.length && <><p className="muted">Against</p><ul>{v.against.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
+      {!!v.unchecked.length && <p className="muted">Not checked yet: {v.unchecked.join(", ")}.</p>}
+      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. It is not yet tested on past prices and changes no automatic trade.</p>
+    </Card>
+  );
+}
+
 function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: number) => void }) {
   const { data: saved } = useLoad(plans, "plans");
   const { live, fresh } = useLive();
@@ -760,6 +787,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
       <p><Industry symbol={s.symbol} /></p>
       <p className="muted">{s.name} · score {s.score?.toFixed(0) ?? "none"}, {s.missing?.toFixed(0)}% of it missing · fake money</p>
       <div className="grid">
+        <Verdict s={s} />
         <Card wide title={chart ? `Swing (days to weeks): ${frame} candles` : "Price"}>
           {s.weekly && <div className="tabs"><button className={!week ? "on" : ""} onClick={() => { setFrame("daily"); setFocus(undefined); }}>Daily</button><button className={week ? "on" : ""} onClick={() => { setFrame("weekly"); setFocus(undefined); }}>Weekly, about 2 years</button></div>}
           {!week && <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>}

@@ -270,7 +270,7 @@ export function Macro() {
           ))}
           <Card title="News" wide>
             {m.news.length ? m.news.map((n: Any, i: number) => (
-              <p key={i} className="news"><span className="muted">{n.date.slice(0, 10)}</span> {stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]} · <a href={n.url} rel="noreferrer noopener" target="_blank">{n.title}</a></p>
+              <p key={i} className="news"><span className="muted">{n.date.slice(0, 10)}</span> {n.symbol === "MARKET" ? <b>Market</b> : stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]} · <a href={n.url} rel="noreferrer noopener" target="_blank">{n.title}</a></p>
             )) : <p className="muted">No news stored.</p>}
           </Card>
         </div>

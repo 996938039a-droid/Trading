@@ -119,7 +119,7 @@ def convert(record: dict, config: dict, symbols: set, now: datetime) -> tuple[st
         raise Refused(f"unknown kind {kind}")
     if kind in ("news", "event", "check", "shareholding", "fundamentals"):
         symbol = str(need(record, "symbol")[0]).upper()
-        if symbol not in symbols:
+        if symbol not in symbols and not (kind == "news" and symbol == "MARKET"):   # news about no one company
             raise Refused(f"unknown symbol {symbol}")
     if kind == "check":
         what = need(record, "what")[0]

@@ -14,7 +14,7 @@ from engine.ingest import candles, instruments
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.intraday import runner
-from engine.news import reading
+from engine.news import inbox, reading
 from engine.kite import KiteError
 from engine.paper import broker, manual, morning
 from engine.publish import cloud, documents
@@ -140,6 +140,16 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
         say(f"  today's candles for {', '.join(wanted)} failed: {error}")
 
 
+def news_page(store: Store, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
+    """Put newly saved news on the Macro and news screen without rebuilding everything."""
+    try:
+        page = json.loads((data_dir / "publish" / "macro.json").read_text(encoding="utf-8"))
+        page |= {"news": documents.latest_news(store, utc(now)), "as_of": now.astimezone(IST).isoformat()}
+        publish(page, data_dir, request, name="macro")
+    except (cloud.CloudError, OSError, ValueError) as error:
+        say(f"  news page not updated: {error}")
+
+
 def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> bool:
     """One round. False if the market is shut or prices could not be read."""
     if not market_open(config, now):
@@ -159,6 +169,8 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
     except (cloud.CloudError, OSError) as error:
         say(f"  live prices not sent online: {error}")
     read = reading.apply(store, config, now, say=say)      # reports read while this was running
+    if inbox.serve(store, config, data_dir, now, say=say):
+        news_page(store, data_dir, now, say=say, request=request)
     chart_pages(store, config, data_dir, now, say=say, request=request, also=read)
     today_pages(store, client, config, data_dir, now, say=say, request=request)
     return True

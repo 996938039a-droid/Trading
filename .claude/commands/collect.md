@@ -24,6 +24,11 @@ and take the next batch from the companies it lists as still to check, until it 
 look for new FII and DII flows and economic releases. A company figure you cannot find is not a reason to go on searching: note why and move on. Stop early only if
 something makes searching impossible (for example a usage limit), and then say what is left and why.
 
+**General market news.** Every run, search the `morning` and `daily_market` wording for news that moves the whole
+market (not one company), open the pages, and write up to 8 `news` lines with `"symbol": "MARKET"` for items from
+the last two days. Do this first, and load it. If live prices are running, `plan` and `load` are done by that
+program and can take a couple of minutes: wait for them, and do not stop any program.
+
 **Annual reports** are not part of this run: `tr reports read` reads each uploaded PDF and checks its figures.
 
 Order of work, most useful first: economic releases, FII and DII flows, then for each company

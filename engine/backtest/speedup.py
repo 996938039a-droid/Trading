@@ -50,6 +50,7 @@ def lengths(store: Store, config: dict, now: datetime, say=print) -> list[str]:
     rows = {}
     for n in [*LENGTHS, rules["average"]]:
         say(f"Testing a {n}-day average")
+        market.__dict__.pop("_curve", None)          # each length's lines take about 1 GB on real data
         rows[n] = daily.judge(curve.backtest(rules | {"average": n}, market, days, sectors, config), pool, benchmark, config)
         say("  " + daily.describe(rows[n]))
     picked = max(LENGTHS, key=lambda n: rows[n]["halves"][0]["per_year"])

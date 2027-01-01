@@ -167,3 +167,6 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .actions > .auto { flex:1 0 100%; display:flex; flex-direction:column; gap:8px; align-items:flex-start; } .auto > p { margin:0; text-align:left; } .auto > button { align-self:stretch; }
 .auto > label { display:flex; flex-direction:row; align-items:center; gap:10px; margin:0; } .auto input { width:7em; margin:0; }
 @media (min-width:760px) { .card.wide > .actions > .auto, .card.full > .actions > .auto { flex:1 0 100%; } .card.wide .auto > button, .card.full .auto > button { align-self:flex-start; min-width:240px; } }
+.chart-key { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin:8px 0 12px; font-size:.8rem; color:var(--muted); }
+.chart-key span { display:flex; align-items:center; gap:5px; } .chart-key i { display:inline-block; width:14px; height:3px; border-radius:2px; flex:none; }
+.chart-key button { display:flex; align-items:center; gap:5px; width:auto; margin:0; padding:5px 10px; font-size:.8rem; font-weight:600; color:var(--ink); background:transparent; border:1px solid var(--grid); border-radius:99px; box-shadow:none; } .chart-key button[aria-pressed="true"] { border-color:var(--violet); background:color-mix(in srgb, var(--violet) 22%, transparent); }

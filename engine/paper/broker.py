@@ -302,3 +302,8 @@ def summary(store: Store, config: dict, mood, latest) -> list[str]:
         for symbol, p in held.items():
             lines.append(f"    {symbol}: {p['qty']} bought at {p['entry']:,.2f}, now {p['last']:,.2f}, stop {p['stop']:,.2f}")
     return lines
+
+
+def charges_paid(store: Store, desk: str) -> float:
+    """Every charge this account has paid, on buys and on sells."""
+    return store.query("select coalesce(sum(charges), 0) from paper_fills where desk = ?", desk)[0][0]

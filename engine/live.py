@@ -64,7 +64,7 @@ def document(store: Store, config: dict, prices: dict, now: datetime) -> dict:
     state, held = broker.account(store, desk, config), broker.positions(store, desk)
     requests = documents.requests_shown(store)
     return {"as_of": now.astimezone(IST).isoformat(), "date": str(now.astimezone(IST).date()), "prices": prices,
-            "mine": {"cash": state["cash"], "value": state["cash"] + sum(p["qty"] * p["last"] for p in held.values()),
+            "mine": {"cash": state["cash"], "charges": broker.charges_paid(store, desk), "value": state["cash"] + sum(p["qty"] * p["last"] for p in held.values()),
                      "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
                                    "target": p["target"] if math.isfinite(p["target"]) else None, "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"]),
                                    "term": manual.label(store, config, desk, s)} for s, p in held.items()],

@@ -204,7 +204,7 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
             key = sector_of.get(symbol, "unknown")
             by_sector[key] = by_sector.get(key, 0) + p["qty"] * p["last"]
         desks.append({
-            "desk": desk, "value": total, "start": start, "cash": state["cash"], "halted": bool(state["halted_on"]),
+            "desk": desk, "value": total, "start": start, "cash": state["cash"], "charges": broker.charges_paid(store, desk), "halted": bool(state["halted_on"]),
             "curve": [{"date": d, "value": v, "nifty": start * nifty[d] / base if base and d in nifty else None}
                       for d, v in curve],
             "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
@@ -375,7 +375,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
     documents |= {
         "today": {"as_of": now, "prices_up_to": market.bars[market.benchmark]["date"][-1], "headline": headline,
                   "mood": mood, "inputs": market.shared()["regime_inputs"], "paused": control.paused(),
-                  "desks": [{"desk": d["desk"], "value": d["value"], "start": d["start"], "holdings": len(d["holdings"]),
+                  "desks": [{"desk": d["desk"], "value": d["value"], "start": d["start"], "charges": d["charges"], "holdings": len(d["holdings"]),
                              "waiting": len(d["waiting"]), "halted": d["halted"]} for d in book["desks"]],
                   "near_stop": [h for d in book["desks"] for h in d["holdings"] if h["last"] <= h["stop"] * 1.02],
                   "events": events, "flows": flows, "world": globe, "sectors": quadrant},

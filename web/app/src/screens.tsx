@@ -29,6 +29,7 @@ function Earnings() {
     return q && from ? a + h.qty * (q.last - from) : a;
   }, 0) : null;
   const invested = holdings.reduce((a, h) => a + h.qty * h.entry, 0);
+  const charges: number | undefined = live?.mine.charges ?? desk?.charges;
   return (
     <section className={`hero ${tone(total)}`}>
       <span className="label">Your earnings (fake money){live ? (fresh ? " · live" : ` · as of ${live.as_of.slice(11, 16)}`) : ""}</span>
@@ -36,8 +37,13 @@ function Earnings() {
       <div className="stats">
         <span>Account value<b>{rupees(value)}</b></span>
         <span>Today<b className={tone(today ?? 0)}>{today == null ? "no live price" : gain(today)}</b></span>
-        <span>In open trades<b className={tone(open)}>{gain(open)}{invested ? ` (${signed((100 * open) / invested, "%", 2)})` : ""}</b></span>
-        <span>Closed trades and charges<b className={tone(total - open)}>{gain(total - open)}</b></span>
+        {charges != null && <>
+          <span>Gain or loss before charges<b className={tone(total + charges)}>{gain(total + charges)}</b></span>
+          <span>Charges paid<b>{gain(-charges)}</b></span>
+          <span>After charges<b className={tone(total)}>{gain(total)}</b></span>
+        </>}
+        <span>In open trades, before charges<b className={tone(open)}>{gain(open)}{invested ? ` (${signed((100 * open) / invested, "%", 2)})` : ""}</b></span>
+        <span>Closed trades{charges != null ? ", before charges" : " and charges"}<b className={tone(total - open + (charges ?? 0))}>{gain(total - open + (charges ?? 0))}</b></span>
       </div>
     </section>
   );
@@ -306,7 +312,7 @@ export function Today() {
           {t.desks.map((d: Any) => (
             <a className="row" href="#portfolio" key={d.desk}>
               <span><b>{DESKS[d.desk] ?? d.desk}</b><br /><span className="muted">{d.holdings} held, {d.waiting} waiting{d.halted ? ", HALTED" : ""}</span></span>
-              <span className="right">{rupees(d.value)}<br />{signed(100 * (d.value / d.start - 1), "%")}</span>
+              <span className="right">{rupees(d.value)}<br />{signed(100 * (d.value / d.start - 1), "%")}{d.charges != null && <><br /><span className="muted">before charges {gain(d.value - d.start + d.charges)}<br />charges {gain(-d.charges)}</span></>}</span>
             </a>
           ))}
         </Card>
@@ -535,18 +541,18 @@ function Entries({ symbol, swing }: { symbol: string; swing?: number }) {
 }
 
 /** What can be seen on the chart, in words, with the prices each pattern points to. Tap a name to learn it. */
-function Patterns({ shapes, candles }: { shapes?: Shape[]; candles?: Any[] }) {
+function Patterns({ shapes, candles, pick }: { shapes?: Shape[]; candles?: Any[]; pick: (name?: string) => void }) {
   if (!shapes) return null;
   return (
     <>
-      <p><b>Patterns on this chart</b> <span className="muted">tap a name to see what it means</span></p>
-      {shapes.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} /> <span className="tag">{p.status}</span><br />
+      <p><b>Patterns on this chart</b> <span className="muted">tap a name to light it up on the chart and see what it means</span></p>
+      {shapes.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} pick={pick} /> <span className="tag">{p.status}</span><br />
         <span className="muted">{p.side === "up" ? `Buy above ${price(p.level)} · stop ${price(p.stop)} · target ${price(p.target)}`
           : `Warning: a fall below ${price(p.level)} points to ${price(p.target)}. Wrong if it rises above ${price(p.stop)}.`}</span></span></div>)}
       {!shapes.length && <p className="muted">No clear chart pattern right now.</p>}
       {candles && <>
         <p><b>Candle signals</b> <span className="muted">last 3 finished candles</span></p>
-        {candles.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} /> <span className={`tag ${p.side === "up" ? "up" : p.side === "down" ? "down" : ""}`}>{SIDES[p.side]}</span></span><span className="muted">{String(p.time).length > 8 ? String(p.time).slice(0, 10) : p.time}</span></div>)}
+        {candles.map((p) => <div className="row" key={p.name}><span><PatternName name={p.name} pick={pick} /> <span className={`tag ${p.side === "up" ? "up" : p.side === "down" ? "down" : ""}`}>{SIDES[p.side]}</span></span><span className="muted">{String(p.time).length > 8 ? String(p.time).slice(0, 10) : p.time}</span></div>)}
         {!candles.length && <p className="muted">None in the last 3 candles.</p>}
       </>}
       {(shapes.length > 0 || !!candles?.length) && <p className="muted">A pattern is only a reading of the chart. It can fail, and no single one is tested on past prices here.</p>}
@@ -556,14 +562,14 @@ function Patterns({ shapes, candles }: { shapes?: Shape[]; candles?: Any[] }) {
 
 const SIDES: Record<string, string> = { up: "positive", down: "negative", neutral: "neutral" };
 
-function PatternName({ name }: { name: string }) {
+function PatternName({ name, pick }: { name: string; pick?: (name?: string) => void }) {
   const [open, setOpen] = useState(false);
   const info = PATTERNS[name];
   const label = name[0].toUpperCase() + name.slice(1);
   if (!info) return <b>{label}</b>;
   return (
     <span className="pattern">
-      <button type="button" aria-expanded={open} title={`${SIDES[info.side]}: ${info.means}`} onClick={() => setOpen(!open)}>{label}</button>
+      <button type="button" aria-expanded={open} title={`${SIDES[info.side]}: ${info.means}`} onClick={() => { setOpen(!open); pick?.(open ? undefined : name); }}>{label}</button>
       {open && <span className="tip" onClick={() => setOpen(false)}>
         <b className={info.side === "up" ? "up" : info.side === "down" ? "down" : ""}>Usually read as {SIDES[info.side]}.</b>
         <span><b>What it is:</b> {info.is}</span>
@@ -589,6 +595,7 @@ function IntradayChart({ symbol }: { symbol: string }) {
     const timer = setInterval(read, 20_000);
     return () => { on = false; clearInterval(timer); };
   }, [symbol]);
+  const [focus, setFocus] = useState<string>();
   const idea = list?.ideas.find((i: Any) => i.symbol === symbol);
   const source = idea ?? own, date = idea ? list.date : own?.date;
   const { live, fresh } = useLive();
@@ -601,8 +608,8 @@ function IntradayChart({ symbol }: { symbol: string }) {
     <Card wide title={`Intraday (today only): ${symbol}, 5-minute candles, ${date}`}>
       {entry && <p><b>Today's buy above {price(entry)} · Target {price(target)} · Stop {price(stop)}</b> {idea && <span className="tag">{idea.state}</span>}</p>}
       {live?.prices[symbol] && <p className="muted">{fresh ? "● Live" : "Last seen"} {price(live.prices[symbol].last)} at {live.as_of.slice(11, 19)}. The last candle moves with it.</p>}
-      <Candles bars={bars} levels={levels} days={80} shapes={source?.shapes} />
-      <Patterns shapes={source?.shapes} candles={source?.candles} />
+      <Candles key={symbol} bars={bars} levels={levels} days={80} shapes={source?.shapes} signals={source?.candles} focus={focus} setFocus={setFocus} />
+      <Patterns shapes={source?.shapes} candles={source?.candles} pick={setFocus} />
       {entry && <Actions symbol={symbol} entry={entry} stop={stop} target={target} now={live?.prices[symbol]?.last} intraday />}
     </Card>
   );
@@ -613,6 +620,7 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
   const { live, fresh } = useLive();
   const q = live?.prices[s.symbol];
   const mine = saved?.[s.symbol];
+  const [focus, setFocus] = useState<string>();
   const chart = s.chart_levels;
   const levels = useMemo<Level[]>(() => {
     const entry = chart?.entry ?? s.plan?.entry_about, stop = mine?.stop ?? chart?.stop ?? s.plan?.stop, target = mine?.target ?? chart?.target ?? s.plan?.target;
@@ -628,8 +636,8 @@ function StockView({ s, days, setDays }: { s: Any; days: number; setDays: (d: nu
         <Card wide title={chart ? "Swing (days to weeks): daily candles" : "Price"}>
           <div className="tabs">{[[22, "1 month"], [65, "3 months"], [130, "6 months"]].map(([d, n]) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d as number)}>{n}</button>)}</div>
           <PriceHead s={s} live={live} fresh={fresh} levels={levels} />
-          <Candles bars={s.bars} levels={levels} days={days} shapes={s.shapes} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
-          <Patterns shapes={s.shapes} candles={s.candles} />
+          <Candles key={s.symbol} bars={s.bars} levels={levels} days={days} shapes={s.shapes} signals={s.candles} focus={focus} setFocus={setFocus} today={q ? { time: live!.date, open: q.open, high: q.high, low: q.low, close: q.last } : undefined} />
+          <Patterns shapes={s.shapes} candles={s.candles} pick={setFocus} />
         </Card>
         <Card title="Fake buy"><FakeBuy key={mine?.created_at ?? "system"} s={s} mine={mine} live={fresh ? q?.last : undefined} /></Card>
         {chart && <Card title="Swing levels (days to weeks)">
@@ -857,6 +865,7 @@ export function Portfolio() {
         <div className="tabs">{p.desks.map((x: Any, i: number) => <button key={x.desk} className={desk === i ? "on" : ""} onClick={() => set(i)}>{DESKS[x.desk] ?? x.desk}</button>)}</div>
         {d.desk === "mine" && <Earnings />}
         <h1><span className={tone(d.value - d.start)}>{gain(d.value - d.start)}</span> · {d.value >= d.start ? "up" : "down"} {Math.abs(100 * (d.value / d.start - 1)).toFixed(2)}% since the start{last?.nifty ? `; Nifty is ${signed(100 * (last.nifty / d.start - 1), "%")}` : ""}.</h1>
+        {d.desk !== "mine" && d.charges != null && <p>Before charges {gain(d.value - d.start + d.charges)} · charges {gain(-d.charges)} · after charges {gain(d.value - d.start)}</p>}
         {live && <p className="muted">Prices {fresh ? "live" : "last seen"} at {live.as_of.slice(11, 19)}.</p>}
         <div className="grid">
           <Card wide title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>

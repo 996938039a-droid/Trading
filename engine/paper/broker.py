@@ -11,6 +11,7 @@ from engine import control
 from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.news import flags
 from engine.screeners import screen
 from engine.strategies import levels
 
@@ -108,6 +109,10 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
                 risk *= config["rules"]["regime"]["effects"]["down"]["risk_multiplier"]
             chart = store.query("select entry, stop, target from paper_levels where desk = ? and symbol = ? "
                                 "and signal_day = ?", desk, symbol, signal_day)
+            bad = flags.flagged(store, config, utc(datetime.combine(day, opens_at, IST)))
+            if symbol in bad and created < utc(datetime.combine(day, opens_at, IST)):
+                finish("cancelled", f"red flag: {bad[symbol]}")
+                continue
             if chart:
                 if created >= utc(datetime.combine(day, opens_at, IST)):
                     continue
@@ -267,7 +272,7 @@ def run(store: Store, config: dict, now: datetime, say=print) -> list[str]:
 
 def accounts(config: dict) -> list[str]:
     """The automatic desks, the chart-pattern strategies and the owner's own, which stays last."""
-    return [*config["paper"]["desks"], *config["strategies"]["daily"], config["paper"]["my_desk"]]
+    return [*config["paper"]["desks"], *config["strategies"]["daily"], *config["strategies"]["monthly"], config["paper"]["my_desk"]]
 
 
 def reconcile(store: Store, config: dict) -> list[str]:
@@ -302,3 +307,8 @@ def summary(store: Store, config: dict, mood, latest) -> list[str]:
         for symbol, p in held.items():
             lines.append(f"    {symbol}: {p['qty']} bought at {p['entry']:,.2f}, now {p['last']:,.2f}, stop {p['stop']:,.2f}")
     return lines
+
+
+def charges_paid(store: Store, desk: str) -> float:
+    """Every charge this account has paid, on buys and on sells."""
+    return store.query("select coalesce(sum(charges), 0) from paper_fills where desk = ?", desk)[0][0]

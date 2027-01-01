@@ -41,6 +41,11 @@ def build(store: Store, config: dict, now: datetime) -> dict:
         "select distinct period from macro_releases where indicator = ? order by period desc limit 3", name)]
         for name in settings["ranges"]["macro"]}
     checks = due(store, config, shortlist, now)
+    others = [r[0] for r in store.query(
+        "select symbol from paper_positions union select symbol from strategy_orders where status = 'waiting' and side = 'buy' "
+        "union select symbol from paper_orders where status = 'waiting' "
+        "union select symbol from paper_requests where status = 'waiting' and side = 'buy' order by 1") if r[0] not in shortlist]
+    checks |= {s: ["red_flags"] for s, kinds in due(store, config, others, now).items() if "red_flags" in kinds}
     return {
         "today": str(today),
         "companies": list(checks),

@@ -5,6 +5,7 @@ Reads quotes from Kite (read only), fills your own fake orders at them and publi
 """
 
 import json
+import math
 import time as timer
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -16,7 +17,7 @@ from engine.ingest.store import Store, utc
 from engine.intraday import runner
 from engine.news import inbox, reading
 from engine.kite import KiteError
-from engine.paper import broker, manual, morning
+from engine.paper import broker, manual, morning, snapshots
 from engine.publish import cloud, documents
 
 
@@ -63,9 +64,9 @@ def document(store: Store, config: dict, prices: dict, now: datetime) -> dict:
     state, held = broker.account(store, desk, config), broker.positions(store, desk)
     requests = documents.requests_shown(store)
     return {"as_of": now.astimezone(IST).isoformat(), "date": str(now.astimezone(IST).date()), "prices": prices,
-            "mine": {"cash": state["cash"], "value": state["cash"] + sum(p["qty"] * p["last"] for p in held.values()),
+            "mine": {"cash": state["cash"], "charges": broker.charges_paid(store, desk), "value": state["cash"] + sum(p["qty"] * p["last"] for p in held.values()),
                      "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
-                                   "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"]),
+                                   "target": p["target"] if math.isfinite(p["target"]) else None, "day": p["day"], "pnl": p["qty"] * (p["last"] - p["entry"]),
                                    "term": manual.label(store, config, desk, s)} for s, p in held.items()],
                      "requests": requests}}
 
@@ -88,6 +89,7 @@ def publish(data: dict, data_dir: Path, request=cloud.call, name: str = "live") 
 
 _SIM = {}
 _TOKENS = {}
+_READ: dict = {}      # when each stock's patterns were last read
 AT_ONCE = 3   # chart pages built in one round, so prices are never held up for long
 
 
@@ -114,8 +116,25 @@ def chart_pages(store: Store, config: dict, data_dir: Path, now: datetime, say=p
         store.query("update paper_requests set status = 'done' where side = 'chart' and symbol = ?", symbol)
 
 
+def followed(store: Store, data_dir: Path, now: datetime) -> list[str]:
+    """Stocks whose patterns are kept up to date: held, on the ideas list, or opened today."""
+    start = utc(datetime.combine(now.astimezone(IST).date(), time.min, IST))
+    found = {r[0] for r in store.query("select symbol from paper_positions union select symbol from paper_requests "
+                                       "where side = 'chart' and created_at >= ?", start)}
+    try:
+        found |= {i["symbol"] for i in json.loads((data_dir / "publish" / "ideas.json").read_text(encoding="utf-8"))["ideas"]}
+    except (OSError, ValueError, KeyError):
+        pass
+    return sorted(found)
+
+
 def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
-    """Today's 5-minute candles for stocks you opened in the app lately that are not on the intraday list."""
+    """Today's candles and patterns.
+
+    Stocks you opened in the last half hour that are not on the intraday list are read every round.
+    Everything else you follow is read every few minutes, a few stocks a round so prices are not held up.
+    The daily patterns here include today's unfinished candle, so they can still change until the close.
+    """
     recent = utc(now - timedelta(minutes=30))
     opened = [r[0] for r in store.query("select symbol from paper_requests where side = 'chart' and created_at >= ? "
                                         "group by symbol order by max(created_at) desc", recent)]
@@ -124,6 +143,9 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
     except (OSError, ValueError, KeyError):
         listed = set()
     wanted = [s for s in opened if s not in listed][:AT_ONCE]
+    every = timedelta(seconds=config["paper"]["live"]["patterns_every_seconds"])
+    due = [s for s in followed(store, data_dir, now) if s not in wanted and (s not in _READ or now - _READ[s] >= every)]
+    wanted += sorted(due, key=lambda s: _READ[s].timestamp() if s in _READ else 0)[:AT_ONCE]
     if not wanted:
         return
     today = now.astimezone(IST).date()
@@ -131,12 +153,19 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
         if today not in _TOKENS:
             _TOKENS[today] = {s: r["instrument_token"] for s, r in instruments.all_nse(client).items()}
         for symbol in wanted:
-            if symbol in _TOKENS[today]:
-                got = client.candles(_TOKENS[today][symbol], "minute", f"{today} 09:00:00", f"{now.astimezone(IST):%Y-%m-%d %H:%M}:00")
-                five = runner.five_minute(candles.parse(got))
-                publish({"date": str(today), "as_of": now.astimezone(IST).isoformat(), "bars5": five,
-                         "shapes": runner.today_shapes(config, five)}, data_dir, request, name=f"today_{symbol}")
-    except (KiteError, cloud.CloudError, OSError, ValueError, KeyError) as error:
+            _READ[symbol] = now            # set first: a stock that fails waits its turn like the rest
+            if symbol not in _TOKENS[today]:
+                continue
+            got = client.candles(_TOKENS[today][symbol], "minute", f"{today} 09:00:00", f"{now.astimezone(IST):%Y-%m-%d %H:%M}:00")
+            five = runner.five_minute(candles.parse(got))
+            page = {"date": str(today), "as_of": now.astimezone(IST).isoformat(), "bars5": five,
+                    "shapes": runner.today_shapes(config, five), "candles": runner.today_candles(five)}
+            if five:
+                forming = [five[0][1], max(r[2] for r in five), min(r[3] for r in five), five[-1][4], sum(r[5] for r in five)]
+                daily = snapshots.daily_view(store, config, symbol, today, forming)
+                page["daily"] = {"shapes": daily["shapes"], "candles": daily["candles"]}
+            publish(page, data_dir, request, name=f"today_{symbol}")
+    except Exception as error:      # reading patterns is never worth stopping prices for
         say(f"  today's candles for {', '.join(wanted)} failed: {error}")
 
 
@@ -168,6 +197,11 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
         publish(document(store, config, prices, now), data_dir, request)
     except (cloud.CloudError, OSError) as error:
         say(f"  live prices not sent online: {error}")
+    try:
+        if snapshots.take(store, config, client, now, say=say):
+            send("buys", documents.clean(snapshots.document(store)) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
+    except Exception as error:                     # a picture is never worth stopping prices for
+        say(f"  buy pictures failed: {error}")
     read = reading.apply(store, config, now, say=say)      # reports read while this was running
     if inbox.serve(store, config, data_dir, now, say=say):
         news_page(store, data_dir, now, say=say, request=request)

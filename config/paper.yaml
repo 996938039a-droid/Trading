@@ -14,6 +14,7 @@ my_desk: mine              # your own fake account: buys and sells you ask for i
 market_opens_at: "09:15"   # an order made after this cannot fill that day's open
 live:
   every_seconds: 15
+  patterns_every_seconds: 600   # re-read patterns of holdings, ideas and stocks opened today
   market_closes_at: "15:30"
 morning:
   wait_for_sign_in_until: "08:30"

@@ -17,8 +17,15 @@ SAYS = {
     "vwap": "A stock holding above the day's average price, bought as it bounces off it.",
     "prior_high": "A break of yesterday's high on a burst of volume.",
     "mine": "What you asked to fake buy and sell.",
+    "momentum": "The 15 stocks that rose most steadily over a year, changed once a month. Did not pass the past test.",
+    "momentum_filtered": "The same, but all cash while the Nifty is weak. Did not pass the past test.",
 }
+MOMENTUM = ["Once a month, rank the liquid stocks by the past year's rise (leaving out the latest month) against how much they swing.",
+            "Buy the top 15 in equal amounts at the next open. Keep a holding while it stays in the top 30.",
+            "No stop or target: a stock is sold only when it drops down the list."]
 RULES = {
+    "momentum": MOMENTUM,
+    "momentum_filtered": MOMENTUM + ["Sell everything and wait in cash while the Nifty is below its 200-day average (checked monthly)."],
     "current": ["Looks at: the 500 most traded stocks.", "Trend: price above its 50-day average, and that above the 200-day.",
                 "Strength: rose more than 70 in 100 stocks over three months.", "Buy when: it breaks its 20-day high on 1.5 times usual volume, or dips to its 20-day average and holds. The total score must be 65 or more.",
                 "Buy: only if the price rises through the chart pattern's breakout or the nearest resistance, within 5 days.",
@@ -52,6 +59,17 @@ EARLIER = {"current": "Past test of the chart levels: lost 10% a year (2011-2018
            "orb": "Lost 2.1% over the last 60 days, and 87% over 2015 to 2026."}
 
 
+def _past(early: float, late: float, fall: float, trades: int, won: float, failed: list) -> dict:
+    return {"passes": False, "failed": failed, "worst_fall": fall, "trades": trades, "win_pct": won,
+            "halves": [{"from": 2011, "to": 2018, "per_year": early, "nifty": 7.4, "pool": 10.0},
+                       {"from": 2019, "to": 2026, "per_year": late, "nifty": 11.1, "pool": 16.8}]}
+
+
+# the study of 1 Jan 2027 (engine/backtest/candidates.py), after charges
+STUDIED = {"momentum": _past(19.4, 31.4, 52, 503, 54, ["fell 52% from a peak"]),
+           "momentum_filtered": _past(13.6, 21.5, 37, 571, 53, ["fell 37% from a peak", "its lead over the pool could easily be luck"])}
+
+
 def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:
     try:
         tested = json.loads((data_dir / "strategy_test.json").read_text(encoding="utf-8"))
@@ -62,9 +80,9 @@ def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:
     accounts = {d["desk"]: d for d in book["desks"]}
     names = {"current": "Swing screen (chart levels)", "patient": "Swing screen (patient rules)",
              "orb": "Opening range breakout", "mine": "My fake trades"}
-    names |= {k: v["name"] for k, v in (strategies["daily"] | strategies["intraday"]).items()}
+    names |= {k: v["name"] for k, v in (strategies["daily"] | strategies["monthly"] | strategies["intraday"]).items()}
     terms = {"current": "swing", "patient": "swing", "orb": "intraday", "mine": "yours"}
-    terms |= {k: v["term"] for k, v in strategies["daily"].items()} | dict.fromkeys(strategies["intraday"], "intraday")
+    terms |= {k: v["term"] for k, v in (strategies["daily"] | strategies["monthly"]).items()} | dict.fromkeys(strategies["intraday"], "intraday")
     rows = []
     for key in ["orb", *strategies["intraday"], *[k for k in accounts if k != "mine"], "mine"]:
         if key in accounts:
@@ -93,6 +111,6 @@ def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:
             "trades": len(trades), "wins": sum(t[7] > 0 for t in trades), "charges": charges or None,
             "open": len(holdings), "curve": curve, "holdings": holdings,
             "closed": [dict(zip("symbol entry_day exit_day qty entry exit why pnl".split(), t)) for t in trades[-50:]],
-            "test": tested["results"].get(key), "earlier": EARLIER.get(key),
+            "test": tested["results"].get(key) or STUDIED.get(key), "earlier": EARLIER.get(key),
         })
     return {"rows": rows, "tested": tested["made"]}

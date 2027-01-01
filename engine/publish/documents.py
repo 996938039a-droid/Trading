@@ -7,12 +7,18 @@ from pathlib import Path
 
 import numpy as np
 
+import pandas as pd
+
 from engine import control
-from engine.strategies import board, levels, shapes
+
+from engine.strategies import board, candles, levels, shapes
 from engine.alerts import push
+from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.news import flags
+from engine.features import pairs
 from engine.news import reading, reports
-from engine.paper import broker, manual
+from engine.paper import broker, manual, snapshots
 from engine.screeners import screen
 from engine.simulate import engine as simulator, paths
 
@@ -131,6 +137,14 @@ def chart_shapes(store: Store, config: dict, symbol: str, cutoff) -> list[dict]:
                        config["strategies"]["levels"]["pivot"], config["strategies"]["levels"]["shapes"])
 
 
+def chart_candles(store: Store, config: dict, symbol: str, cutoff) -> list[dict]:
+    rows = bars(store, symbol, cutoff, 30)
+    if not rows:
+        return []
+    days, opens, high, low, close = ([r[k] for r in rows] for k in (0, 1, 2, 3, 4))
+    return candles.read([str(d) for d in days], opens, high, low, close, shapes.usual_range(high, low))
+
+
 def chart_levels(store: Store, config: dict, symbol: str, cutoff) -> dict | None:
     rows = bars(store, symbol, cutoff, 260)
     if len(rows) < 2:
@@ -153,6 +167,7 @@ def stock(store: Store, config: dict, market, sim, result, cutoff) -> dict:
                            "date title url tone importance", result.symbol, cutoff)}
     out["chart_levels"] = chart_levels(store, config, result.symbol, cutoff)
     out["shapes"] = chart_shapes(store, config, result.symbol, cutoff)
+    out["candles"] = chart_candles(store, config, result.symbol, cutoff)
     name = store.query("select name from companies where symbol = ?", result.symbol)
     out["name"] = name[0][0] if name else result.symbol
     if result.plan and mood and result.facts.get("atr"):
@@ -190,7 +205,7 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
             key = sector_of.get(symbol, "unknown")
             by_sector[key] = by_sector.get(key, 0) + p["qty"] * p["last"]
         desks.append({
-            "desk": desk, "value": total, "start": start, "cash": state["cash"], "halted": bool(state["halted_on"]),
+            "desk": desk, "value": total, "start": start, "cash": state["cash"], "charges": broker.charges_paid(store, desk), "halted": bool(state["halted_on"]),
             "curve": [{"date": d, "value": v, "nifty": start * nifty[d] / base if base and d in nifty else None}
                       for d, v in curve],
             "holdings": [{"symbol": s, "qty": p["qty"], "entry": p["entry"], "last": p["last"], "stop": p["stop"],
@@ -203,7 +218,8 @@ def portfolio(store: Store, config: dict, market, cutoff) -> dict:
     mine = desks[-1]
     mine["requests"] = requests_shown(store)
     mine["waiting"] = [r for r in mine["requests"] if r["status"] == "waiting"]
-    held = sorted({h["symbol"] for d in desks for h in d["holdings"]})
+    strategy_desks = config["strategies"]["daily"] | config["strategies"]["monthly"]      # they have their own pages
+    held = sorted({h["symbol"] for d in desks if d["desk"] not in strategy_desks for h in d["holdings"]})
     matrix = []
     if len(held) > 1:
         series = [dict((r[0], r[4]) for r in bars(store, s, cutoff, 61)) for s in held]
@@ -278,6 +294,31 @@ def analyse(store: Store, config: dict, symbols: list[str], now: datetime, sim=N
     return clean(pages), sim
 
 
+def pairs_page(store: Store, market, data_dir: Path, now: datetime) -> dict:
+    """Worked out once a quarter and kept, as the finished quarters do not change."""
+    end = pairs.last_quarter_end(now.astimezone(IST).date())
+    saved = data_dir / "pairs.json"
+    try:
+        kept = json.loads(saved.read_text(encoding="utf-8"))
+        if kept.get("quarter_end") == str(end):
+            return kept
+    except (OSError, ValueError):
+        pass
+    names = [*market.pool, market.benchmark]
+    marks = ",".join("?" * len(names))
+    frame = store.db.execute(f"select date, symbol, close from candles_day where symbol in ({marks}) and date > ? "
+                             "and date <= ? and published_at <= ?",
+                             [*names, end - timedelta(days=800), end, utc(now)]).df()
+    closes = frame.pivot_table(index="date", columns="symbol", values="close")
+    closes.index = pd.to_datetime(closes.index)
+    found = pairs.find(closes, market.benchmark, end)
+    if not found:
+        return {"quarter_end": str(end), "stocks": 0}
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    saved.write_text(json.dumps(found), encoding="utf-8")
+    return found
+
+
 def latest_news(store: Store, cutoff) -> list[dict]:
     return records(store, "select published_at, symbol, title, url, tone, importance from news_items where "
                    "published_at <= ? order by published_at desc limit 60", "date symbol title url tone importance", cutoff)
@@ -332,11 +373,11 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
     globe = world(store, cutoff)
     strategy_board = board.build(store, config, book, data_dir)
     # the pattern strategies have their own screen, so portfolio and today keep the other accounts
-    book = book | {"desks": [d for d in book["desks"] if d["desk"] not in config["strategies"]["daily"]]}
+    book = book | {"desks": [d for d in book["desks"] if d["desk"] not in config["strategies"]["daily"] | config["strategies"]["monthly"]]}
     documents |= {
         "today": {"as_of": now, "prices_up_to": market.bars[market.benchmark]["date"][-1], "headline": headline,
                   "mood": mood, "inputs": market.shared()["regime_inputs"], "paused": control.paused(),
-                  "desks": [{"desk": d["desk"], "value": d["value"], "start": d["start"], "holdings": len(d["holdings"]),
+                  "desks": [{"desk": d["desk"], "value": d["value"], "start": d["start"], "charges": d["charges"], "holdings": len(d["holdings"]),
                              "waiting": len(d["waiting"]), "halted": d["halted"]} for d in book["desks"]],
                   "near_stop": [h for d in book["desks"] for h in d["holdings"] if h["last"] <= h["stop"] * 1.02],
                   "events": events, "flows": flows, "world": globe, "sectors": quadrant},
@@ -345,14 +386,16 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
         "industries": {"as_of": now, "stocks": industry_list(store, cutoff, {r.symbol: r.total for r in results})},
         "strategies": strategy_board,
         # every stock that can be fake bought: its last close and name
-        "symbols": {"rows": stock_list(store, cutoff)},
+        "symbols": {"rows": stock_list(store, cutoff), "flags": flags.flagged(store, config, cutoff)},
         "performance": performance(store, data_dir),
         "macro": {"releases": records(store, "select indicator, period, arg_max(value, published_at) from macro_releases "
                                       "where published_at <= ? group by indicator, period order by indicator, period",
                                       "indicator period value", cutoff),
                   "events": events,
                   "news": latest_news(store, cutoff)},
+        "pairs": pairs_page(store, market, data_dir, now),
         "report_reads": reading.document() | {"as_of": now.isoformat()},
+        "buys": snapshots.document(store) | {"as_of": now.isoformat()},
         "health": {"sources": health(store, config, now), "reports": reports.needed(store, now.date())},
         "settings": {"levels_test": levels_result(data_dir), "paused": control.paused(), "version": config["version"], "risk": config["rules"]["risk"],
                      "desks": config["rules"]["desks"],

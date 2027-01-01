@@ -65,6 +65,19 @@ daily:                           # swing and long term, on daily and weekly cand
     year_gain_pct_at_least: 20
     max_stop_pct: 15
     exit_below_pct: 5
+monthly:                         # ranked at month end, traded at the next open. Added at the owner's choice: neither passed
+  momentum:
+    term: long
+    name: "Momentum, top 15 each month"
+    hold: 15
+    keep: 30                     # a holding stays while it ranks in the top 30
+    filtered: false
+  momentum_filtered:
+    term: long
+    name: "Momentum with a market switch"
+    hold: 15
+    keep: 30
+    filtered: true               # all cash while Nifty is below its 200-day average
 intraday:                        # one-minute candles; long only; out by the desk's exit time
   vwap:
     name: "VWAP pullback"

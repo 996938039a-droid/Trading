@@ -123,7 +123,7 @@ def test_luck_and_board():
     store = Store()
     book = {"desks": [{"desk": d, "value": 500_000.0, "curve": [], "holdings": []} for d in broker.accounts(CONFIG)]}
     rows = board.build(store, CONFIG, book, __import__("pathlib").Path("/nonexistent"))["rows"]
-    assert len(rows) == 11 and {r["term"] for r in rows} == {"intraday", "swing", "long", "yours"}
+    assert len(rows) == 13 and {r["term"] for r in rows} == {"intraday", "swing", "long", "yours"}
 
 
 def test_intraday_triggers():
@@ -207,3 +207,27 @@ def test_patterns_are_read_forming_broken_out_and_upside_down():
     top = read([90, 100, 92, 99.8, 95])["double top"]
     assert top["side"] == "down" and top["level"] == 91.5 and top["target"] < top["level"]
     assert [p[1] for p in top["points"]] == [100.5, 91.5, 100.3]
+
+
+def test_candle_signals_need_the_right_move_before_them():
+    from engine.strategies import candles
+
+    falling = [(110 - 2 * k, 110.5 - 2 * k, 107.5 - 2 * k, 108 - 2 * k) for k in range(8)]
+    hammer = falling + [(94.0, 94.6, 90.0, 94.5)]
+    found = lambda rows: {s["name"]: s["side"] for s in candles.read(list(range(len(rows))), *map(list, zip(*rows)), 3.0)}
+    assert found(hammer)["hammer"] == "up"
+    rising = [(100 + 2 * k, 102.5 + 2 * k, 99.5 + 2 * k, 102 + 2 * k) for k in range(8)]
+    assert found(rising + [(116.0, 116.6, 112.0, 116.5)])["hanging man"] == "down"
+    assert "three white soldiers" in found(rising)
+    assert found(falling + [(93.0, 97.0, 92.8, 96.8)]).get("bullish engulfing") == "up"
+
+
+def test_the_added_patterns_do_not_change_the_entries():
+    from engine.strategies import shapes
+
+    rules = CONFIG["strategies"]["levels"]["shapes"]
+    closes = [120, 115, 110, 105, 100, 105, 110, 105, 100, 105, 110, 105, 100, 103, 106]
+    high, low = [c + 0.5 for c in closes], [c - 0.5 for c in closes]
+    assert "triple bottom" in {f["name"] for f in shapes.more(high, low, closes, 1.0, 2, rules)}
+    assert "triple bottom" not in {f["name"] for f in shapes.find(high, low, closes, 1.0, 2, rules)}
+    assert "triple bottom" in {f["name"] for f in shapes.read(list(range(len(closes))), high, low, closes, 1.0, 2, rules)}

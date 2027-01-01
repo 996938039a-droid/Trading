@@ -115,10 +115,11 @@ def backtest(data: dict, days: list, picks: dict, moods: dict, config: dict) -> 
             w, b = waiting[symbol], data[symbol]
             w["left"] -= 1
             open_, high = b["open"][i], b["high"][i]
-            if high >= w["entry"]:
+            dip = w.get("when") == "below"          # only a study uses this: buy a fall to the entry
+            if b["low"][i] <= w["entry"] if dip else high >= w["entry"]:
                 waiting.pop(symbol)
-                entry = max(open_, w["entry"]) * (1 + slip)
-                if len(held) >= swing["max_open_positions"] or open_ > w["entry"] * 1.03 or entry <= w["stop"]:
+                entry = (min if dip else max)(open_, w["entry"]) * (1 + slip)
+                if len(held) >= swing["max_open_positions"] or (not dip and open_ > w["entry"] * 1.03) or entry <= w["stop"]:
                     continue
                 equity = cash + sum(p["qty"] * p["last"] for p in held.values())
                 risk = swing["risk_per_trade_pct"] / 100

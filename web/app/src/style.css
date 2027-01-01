@@ -180,7 +180,7 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .account .name, .account .worth { display:flex; flex-direction:column; } .account .worth { text-align:right; } .account .muted { font-size:.8rem; }
 .account .split { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; font-size:.86rem; }
 .account .split span { display:flex; flex-direction:column; } .account .split span:nth-child(2) { text-align:center; } .account .split span:nth-child(3) { text-align:right; } .account .split small { font-size:.7rem; color:var(--muted); }
-.card.wide + .card:has(input) { align-self:start; }
+.card.wide + .card { align-self:start; }
 .auto > label, .auto > button { align-self:stretch; } .card.wide .auto > button, .card.full .auto > button { align-self:flex-start; }
 @media (max-width:600px) { .position dl { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 6px; } .position dd { font-size:.85rem; white-space:nowrap; } }
 .warn { position:relative; display:block; align-self:stretch; }

@@ -52,3 +52,21 @@ def test_words_are_whole_and_an_undated_item_never_alerts(monkeypatch, tmp_path)
     feed = (b"<rss><item><title>ACME fraud case</title><link>https://a.in/1</link></item>"
             b"<item><title>SEBI order on deals at BSE</title><link>https://a.in/2</link></item></rss>")
     assert watch.poll(store, tmp_path, NOW, say=lambda s: None, most=1, get=lambda url: feed, ask=None) == 1 and not sent
+
+
+def test_the_watcher_picks_the_deep_dives_and_everything_else_keeps_the_lighter_checks():
+    from engine import config
+    from engine.news import worklist
+
+    loaded = config.load()
+    store = Store()
+    day = NOW.date()
+    store.put("scan_results", [{"date": day, "desk": "swing", "symbol": s, "status": "signal", "total": 90.0 - n}
+                               for n, s in enumerate(["A", "B"])] + [{"date": day, "desk": "long_term", "symbol": "LONG",
+                                                                      "status": "watch", "total": 1.0}])
+    store.put("paper_positions", [{"desk": "mine", "symbol": "MINE", "day": day, "qty": 1}])
+    store.put("watch_items", [{"id": str(n), "symbol": s, "url": f"https://example.com/{n}", "urgent": False,
+                               "published_at": NOW.replace(tzinfo=None)} for n, s in enumerate(["B", "MINE"])])
+    plan = worklist.build(store, loaded, NOW)
+    assert plan["deep"] == ["MINE", "B"] and "news" in plan["checks_due"]["A"]
+    assert plan["checks_due"]["LONG"] == ["red_flags"]

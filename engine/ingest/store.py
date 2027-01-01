@@ -60,6 +60,7 @@ TABLES = {
     "paper_requests": ("id text, symbol text, side text, qty bigint, stop double, target double, created_at timestamp,"
                        " status text, note text", "id"),
     "paper_terms": ("id text, term text", "id"),
+    "watch_details": ("id text, summary text", "id"),
     "watch_items": ("id text, symbol text, title text, url text, feed text, urgent boolean, view text,"
                     " published_at timestamp, seen_at timestamp", "id"),
     "trade_log": ("desk text, symbol text, day date, kind text, data text, closed boolean", "desk, symbol, day, kind"),

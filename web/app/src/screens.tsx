@@ -770,7 +770,7 @@ function Watched({ symbol }: { symbol?: string }) {
   if (!shown.length) return null;
   return (
     <Card wide title="Latest headlines (not yet checked)">
-      {shown.map((i) => <p key={i.symbol + i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} {i.date.slice(0, 10)} · {symbol ? "" : <>{stockLink(i.symbol)} · </>}<a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}{i.view ? ` · Claude's reading of the headline: ${i.view}` : ""}</span></p>)}
+      {shown.map((i) => <p key={i.symbol + i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} {i.date.slice(0, 10)} · {symbol ? "" : <>{stockLink(i.symbol)} · </>}<a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.summary ? `${i.summary} · ` : ""}{i.feed}{i.view ? ` · Claude's reading of the headline: ${i.view}` : ""}</span></p>)}
       <p className="muted">Picked up by keyword. They do not change any score or trade.</p>
     </Card>
   );

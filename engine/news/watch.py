@@ -59,8 +59,10 @@ def items(body: bytes) -> list[dict]:
             except ValueError:
                 day = re.match(r"(\d{1,2} [A-Za-z]{3}),? (\d{4})", when)      # SEBI gives only a day
                 at = datetime.strptime(" ".join(day.groups()), "%d %b %Y").replace(tzinfo=IST) if day else None
+        summary = next(((part[k].text or "") for k in ("description", "summary") if k in part), "")
+        summary = " ".join(re.sub(r"<[^>]*>", " ", summary).split())[:400]
         if title and link.startswith("https://"):
-            out.append({"title": " ".join(title.split())[:250], "url": link, "at": at if at and at.tzinfo else None})
+            out.append({"title": " ".join(title.split())[:250], "summary": summary, "url": link, "at": at if at and at.tzinfo else None})
     return out
 
 
@@ -119,7 +121,7 @@ def rate(title: str, symbol: str, ask=reading.ask) -> str | None:
     return None
 
 
-def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100, get=fetch, ask=reading.ask) -> int:
+def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100, get=None, ask=reading.ask) -> int:
     """Read the feeds that are due (at most `most` of them) and keep what names a followed stock."""
     c = settings()
     due = [(n, u) for n, u in c["feeds"].items() if n not in _LAST or now - _LAST[n] >= timedelta(seconds=c["every_seconds"])]
@@ -132,7 +134,7 @@ def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100
     for feed, url in due:
         _LAST[feed] = now
         try:
-            entries = items(get(url))
+            entries = items((get or fetch)(url))
         except Exception as error:              # one bad feed must not stop the others, or live prices
             say(f"  news feed {feed} failed: {type(error).__name__}")
             continue
@@ -143,7 +145,8 @@ def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100
             for symbol, patterns in stocks.items():
                 if not any(p.search(entry["title"]) for p in patterns):
                     continue
-                urgent, topics = matched(entry["title"], c["urgent"]), matched(entry["title"], c["topics"])
+                # the company must be named in the title; the subject may be in the summary
+                urgent, topics = matched(entry["title"], c["urgent"]), matched(f'{entry["title"]} {entry["summary"]}', c["topics"])
                 key = hashlib.sha256(f"{symbol} {entry['url']}".encode()).hexdigest()[:16]
                 if not (urgent or topics) or store.query("select 1 from watch_items where id = ?", key):
                     continue
@@ -158,16 +161,18 @@ def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100
                 store.put("watch_items", [{"id": key, "symbol": symbol, "title": entry["title"], "url": entry["url"],
                                            "feed": feed, "urgent": bool(urgent), "view": view,
                                            "published_at": utc(at), "seen_at": utc(now)}])
+                store.put("watch_details", [{"id": key, "summary": entry["summary"]}])
                 new += 1
     return new
 
 
 def document(store: Store, now: datetime) -> dict:
     keep = utc(now - timedelta(days=settings()["keep_days"]))
-    rows = store.query("select symbol, title, url, feed, urgent, view, published_at from watch_items "
-                       "where published_at >= ? order by published_at desc limit 200", keep)
+    rows = store.query("select symbol, title, url, feed, urgent, view, published_at, summary from watch_items "
+                       "left join watch_details using (id) where published_at >= ? order by published_at desc limit 200", keep)
     return {"items": [{"symbol": s, "title": t, "url": u, "feed": f, "urgent": g, "view": v,
-                       "date": p.replace(tzinfo=timezone.utc).isoformat()} for s, t, u, f, g, v, p in rows]}
+                       "date": p.replace(tzinfo=timezone.utc).isoformat(), "summary": x or ""}
+                      for s, t, u, f, g, v, p, x in rows]}
 
 
 def index_alerts(store: Store, prices: dict, now: datetime, say=print) -> None:

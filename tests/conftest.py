@@ -11,3 +11,12 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(control, "STATE", tmp_path / "state.json")
     for name in ("SUPABASE_URL", "SUPABASE_SECRET_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
         monkeypatch.delenv(name, raising=False)
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def no_news_feeds(monkeypatch):
+    """No test reads a real news feed."""
+    from engine.news import watch
+
+    monkeypatch.setattr(watch, "fetch", lambda url: b"<rss/>")

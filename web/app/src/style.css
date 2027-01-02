@@ -350,3 +350,5 @@ dt .term button { border-bottom:0; text-decoration:underline dotted; text-underl
 /* news on an idea card: one fixed size everywhere, and longer text scrolls inside it */
 .newsbox { height:144px; overflow-y:auto; padding:8px 10px; background:var(--soft); border-radius:8px; scrollbar-width:thin; scrollbar-color:var(--muted) transparent; }
 .newsbox .tag { display:inline-block; margin-bottom:4px; } .newsbox p { margin:0 0 6px; font-size:.8rem; line-height:1.4; color:var(--muted); } .newsbox p:last-child { margin:0; } .newsbox b { font-weight:650; color:var(--ink); }
+/* cards in a single column always fill the width, also when they are empty */
+.stackpage > .card.card { align-self:stretch; }

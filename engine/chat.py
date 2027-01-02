@@ -272,6 +272,7 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
         ("Plan, facts and simulation", part(renamed(plan, SIMULATION))),
         ("News stored", lines(page["news"]) if page.get("news") else None),
         ("Headlines not yet checked", lines(watched) if watched else None),
+        ("Events that can move the whole market (headlines, not checked)", events_now(docs, 8)),
         ("Sector and industry figures", part(sector)),
         ("Sectors compared", part(renamed(today.get("sectors"), SECTOR))),
         ("Stocks that move with or against it", part(moving_with(pairs, symbol))),
@@ -288,6 +289,13 @@ def stock_sections(data: Path, symbol: str) -> list[tuple[str, str | None]]:
          if (intraday.get("m15") or {}).get("bars") else None),
         ("Weekly prices, last year", daily_table(weekly["bars"], 52) if weekly.get("bars") else None),
     ]
+
+
+def events_now(docs: Path, most: int) -> str | None:
+    """The watcher's market headlines, urgent ones first."""
+    found = (read(docs, "watch") or {}).get("market") or []
+    found = sorted(found, key=lambda i: not i.get("urgent"))[:most]      # stable: newest first within each
+    return lines([{k: i.get(k) for k in ("date", "topic", "title", "feed")} for i in found]) if found else None
 
 
 def general_sections(data: Path) -> list[tuple[str, str | None]]:
@@ -309,6 +317,7 @@ def general_sections(data: Path) -> list[tuple[str, str | None]]:
                                  for i in ideas.get("ideas", [])]) if ideas.get("ideas") else None),
         ("Intraday ideas", part((read(docs, "intraday") or {}).get("ideas"))),
         ("Red flags across stocks", part((read(docs, "symbols") or {}).get("flags"))),
+        ("Events that can move the whole market (headlines, not checked)", events_now(docs, 25)),
         ("Long-term ideas", part(ideas.get("long_term"))),
         ("Your trading record", part(record(performance))),
         ("World markets", part(today.get("world"))),

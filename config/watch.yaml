@@ -1,7 +1,8 @@
 # The free news watcher (engine/news/watch.py). It reads public feeds, uses no Claude allowance to do so,
 # and never changes or triggers a trade. Nothing from NSE's website (D1). Reddit is not used: it closed new
 # API access on 31 October 2026 and ended its feeds on 13 November 2026 (docs/DECISIONS.md).
-every_seconds: 300
+every_seconds: 300            # a feed is not read again sooner than this
+round_seconds: 600             # with no live prices running, all feeds are read this often
 keep_days: 14
 feeds:
   Economic Times markets: https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms
@@ -12,6 +13,12 @@ feeds:
   SEBI: https://www.sebi.gov.in/sebirss.xml
   Inc42: https://inc42.com/feed/
   YourStory: https://yourstory.com/feed
+  BBC world: https://feeds.bbci.co.uk/news/world/rss.xml
+  BBC business: https://feeds.bbci.co.uk/news/business/rss.xml
+  Al Jazeera: https://www.aljazeera.com/xml/rss/all.xml
+  The Hindu world: https://www.thehindu.com/news/international/feeder/default.rss
+  The Hindu national: https://www.thehindu.com/news/national/feeder/default.rss
+  Economic Times economy: https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms
 # Not read: Business Standard refuses programs (403), and the two RBI addresses are gone (404), checked 1 January 2027.
 only_as:                      # symbols that are also everyday words in headlines: matched only as written here
   BSE: [BSE Ltd, BSE Limited, BSE shares, BSE share price, BSE stock]
@@ -35,3 +42,30 @@ topics: [results, sales, earnings, profit, revenue, margin, guidance, quarter, q
          agm, court, tribunal, supreme court, high court, litigation, arbitration, probe, investigation,
          regulator, policy, tariff, duty, subsidy, pli, export, import, crude, rupee, repo, inflation, upper circuit,
          surge, rally, jumps, soars, falls, slips, drops, record high, 52-week, index inclusion, msci, ftse]
+
+# Events that can move the whole market, whether or not a company is named. Matched on the title as whole words.
+# Keywords cannot catch everything: an event worded some other way is missed until its words are added here.
+market_keep_days: 3
+market_alert_every_hours: 6     # at most one alert per topic in this time
+market:
+  War and conflict: [war, warfare, airstrike, air strike, missile, invasion, invade, troops, military strike, military operation,
+                     ceasefire, nuclear, drone attack, terror attack, sanction, blockade, hostilities, shelling]
+  Oil, gas and metals: [crude, oil price, brent, opec, oil supply, gas supply, hormuz, red sea, gold price, silver price, copper,
+                        commodity prices]
+  Interest rates: [rbi, repo, monetary policy, federal reserve, fed rate, rate cut, rate hike, interest rate, bond yield,
+                   ecb, bank of japan, central bank, liquidity]
+  Government and trade: [union budget, gst council, cabinet approve, tariff, import duty, export ban, windfall tax, capital gains,
+                         securities transaction tax, finance minister, fiscal deficit, disinvestment, trade deal, trade war,
+                         executive order, shutdown of government, supreme court ruling]
+  Economy figures: [inflation, cpi, wpi, gdp, iip, pmi, trade deficit, current account, unemployment, jobs report, recession,
+                    monsoon, forex reserves]
+  Markets and money: [sensex, nifty, stock market crash, market crash, circuit breaker, sell-off, selloff, fii, fpi, rupee,
+                      dollar index, wall street, nasdaq, global markets, asian markets, china stocks, default, bank run,
+                      credit rating, msci, sebi board, sebi circular, sebi rule, sebi proposes]
+  Politics and unrest: [election, exit poll, coup, riot, curfew, protests, bandh, nationwide strike, prime minister resign,
+                        government collapse, emergency]
+  Disasters and health: [earthquake, cyclone, flood, tsunami, pandemic, epidemic, outbreak, lockdown, blackout, cyber attack,
+                         cyberattack, grid failure]
+market_urgent: [war, airstrike, air strike, missile, invasion, invade, military strike, terror attack, nuclear, blockade, coup,
+                stock market crash, market crash, circuit breaker, bank run, emergency, pandemic, lockdown, earthquake,
+                export ban, windfall tax]

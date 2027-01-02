@@ -80,3 +80,19 @@ def test_the_watcher_picks_the_deep_dives_and_everything_else_keeps_the_lighter_
     store.put("checks", [{"symbol": s, "kind": k, "source": "web search", "published_at": utc(NOW)}
                          for s, kinds in plan["checks_due"].items() for k in kinds])
     assert worklist.build(store, loaded, NOW + timedelta(minutes=5))["companies"] == []
+
+
+def test_events_about_no_company_are_kept_and_alert_once(monkeypatch, tmp_path):
+    feed = b"""<rss>
+    <item><title>Missile strikes reported as war widens</title><link>https://a.in/war</link><pubDate>Mon, 04 Jan 2027 09:00:00 +0530</pubDate></item>
+    <item><title>Troops mass at the border</title><link>https://a.in/war2</link><pubDate>Mon, 04 Jan 2027 09:30:00 +0530</pubDate></item>
+    <item><title>Air strike hits port</title><link>https://a.in/war3</link><pubDate>Mon, 04 Jan 2027 09:40:00 +0530</pubDate></item>
+    <item><title>RBI keeps repo rate unchanged</title><link>https://a.in/rbi</link><pubDate>Mon, 04 Jan 2027 09:00:00 +0530</pubDate></item>
+    <item><title>Award for a warm welcome</title><link>https://a.in/no</link></item></rss>"""
+    store, sent = Store(), []
+    monkeypatch.setattr(watch, "_LAST", {})
+    monkeypatch.setattr(watch.telegram, "send", lambda text, **k: sent.append(text) or True)
+    assert watch.poll(store, tmp_path, NOW, say=lambda s: None, most=1, get=lambda url: feed, ask=None) == 4
+    page = watch.document(store, NOW)
+    assert page["items"] == [] and {i["topic"] for i in page["market"]} == {"War and conflict", "Interest rates"}
+    assert len(sent) == 1 and "War and conflict" in sent[0]

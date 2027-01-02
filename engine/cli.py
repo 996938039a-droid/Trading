@@ -17,7 +17,7 @@ from engine.backtest import charges as charge_check, experiments, report as back
 from engine.ingest import imports, instruments, probe, run, sectors, world
 from engine.ingest.candles import IST, fetch as fetch_bars
 from engine.ingest.store import Store, utc as store_time
-from engine.news import inbox, reading, reports
+from engine.news import inbox, reading, reports, watch as news_watch
 from engine import control, jobs
 from engine.alerts import telegram
 from engine.intraday import runner as intraday
@@ -135,8 +135,10 @@ def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, slee
     """
     asked, build = asked or cloud.chart_requests, build or build_opened
     built, until = set(), clock() + seconds
+    every, news_at = news_watch.settings()["round_seconds"], None
     talk, answering = talk or answer_questions, None
-    while clock() < until:
+    while (at := clock()) < until:
+        news_at = at if news_at is None else news_at
         # a model can take many minutes, so it answers beside this loop, not inside it
         if answering is None or not answering.is_alive():
             answering = threading.Thread(target=talk, args=(say,))
@@ -145,8 +147,10 @@ def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, slee
             found = asked() - built
         except (cloud.CloudError, ValueError, KeyError):
             found = set()
-        if found and build(datetime.now(IST), say):
+        news_due = at - news_at >= every           # building pages also reads the news feeds
+        if (found or news_due) and build(datetime.now(IST), say):
             built |= found
+            news_at = at
         sleep(LOOK_EVERY)
 
 

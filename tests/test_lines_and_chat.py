@@ -189,3 +189,10 @@ def test_the_thinking_step_is_off_unless_asked_for(tmp_path):
     for on in (False, True):
         list(chat.answer(tmp_path, {"question": "ABCD?"}, chat.settings() | {"thinking": on}, model))
     assert asked == ["ABCD? /no_think", "ABCD?"]
+
+
+def test_news_is_read_every_ten_minutes_with_no_page_asked_for():
+    ticks, built = iter(range(0, 2000, 100)), []
+    cli.watch_opened(print, asked=lambda: set(), build=lambda now, say: built.append(1) or True,
+                     seconds=1500, sleep=lambda s: None, clock=lambda: next(ticks), talk=lambda say: None)
+    assert len(built) == 2                                   # at 600 and 1200 seconds

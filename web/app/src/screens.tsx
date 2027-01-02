@@ -399,6 +399,7 @@ export function Macro() {
               <Lines height={60} series={[{ name, color: "var(--blue)", values: rows.map((r) => r.value) }]} />
             </Card>
           ))}
+          <MarketEvents />
           <Watched />
           <Card title="News" wide>
             {m.news.length ? m.news.map((n: Any, i: number) => (
@@ -791,6 +792,28 @@ function Stall({ s, live }: { s: Any; live?: number }) {
         <b>{l.kind[0].toUpperCase() + l.kind.slice(1)}: {price(l.price)}</b> {l.price > now ? `· ${(100 * (l.price / now - 1)).toFixed(1)}% above` : <span className="up">· passed today</span>}
         <br /><span className="muted">{past(l.past)}</span></li>)}</ul> : <p className="muted">No level nearby above the price.</p>}
       <p className="muted">Levels are worked out from finished days up to {t.as_of_day}. They change no trade.</p>
+    </Card>
+  );
+}
+
+/** War, rates, oil, policy and the like: headlines about no one company. Unchecked. */
+function MarketEvents() {
+  const [items, set] = useState<Any[]>([]);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let on = true;
+    const read = () => doc<Any>("watch").then((d) => on && set(d.market ?? []), () => {});
+    read();
+    const timer = setInterval(read, 60_000);
+    return () => { on = false; clearInterval(timer); };
+  }, []);
+  if (!items.length) return null;
+  const ordered = [...items].sort((a, b) => Number(b.urgent) - Number(a.urgent));
+  return (
+    <Card wide title="Events that can move the market (not yet checked)">
+      {ordered.slice(0, all ? 120 : 10).map((i) => <p key={i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} <b>{i.topic}</b> · {i.date.slice(0, 10)} · <a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}</span></p>)}
+      {ordered.length > 10 && <div className="actions"><button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${ordered.length}`}</button></div>}
+      <p className="muted">Picked up by keyword while your laptop is on. They do not change any score or trade.</p>
     </Card>
   );
 }

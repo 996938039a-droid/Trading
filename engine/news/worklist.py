@@ -48,7 +48,7 @@ def build(store: Store, config: dict, now: datetime) -> dict:
     checks = due(store, config, shortlist, now)
     # the free watcher has read the headlines for everything followed: what it matched gets a deep dive
     leads = {}
-    for symbol, url in store.query("select symbol, url from watch_items where published_at >= ? order by urgent desc, published_at desc",
+    for symbol, url in store.query("select symbol, url from watch_items where published_at >= ? and symbol <> 'MARKET' order by urgent desc, published_at desc",
                                    utc(now - timedelta(days=3))):      # reaches back over a weekend
         leads.setdefault(symbol, []).append(url)
     unread = due(store, config, list(leads), now)      # not one whose news this run has already checked, or it never ends

@@ -540,3 +540,12 @@ the pool +10.0% and +16.8%. The chance that a lead over the pool is luck was 1.0
 Of 2 to 10 days, 5 was the best in 2011-2018; it then lost 2.2% a year in 2019-2026. The 20-day average beat all nine in the
 first period and fell least; only 10 days did slightly better in the second. Shorter averages trade far more often, which
 adds costs. The other rules were written for 20 days and were not adjusted to each length. The account keeps 20 days.
+
+## The watcher catches events about no one company (2 January 2027, owner's request)
+
+A war was in the news and the app showed nothing: the watcher kept only headlines naming a followed company, and the
+news run is weekdays only. Now headlines matching the `market:` topics in `config/watch.yaml` (war, oil and metals,
+rates, government and trade, economy figures, markets, unrest, disasters) are kept, shown on the Today screen, given to
+the chat, and an urgent one alerts the phone at most once per topic in 6 hours. World feeds were added. All feeds are
+read at least every 10 minutes while the computer is on. Limits: keywords miss events worded another way, headlines are
+unchecked, and nothing runs with the computer off. Events change no score or trade.

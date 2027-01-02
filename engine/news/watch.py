@@ -24,6 +24,7 @@ from engine.news import reading
 SETTINGS = Path(__file__).resolve().parents[2] / "config" / "watch.yaml"
 LIMIT = 3_000_000
 _LAST: dict = {}
+MARKET = "MARKET"               # the symbol of an event that is about no one company
 ENDINGS = r"(?:s|es|d|ed|ing|er|ers|ment|ation|fy\d+)?"
 NOT_NAMES = {"limited", "ltd", "india", "industries", "the", "co", "company", "corporation", "corp", "of"}
 
@@ -121,8 +122,32 @@ def rate(title: str, symbol: str, ask=reading.ask) -> str | None:
     return None
 
 
+def topic(title: str) -> str | None:
+    """Which kind of market-moving event a headline reads as, if any."""
+    return next((name for name, words in settings()["market"].items() if matched(title, words)), None)
+
+
+def keep_event(store: Store, feed: str, entry: dict, now: datetime, say=print) -> int:
+    """Keep a headline about the market as a whole, and alert to an urgent fresh one."""
+    c, at = settings(), entry["at"] or now
+    found = topic(entry["title"])
+    if not found or now - at > timedelta(days=c["market_keep_days"]):
+        return 0
+    key = hashlib.sha256(f"{MARKET} {entry['url']}".encode()).hexdigest()[:16]
+    if store.query("select 1 from watch_items where id = ? or (symbol = ? and title = ?)", key, MARKET, entry["title"]):
+        return 0
+    urgent, every = bool(matched(entry["title"], c["market_urgent"])), c["market_alert_every_hours"]
+    if urgent and entry["at"] and now - at <= timedelta(hours=every):
+        slot = int(now.timestamp() // (every * 3600))
+        telegram.once(store, f"market-{found}-{slot}", f"{found} (unchecked headline): {entry['title']}", now, say=say, path="today")
+    store.put("watch_items", [{"id": key, "symbol": MARKET, "title": entry["title"], "url": entry["url"], "feed": feed,
+                               "urgent": urgent, "view": None, "published_at": utc(at), "seen_at": utc(now)}])
+    store.put("watch_details", [{"id": key, "summary": entry["summary"]}])
+    return 1
+
+
 def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100, get=None, ask=reading.ask) -> int:
-    """Read the feeds that are due (at most `most` of them) and keep what names a followed stock."""
+    """Read the feeds that are due (at most `most` of them) and keep what names a followed stock or can move the market."""
     c = settings()
     due = [(n, u) for n, u in c["feeds"].items() if n not in _LAST or now - _LAST[n] >= timedelta(seconds=c["every_seconds"])]
     due = sorted(due, key=lambda f: _LAST[f[0]].timestamp() if f[0] in _LAST else 0)[:most]
@@ -142,6 +167,7 @@ def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100
             at = entry["at"] or now
             if at > now + timedelta(minutes=10) or now - at > timedelta(days=c["keep_days"]):
                 continue
+            new += keep_event(store, feed, entry, now, say)
             for symbol, patterns in stocks.items():
                 if not any(p.search(entry["title"]) for p in patterns):
                     continue
@@ -167,12 +193,17 @@ def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100
 
 
 def document(store: Store, now: datetime) -> dict:
-    keep = utc(now - timedelta(days=settings()["keep_days"]))
-    rows = store.query("select symbol, title, url, feed, urgent, view, published_at, summary from watch_items "
-                       "left join watch_details using (id) where published_at >= ? order by published_at desc limit 200", keep)
-    return {"items": [{"symbol": s, "title": t, "url": u, "feed": f, "urgent": g, "view": v,
-                       "date": p.replace(tzinfo=timezone.utc).isoformat(), "summary": x or ""}
-                      for s, t, u, f, g, v, p, x in rows]}
+    c = settings()
+    select = ("select symbol, title, url, feed, urgent, view, published_at, summary from watch_items "
+              "left join watch_details using (id) where published_at >= ? and symbol {} ? order by published_at desc limit {}")
+
+    def read(compare: str, days: int, most: int) -> list[dict]:
+        rows = store.query(select.format(compare, most), utc(now - timedelta(days=days)), MARKET)
+        return [{"symbol": s, "title": t, "url": u, "feed": f, "urgent": g, "view": v,
+                 "date": p.replace(tzinfo=timezone.utc).isoformat(), "summary": x or ""} for s, t, u, f, g, v, p, x in rows]
+
+    market = [i | {"topic": topic(i["title"]) or "Market"} for i in read("=", c["market_keep_days"], 120)]
+    return {"items": read("<>", c["keep_days"], 200), "market": market}
 
 
 def index_alerts(store: Store, prices: dict, now: datetime, say=print) -> None:

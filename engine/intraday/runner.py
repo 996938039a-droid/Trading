@@ -84,9 +84,9 @@ def pool(store: Store) -> list[str]:
 
 
 def allowed(store: Store, config: dict, symbols: list[str], day: date) -> list[str]:
-    """Leave out stocks with a vetoing event or results close by, as known before that day's open."""
+    """Leave out stocks with a vetoing event, bad news or results close by, as known before that day's open."""
     market = Market(store, config, datetime.combine(day, clock(config["intraday"]["market_open"]), IST))
-    return [s for s in symbols if not vetoes(market, s, "swing")[0]]
+    return [s for s in symbols if not vetoes(market, s, "swing")[0] and not market.news().blocks(s)]
 
 
 def equity(store: Store, config: dict, day: date) -> float:

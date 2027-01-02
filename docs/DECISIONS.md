@@ -559,3 +559,16 @@ next day. `tr close` does the same read by hand. It needs the computer on at 3:3
 
 At the owner's request it covers every stock, not only the pools: closes of the others go in a second list (`closes`),
 and their daily candles are downloaded after the 16:30 check, and after the morning run when that ends early enough.
+
+## News counts in verdicts, ideas and the fake accounts (2 January 2027, asked by the owner)
+
+Rules in `config/news.yaml`, code in `engine/news/impact.py`.
+- A stock's news points (-2 to +2) = its company's news + events touching its Yahoo industry + market-wide danger.
+- The points are added to the verdict. At -2 the stock is no idea and no fake account buys it.
+- Fake accounts sell on news only for a story the morning run opened and rated very bad (tone -2, importance 2 or more).
+  A keyword headline or an industry event never sells on its own. The owner's own holdings are never sold by this.
+- Industry effects follow commonly reported links (oil: producers gain, airlines, refiners and chemicals lose; repo cuts
+  help lenders, property and car makers; a weaker rupee helps software and drug exporters; war helps defence, hurts
+  airlines and travel). They are assumptions, not measured here, and Yahoo industries do not separate exposure within one.
+- **Not tested on past prices:** no headline history is stored. The accounts' live results now include this filter, so
+  they no longer match the tested rules exactly. Intraday uses news as known at the day's open.

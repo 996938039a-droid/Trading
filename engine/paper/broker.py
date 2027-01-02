@@ -11,7 +11,7 @@ from engine import control
 from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
-from engine.news import flags
+from engine.news import flags, impact
 from engine.screeners import screen
 from engine.strategies import levels, lines
 
@@ -94,7 +94,23 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
     for symbol, p in held.items():
         adjust_for_splits(store, symbol, p)
 
+    def close_out(symbol, price, why, day):
+        p = held.pop(symbol)
+        charges = delivery(p["qty"] * price, "sell", costs)["total"]
+        state["cash"] += p["qty"] * price - charges
+        pnl = p["qty"] * (price - p["entry"]) - charges - p["charges"]
+        store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": day,
+                                    "qty": p["qty"], "entry": p["entry"], "exit": price, "why": why, "pnl": pnl}])
+        store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": day, "side": "sell",
+                                   "qty": p["qty"], "price": price, "charges": charges}])
+        say(f"  {desk}: fake sold {symbol} at {price:,.2f} ({why}), result Rs {pnl:+,.0f}")
+
     for day in sessions:
+        news = impact.Reader(store, utc(datetime.combine(day, opens_at, IST)))
+        for symbol in list(held):              # a rated, very bad story sells at the open
+            p, why, found = held[symbol], news.sell(symbol), bar(store, symbol, day, cutoff)
+            if why and found and p["day"] < day:
+                close_out(symbol, found[0] * (1 - slip), why, day)
         equity = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
         orders = store.query("select symbol, signal_day, created_at, close, atr, note from paper_orders where desk = ? "
                              "and status = 'waiting' and signal_day < ? order by score desc, symbol", desk, day)
@@ -112,6 +128,9 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
             bad = flags.flagged(store, config, utc(datetime.combine(day, opens_at, IST)))
             if symbol in bad and created < utc(datetime.combine(day, opens_at, IST)):
                 finish("cancelled", f"red flag: {bad[symbol]}")
+                continue
+            if created < utc(datetime.combine(day, opens_at, IST)) and (against := news.blocks(symbol)):
+                finish("cancelled", against)
                 continue
             if chart:
                 if created >= utc(datetime.combine(day, opens_at, IST)):
@@ -168,16 +187,7 @@ def settle(store: Store, desk: str, config: dict, sessions: list[date], cutoff, 
                 continue
             done = simulate.step(p, *found, p["day"] == day, max_sessions, trail)
             if done:
-                price = done[0] * (1 - slip)
-                charges = delivery(p["qty"] * price, "sell", costs)["total"]
-                state["cash"] += p["qty"] * price - charges
-                pnl = p["qty"] * (price - p["entry"]) - charges - p["charges"]
-                store.put("paper_trades", [{"desk": desk, "symbol": symbol, "entry_day": p["day"], "exit_day": day,
-                                            "qty": p["qty"], "entry": p["entry"], "exit": price, "why": done[1], "pnl": pnl}])
-                store.put("paper_fills", [{"desk": desk, "symbol": symbol, "date": day, "side": "sell",
-                                           "qty": p["qty"], "price": price, "charges": charges}])
-                del held[symbol]
-                say(f"  {desk}: fake sold {symbol} at {price:,.2f} ({done[1]}), result Rs {pnl:+,.0f}")
+                close_out(symbol, done[0] * (1 - slip), done[1], day)
         total = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
         state["peak"] = max(state["peak"], total)
         if not state["halted_on"] and 100 * (1 - total / state["peak"]) >= swing["halt"]["drawdown_pct"]:

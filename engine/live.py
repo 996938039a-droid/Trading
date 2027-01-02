@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from engine.alerts import telegram
-from engine.ingest import candles, instruments, run
+from engine.ingest import candles, instruments, run, sectors
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.intraday import runner
@@ -275,6 +275,16 @@ def after_close(store: Store, client, config: dict, data_dir: Path, say=print, c
     if problem := read():
         telegram.once(store, f"closing-{clock().date()}", problem, clock(), say=say, path="today")
     update_the_rest(store, client, config, clock(), say=say)
+    label_the_rest(store, now, say=say)
+
+
+def label_the_rest(store: Store, now: datetime, say=print) -> None:
+    """The industry of stocks outside the pools, which news about an industry needs. Looked up once each."""
+    try:
+        sectors.update(store, now, say=say, every=True)
+        sectors.update(store, now, get=sectors.lookup_industry, say=say, table="industries", column="industry", every=True)
+    except (ImportError, OSError) as error:
+        say(f"  industries not looked up: {error}")
 
 
 def update_the_rest(store: Store, client, config: dict, now: datetime, say=print) -> None:

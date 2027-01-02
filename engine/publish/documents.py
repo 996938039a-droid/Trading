@@ -178,12 +178,16 @@ def combined(store: Store, config: dict, market, result, cutoff) -> dict | None:
     nifty = [r[4] for r in bars(store, index, cutoff, 300)]
     today = cutoff.replace(tzinfo=timezone.utc).astimezone(IST).date()
     points = verdict.read(rows, today, nifty, config)
-    news = (result.layers.get("news") or {}).get("score")
+    news = market.news()
     weight = config["strategies"]["verdict"]["points"]["news"]
-    if news is not None and (news >= 60 or news <= 40):
-        points.append((weight, "Recent news is good") if news >= 60 else (-weight, "Recent news is bad"))
+    points += [(weight * value, why) for value, why in news.stock(result.symbol)["reasons"]]
     veto, unchecked = vetoes(market, result.symbol, "swing")
-    return verdict.call(points, veto, config) | {"as_of_day": str(rows[-1][0]), "unchecked": unchecked}
+    out = verdict.call(points, veto, config)
+    if out["new"] == "buy" and news.blocks(result.symbol):
+        out["new"] = "wait"
+    if news.sell(result.symbol):
+        out["held"] = "exit"
+    return out | {"as_of_day": str(rows[-1][0]), "unchecked": unchecked}
 
 
 def stall_study(data_dir: Path) -> dict:

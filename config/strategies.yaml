@@ -174,7 +174,7 @@ verdict:
     candle_signals: 1        # the last three candles lean one way
     strength: 1              # beat the Nifty over 63 sessions (negative when it lagged)
     market_down: -1          # the Nifty is below its average
-    news: 1                  # only on the stock page: past news cannot be tested
+    news: 1                  # per news point (config/news.yaml): past news cannot be tested
     above_envelope: -2       # close above the top envelope line: skipping these did better on past prices
     above_bollinger: -1      # above the top Bollinger band only: skipping these lost less
     volume: 0                # up or down day on heavy volume: no weight until tested

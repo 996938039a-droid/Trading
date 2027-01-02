@@ -12,7 +12,7 @@ from engine import control
 from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
-from engine.news import flags
+from engine.news import flags, impact
 from engine.paper import broker
 from engine.strategies import model
 
@@ -72,10 +72,13 @@ def run(store: Store, config: dict, now: datetime, market, days: list, fresh: bo
                                   utc(datetime.combine(day, opens, IST)))
             equity = state["cash"] + sum(p["qty"] * p["last"] for p in held.values())
             bad = flags.flagged(store, config, utc(datetime.combine(day, opens, IST)))
+            news = impact.Reader(store, utc(datetime.combine(day, opens, IST)))
             for symbol, signal_day, side in waiting:
                 found, note = broker.bar(store, symbol, day, cutoff), ""
                 if side == "buy" and symbol in bad:
                     note = f"red flag: {bad[symbol]}"
+                elif side == "buy" and (against := news.blocks(symbol)):
+                    note = against
                 elif side == "sell" and symbol in held and found:
                     p, price = held.pop(symbol), found[0] * (1 - slip)
                     fee = delivery(p["qty"] * price, "sell", costs)["total"]
@@ -102,6 +105,18 @@ def run(store: Store, config: dict, now: datetime, market, days: list, fresh: bo
                     note = "no price that day, or nothing to do"
                 store.query("update strategy_orders set status = ?, note = ? where desk = ? and symbol = ? and signal_day = ?",
                             "cancelled" if note else "filled", note, name, symbol, signal_day)
+            for symbol in list(held):
+                why, found = news.sell(symbol), broker.bar(store, symbol, day, cutoff)
+                if why and found and held[symbol]["day"] < day:
+                    p, price = held.pop(symbol), found[0] * (1 - slip)
+                    fee = delivery(p["qty"] * price, "sell", costs)["total"]
+                    state["cash"] += p["qty"] * price - fee
+                    store.put("paper_fills", [{"desk": name, "symbol": symbol, "date": day, "side": "sell",
+                                               "qty": p["qty"], "price": price, "charges": fee}])
+                    store.put("paper_trades", [{"desk": name, "symbol": symbol, "entry_day": p["day"], "exit_day": day,
+                                                "qty": p["qty"], "entry": p["entry"], "exit": price, "why": why,
+                                                "pnl": p["qty"] * (price - p["entry"]) - fee - p["charges"]}])
+                    say(f"  {name}: fake sold {symbol} at {price:,.2f} ({why})")
             for symbol, p in held.items():
                 if found := broker.bar(store, symbol, day, cutoff):
                     p["last"], p["high"] = found[3], max(p["high"], found[3])
@@ -127,7 +142,9 @@ def run(store: Store, config: dict, now: datetime, market, days: list, fresh: bo
                 say(f"  {name}: no ranking, so no orders ({type(problem).__name__}: {problem})")
             if not order:
                 continue
-        orders = [(s, side) for s, side in decide(rules, market, month_end, held, flags.flagged(store, config, cutoff), order) if side == "sell" or not control.paused()]
+        news = impact.Reader(store, cutoff)
+        avoid = set(flags.flagged(store, config, cutoff)) | {s for s in (order if order is not None else ranked("momentum", market, month_end))[:rules["keep"]] if news.blocks(s)}
+        orders = [(s, side) for s, side in decide(rules, market, month_end, held, avoid, order) if side == "sell" or not control.paused()]
         store.put("strategy_orders", [{"desk": name, "symbol": s, "signal_day": month_end, "created_at": cutoff, "side": side,
                                        "close": None, "stop": None, "target": None, "score": len(orders) - n,
                                        "status": "waiting", "note": ""} for n, (s, side) in enumerate(orders)])

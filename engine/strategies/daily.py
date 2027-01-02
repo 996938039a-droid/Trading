@@ -15,7 +15,7 @@ from engine.backtest import report, signals, simulate
 from engine.backtest.costs import delivery
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
-from engine.news import flags
+from engine.news import flags, impact
 from engine.paper import broker
 
 from . import curve, monthly as momentum
@@ -325,16 +325,20 @@ def run(store: Store, config: dict, now: datetime, say=print) -> None:
             rows = store.query("select symbol, signal_day, created_at, side, close, stop, target, note from strategy_orders "
                                "where desk = ? and status = 'waiting' and signal_day < ? order by side desc, score desc, symbol",
                                name, day)
-            orders, bad = [], flags.flagged(store, config, start)
+            orders, bad, news = [], flags.flagged(store, config, start), impact.Reader(store, start)
             for symbol, signal_day, created, side, close, stop, target, why in rows:
                 if side == "buy" and symbol in bad:
                     finish(store, name, symbol, signal_day, "cancelled", f"red flag: {bad[symbol]}")
+                    continue
+                if side == "buy" and (against := news.blocks(symbol)):
+                    finish(store, name, symbol, signal_day, "cancelled", against)
                     continue
                 if created >= start:
                     finish(store, name, symbol, signal_day, "cancelled", "written after that day's open")
                     continue
                 orders.append({"symbol": symbol, "side": side, "close": close, "stop": stop, "target": target,
                                "why": why, "signal_day": signal_day})
+            orders = news.sales(held, orders) + orders
             state["cash"], fills, trades, outcomes = advance(state["cash"], held, orders, day,
                                                              lambda s: broker.bar(store, s, day, cutoff), rules, common, config)
             for order in orders:
@@ -359,7 +363,7 @@ def run(store: Store, config: dict, now: datetime, say=print) -> None:
             continue
         known = {r[0] for r in store.query("select symbol from strategy_orders where desk = ? and signal_day = ?", name, latest)}
         orders = [o for o in decide(name, market, latest, held, rules)
-                  if o["symbol"] not in known and not (o["side"] == "buy" and (control.paused() or o["symbol"] in flags.flagged(store, config, cutoff)))]
+                  if o["symbol"] not in known and not (o["side"] == "buy" and (control.paused() or o["symbol"] in flags.flagged(store, config, cutoff) or impact.Reader(store, cutoff).blocks(o["symbol"])))]
         store.put("strategy_orders", [{"desk": name, "symbol": o["symbol"], "signal_day": latest, "created_at": cutoff,
                                        "side": o["side"], "close": o.get("close"), "stop": o.get("stop"),
                                        "target": o.get("target"), "score": o.get("score"), "status": "waiting",

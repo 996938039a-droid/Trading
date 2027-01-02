@@ -33,7 +33,9 @@ only if the page does. Every other company gets only the checks in `checks_due`,
 
 **General market news.** Every run, search the `morning` and `daily_market` wording for news that moves the whole
 market (not one company), open the pages, and write up to 8 `news` lines with `"symbol": "MARKET"` for items from
-the last two days. Do this first, and load it. If live prices are running, `plan` and `load` are done by that
+the last two days. Do this first, and load it. Write each market title so it names the thing and
+which way it went ("Crude oil prices surge after ...", "RBI cuts repo rate ..."): config/news.yaml reads those words
+to decide which industries it counts for. If live prices are running, `plan` and `load` are done by that
 program and can take a couple of minutes: wait for them, and do not stop any program.
 
 **Annual reports** are not part of this run: `tr reports read` reads each uploaded PDF and checks its figures.

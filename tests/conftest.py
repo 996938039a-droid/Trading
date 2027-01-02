@@ -22,3 +22,12 @@ def no_news_feeds(monkeypatch):
     from engine.news import watch
 
     monkeypatch.setattr(watch, "fetch", lambda url: b"<rss/>")
+
+
+@pytest.fixture(autouse=True)
+def no_yahoo(monkeypatch):
+    """Looking up sectors and industries never touches the network in tests."""
+    from engine.ingest import sectors
+
+    monkeypatch.setattr(sectors, "lookup", lambda symbol: None)
+    monkeypatch.setattr(sectors, "lookup_industry", lambda symbol: None)

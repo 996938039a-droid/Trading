@@ -202,7 +202,9 @@ def document(store: Store, now: datetime) -> dict:
         return [{"symbol": s, "title": t, "url": u, "feed": f, "urgent": g, "view": v,
                  "date": p.replace(tzinfo=timezone.utc).isoformat(), "summary": x or ""} for s, t, u, f, g, v, p, x in rows]
 
-    market = [i | {"topic": topic(i["title"]) or "Market"} for i in read("=", c["market_keep_days"], 120)]
+    from engine.news import impact                   # it imports this module
+
+    market = [i | {"topic": topic(i["title"]) or "Market", "touches": impact.touches(i["title"])} for i in read("=", c["market_keep_days"], 120)]
     return {"items": read("<>", c["keep_days"], 200), "market": market}
 
 

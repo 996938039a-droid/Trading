@@ -757,7 +757,7 @@ function Verdict({ s }: { s: Any }) {
       {!!v.for.length && <><p className="muted">In favour</p><ul>{v.for.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.against.length && <><p className="muted">Against</p><ul>{v.against.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
       {!!v.unchecked.length && <p className="muted">Not checked yet: {v.unchecked.join(", ")}.</p>}
-      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. Tested on past prices without news and red flags, buying on it (bands included) made -4.5% a year in 2011–2018 and +0.4% in 2019–2026, far behind the Nifty’s +7.4% and +11.1%, so read it as a summary of the charts, not a tip. It changes no automatic trade.</p>
+      <p className="muted">Score {v.score}, from finished days up to {v.as_of_day}. News counts in the score now. Tested on past prices without news and red flags, buying on it (bands included) made -4.5% a year in 2011–2018 and +0.4% in 2019–2026, far behind the Nifty’s +7.4% and +11.1%, so read it as a summary of the charts, not a tip. It changes no automatic trade.</p>
     </Card>
   );
 }
@@ -812,9 +812,9 @@ function MarketEvents({ few = 10 }: { few?: number }) {
   const ordered = [...items].sort((a, b) => Number(b.urgent) - Number(a.urgent));
   return (
     <Card wide title="Events that can move the market (not yet checked)">
-      {ordered.slice(0, all ? 120 : few).map((i) => <p key={i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} <b>{i.topic}</b> · {i.date.slice(0, 10)} · <a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}</span></p>)}
+      {ordered.slice(0, all ? 120 : few).map((i) => <p key={i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} <b>{i.topic}</b> · {i.date.slice(0, 10)} · <a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}{i.touches ? ` · counts as ${i.touches}` : " · no stock rule matches it"}</span></p>)}
       {ordered.length > few && <div className="actions"><button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${ordered.length}`}</button></div>}
-      <p className="muted">Picked up by keyword while your laptop is on. They do not change any score or trade.</p>
+      <p className="muted">Picked up by keyword while your laptop is on. Where a headline says what it counts as, it moves those stocks' verdicts and can stop a fake buy. This is a rough reading that could not be tested on past prices.</p>
     </Card>
   );
 }

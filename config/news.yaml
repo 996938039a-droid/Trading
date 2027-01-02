@@ -1,0 +1,75 @@
+# How tracked news counts for a stock (engine/news/impact.py). Untested on past prices: no headline history is kept.
+# A stock's news points run from -2 to +2: its own company's news, plus the events that touch its industry,
+# plus market-wide danger. They are added to the verdict.
+company_days: 7              # rated company news counts for this long
+headline_days: 3             # unrated headlines and market events count for this long
+block_buys_at_most: -2       # no fake account buys, and no idea passes, at this or worse
+sell_on:                     # a fake account sells a holding only on news the morning run opened and rated
+  tone: -2                   # very bad
+  importance: 2              # at least notable
+  days: 3
+bad_words: [fraud, scam, forensic, raid, arrest, money laundering, auditor resign, auditor quits, default, insolvency,
+            bankruptcy, liquidation, downgrade, sebi order, sebi bar, ban, banned, show cause, penalty, profit warning,
+            loss widens, plant shut, fire, explosion, recall, usfda warning, import alert, tax demand, trading halt,
+            suspension, delisting, whistleblower, data breach, cyber attack, strike, lockout, crash, plunge, tumble,
+            lower circuit, slips, falls, drops]
+good_words: [wins, bags, new order, upgrade, approval, record profit, record sales, buyback, bonus issue, upper circuit,
+             surge, rally, jumps, soars]
+# An event: a headline with one of `about` (and one of `with`, if given) and none of `unless`. `needs` headlines
+# more than the opposite way are required. Industries are Yahoo's names. `market` applies to every stock.
+events:
+  oil prices up:
+    about: [crude, brent, oil price, oil prices, hormuz]
+    with: [surge, jump, rise, soar, spike, climb, rally, high, disrupt, block, attack, closure]
+    unless: [fall, drop, slump, ease, slip, plunge, decline]
+    helps: [Oil & Gas E&P]
+    hurts: [Airlines, Oil & Gas Refining & Marketing, Specialty Chemicals]
+  oil prices down:
+    about: [crude, brent, oil price, oil prices]
+    with: [fall, drop, slump, ease, slip, plunge, decline]
+    helps: [Airlines, Oil & Gas Refining & Marketing, Specialty Chemicals]
+    hurts: [Oil & Gas E&P]
+  war escalation:
+    about: [war, airstrike, air strike, missile, invasion, military strike, drone attack, drone strike, terror attack, blockade]
+    with: [escalat, launch, strike, attack, invade, retaliat, declare, kill]
+    unless: [ceasefire, peace, truce, talks, anniversary, trade war, price war]
+    needs: 3
+    helps: [Aerospace & Defense]
+    hurts: [Airlines, Travel Services, Lodging]
+    market: -1
+  market fall:
+    about: [sensex, nifty, stock market, wall street, global markets, asian markets]
+    with: [crash, plunge, tumble, rout, sell-off, selloff, bloodbath, circuit breaker]
+    needs: 2
+    market: -1
+  interest rates down:
+    about: [rbi, repo, repo rate]
+    with: [cut, cuts, lower, lowers, easing, reduces]
+    unless: [unchanged, holds, pause, hike]
+    helps: [Banks - Regional, Credit Services, Mortgage Finance, Real Estate - Development, Real Estate - Diversified, Auto Manufacturers]
+  interest rates up:
+    about: [rbi, repo, repo rate]
+    with: [hike, hikes, raise, raises, tighten, tightening]
+    unless: [unchanged, holds, pause]
+    hurts: [Banks - Regional, Credit Services, Mortgage Finance, Real Estate - Development, Real Estate - Diversified, Auto Manufacturers]
+  rupee weaker:
+    about: [rupee]
+    with: [fall, weaken, slump, record low, slip, depreciat, drop]
+    unless: [recover, rise, gain, strengthen]
+    helps: [Information Technology Services, Software - Application, Software - Infrastructure, Drug Manufacturers - Specialty & Generic]
+    hurts: [Airlines, Oil & Gas Refining & Marketing]
+  rupee stronger:
+    about: [rupee]
+    with: [recover, rise, gain, strengthen, appreciat]
+    unless: [fall, weaken, record low]
+    helps: [Airlines, Oil & Gas Refining & Marketing]
+    hurts: [Information Technology Services, Software - Application, Software - Infrastructure]
+  metal prices up:
+    about: [copper, aluminium, aluminum, steel price, steel prices, metal prices]
+    with: [surge, jump, rise, soar, rally, climb]
+    unless: [fall, drop, slump]
+    helps: [Steel, Aluminum, Copper, Other Industrial Metals & Mining]
+  metal prices down:
+    about: [copper, aluminium, aluminum, steel price, steel prices, metal prices]
+    with: [fall, drop, slump, plunge, decline]
+    hurts: [Steel, Aluminum, Copper, Other Industrial Metals & Mining]

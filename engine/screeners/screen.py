@@ -159,6 +159,8 @@ def evaluate(market: Market, symbol: str, desk: str, data_status: tuple) -> Resu
         result.status, result.reasons = "vetoed", hit
         return result
     signals, mood = market.rules["signals"], market.shared()["regime"]
+    if against := market.news().blocks(symbol):
+        result.reasons.append(against)
     if mood is None:
         result.reasons.append("market mood could not be worked out")
     elif desk == "swing" and mood == "panic":

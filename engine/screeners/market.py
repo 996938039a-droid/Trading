@@ -6,6 +6,7 @@ from engine.features import indicators as ind
 from engine.features import layers as ly
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.news import impact
 from engine.regime import regime
 
 HISTORY_DAYS = 1200  # calendar days: enough for a 200-day average plus a year of percentiles
@@ -21,7 +22,7 @@ class Market:
         self.bars: dict[str, dict] = {}
         self.load(self.pool + [self.benchmark, self.vix])
         self.returns_3m = {s: ind.change(self.bars[s]["close"], 63) for s in self.pool if s in self.bars}
-        self._shared = None
+        self._shared, self._news = None, None
 
     # ---- prices
     def load(self, symbols: list[str]) -> None:
@@ -163,6 +164,11 @@ class Market:
                 },
             }
         return self._shared
+
+    def news(self) -> impact.Reader:
+        if self._news is None:
+            self._news = impact.Reader(self.store, self.cutoff)
+        return self._news
 
     # ---- per stock
     def sector_layer(self, symbol: str) -> ly.Layer:

@@ -1,0 +1,48 @@
+from datetime import datetime, timedelta
+
+from engine.ingest.store import Store
+from engine.news import impact
+
+NOW = datetime(2027, 1, 4, 3, 45)
+
+
+def store_with(headlines=(), rated=()):
+    store = Store()
+    store.put("industries", [{"symbol": s, "industry": i, "source": "test", "published_at": NOW - timedelta(days=30)}
+                             for s, i in (("AIR", "Airlines"), ("OIL", "Oil & Gas E&P"), ("SOFT", "Software - Application"))])
+    store.put("watch_items", [{"id": str(n), "symbol": s, "title": t, "url": f"https://x/{n}", "feed": "f", "urgent": False,
+                               "view": None, "published_at": NOW - timedelta(hours=2), "seen_at": NOW - timedelta(hours=1)}
+                              for n, (s, t) in enumerate(headlines)])
+    store.put("news_items", [{"id": f"r{n}", "symbol": s, "title": t, "url": f"https://y/{n}", "tone": tone, "importance": imp,
+                              "source": "web", "published_at": NOW - timedelta(days=1)}
+                             for n, (s, t, tone, imp) in enumerate(rated)])
+    return store
+
+
+def test_an_oil_rise_counts_by_industry():
+    news = impact.Reader(store_with([("MARKET", "Crude oil prices surge as supply is disrupted")]), NOW)
+    assert news.stock("AIR")["points"] == -1
+    assert news.stock("OIL")["points"] == 1
+    assert news.stock("SOFT")["points"] == 0
+
+
+def test_war_needs_several_headlines_and_then_counts_for_every_stock():
+    one = [("MARKET", "Missile strikes launched overnight")]
+    assert impact.Reader(store_with(one), NOW).stock("SOFT")["points"] == 0
+    three = one + [("MARKET", "War escalates as troops attack"), ("MARKET", "Air strike kills dozens")]
+    news = impact.Reader(store_with(three), NOW)
+    assert news.stock("SOFT")["points"] == -1
+    assert news.blocks("AIR") and not news.blocks("SOFT")
+
+
+def test_only_a_rated_very_bad_story_sells():
+    news = impact.Reader(store_with([("SOFT", "SOFT faces fraud probe")]), NOW)
+    assert news.stock("SOFT")["points"] == -1 and news.sell("SOFT") is None
+    news = impact.Reader(store_with(rated=[("SOFT", "Auditor finds books falsified", -2, 3)]), NOW)
+    assert news.stock("SOFT")["points"] == -2 and news.blocks("SOFT") and news.sell("SOFT")
+    assert news.sales({"SOFT": {}}, [])[0]["side"] == "sell"
+
+
+def test_nothing_seen_later_is_used():
+    store = store_with(rated=[("SOFT", "Auditor finds books falsified", -2, 3)])
+    assert impact.Reader(store, NOW - timedelta(days=3)).stock("SOFT")["points"] == 0

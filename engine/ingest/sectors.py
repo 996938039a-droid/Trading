@@ -17,9 +17,11 @@ def lookup_industry(symbol: str) -> str | None:
     return yfinance.Ticker(f"{symbol}.NS").info.get("industry")
 
 
-def update(store: Store, now: datetime, get=lookup, say=print, table: str = "sectors", column: str = "sector") -> list[str]:
-    """Look up pool stocks that have no sector (or industry) yet. Returns those still without one."""
-    wanted = [r[0] for r in store.query("select distinct symbol from pools where symbol not in "
+def update(store: Store, now: datetime, get=None, say=print, table: str = "sectors", column: str = "sector",
+           every: bool = False) -> list[str]:
+    """Look up pool stocks (or every company) with no sector or industry yet. Returns those still without one."""
+    get = get or lookup
+    wanted = [r[0] for r in store.query(f"select distinct symbol from {'companies' if every else 'pools'} where symbol not in "
                                         f"(select symbol from {table}) order by symbol")]
     unknown, errors = [], 0
     for number, symbol in enumerate(wanted, 1):

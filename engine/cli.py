@@ -485,6 +485,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             inbox.run(store, loaded, args.step, now, DATA_DIR)
             return 0
         if args.stage == "sectors":
+            live.label_the_rest(store, now, say=say)
             unknown = sectors.update(store, now, say=say)
             say(f"Finished. No sector found for {len(unknown)}: {', '.join(unknown[:30]) or 'none'}")
             unknown = sectors.update(store, now, get=sectors.lookup_industry, say=say, table="industries", column="industry")

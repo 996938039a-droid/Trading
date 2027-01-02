@@ -137,9 +137,11 @@ def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, slee
     built, until = set(), clock() + seconds
     every, news_at = news_watch.settings()["round_seconds"], None
     talk, answering = talk or answer_questions, None
-    while (at := clock()) < until:
+    busy = lambda: answering is not None and answering.is_alive()
+    # the next run cannot start before a long answer ends, so until then this one goes on reading the news
+    while (at := clock()) < until or busy():
         # a model can take many minutes, so it answers beside this loop, not inside it
-        if answering is None or not answering.is_alive():
+        if at < until and not busy():
             answering = threading.Thread(target=talk, args=(say,))
             answering.start()
         try:

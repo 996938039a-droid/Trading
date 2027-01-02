@@ -329,13 +329,19 @@ def test_the_close_is_saved_provisionally_and_checked_an_hour_later(tmp_path, mo
     store = Store()
     market(store)
     store.put("pools", [{"pool": "swing", "symbol": s, "rank": n} for n, s in enumerate(("A", "GONE"))])
+    store.put("companies", [{"symbol": "SMALL", "name": "Small Co"}])
+    price(store, "SMALL", D2, 10, 11, 9, 10)
+    rest = []
+    monkeypatch.setattr(live.run, "fetch", lambda *a, **k: rest.append(a[4]) or [])
     read = lambda: __import__("json").loads((tmp_path / "publish" / "live.json").read_text())
     saturday = at(D2, 11) + timedelta(days=(5 - D2.weekday()) % 7)
     assert live.close_prices(store, Client(), CONFIG, tmp_path, saturday, say=lambda s: None) == ["GONE"]
     sent = read()
     friday = saturday.date() - timedelta(days=1)
     assert sent["date"] == str(friday) and sent["as_of"].startswith(f"{friday}T15:30")
-    assert sent["closing"] == "provisional" and sent["prices"]["A"]["last"] == 104.0
+    assert sent["closing"] == "provisional" and sent["prices"]["A"]["last"] == 104.0 and "SMALL" not in sent["prices"]
+    others = __import__("json").loads((tmp_path / "publish" / "closes.json").read_text())
+    assert others["date"] == str(friday) and list(others["prices"]) == ["SMALL"]
 
     now, client, told = [at(D2, 15).replace(minute=30)], Client(), []
     monkeypatch.setattr(live, "build_asked", lambda *a, **k: None)
@@ -345,5 +351,5 @@ def test_the_close_is_saved_provisionally_and_checked_an_hour_later(tmp_path, mo
         now[0] += timedelta(minutes=20)
 
     live.after_close(store, client, CONFIG, tmp_path, say=lambda s: None, clock=lambda: now[0], sleep=sleep)
-    assert client.calls == 2 and read()["prices"]["A"]["last"] == 105.0 and now[0].time() >= time(16, 30)
+    assert rest == ["allstocks"] and client.calls == 4 and read()["prices"]["A"]["last"] == 106.0 and now[0].time() >= time(16, 30)
     assert told == ["No closing price for 1 stocks: GONE"]

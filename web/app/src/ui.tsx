@@ -44,9 +44,20 @@ export function useLive(): { live?: Live; fresh: boolean } {
   const [state, set] = useState<{ live?: Live; fresh: boolean }>({ fresh: false });
   useEffect(() => {
     let on = true;
-    const read = () => doc<Live>("live").then((live) => on && set({ live, fresh: Date.now() - new Date(live.as_of).getTime() < 90_000 }), () => {});
-    read();
-    const timer = setInterval(read, 10_000);
+    // after the close, the smaller stocks' prices are in a second, larger list, read much less often
+    let rest: Pick<Live, "date" | "prices"> | undefined, asked = 0;
+    const read = async () => {
+      const live = await doc<Live>("live");
+      if (live.closing && Date.now() - asked > 300_000) {
+        asked = Date.now();
+        rest = await doc<Pick<Live, "date" | "prices">>("closes").catch(() => undefined);
+      }
+      const prices = live.closing && rest?.date === live.date ? { ...rest.prices, ...live.prices } : live.prices;
+      if (on) set({ live: { ...live, prices }, fresh: Date.now() - new Date(live.as_of).getTime() < 90_000 });
+    };
+    const again = () => read().catch(() => {});
+    again();
+    const timer = setInterval(again, 10_000);
     return () => { on = false; clearInterval(timer); };
   }, []);
   return state;

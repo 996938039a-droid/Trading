@@ -556,3 +556,6 @@ The market-hours run now saves the close of both stock pools and everything foll
 again at 16:30, with a phone note if a price is missing or it could not be read. The figures are marked provisional and
 are for screens only. D14 is unchanged: the daily candle used by screens and fake orders is still stored from 00:30 the
 next day. `tr close` does the same read by hand. It needs the computer on at 3:30 and the day's Kite sign-in.
+
+At the owner's request it covers every stock, not only the pools: closes of the others go in a second list (`closes`),
+and their daily candles are downloaded after the 16:30 check, and after the morning run when that ends early enough.

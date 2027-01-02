@@ -6,7 +6,7 @@ import json
 import sys
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as time_of_day, timedelta
 from pathlib import Path
 
 import duckdb
@@ -379,6 +379,9 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
                 telegram.send("Morning run needs a look. " + " ".join(problems) +
                               (f" Failed downloads: {', '.join(failed[:10])}" if failed else ""), say=say)
             say(f"Failed downloads: {', '.join(failed) or 'none'}")
+            # last, so that orders and the app never wait for it; skipped if the market-hours run needs the database soon
+            if not time_of_day(8, 45) <= datetime.now(IST).time() <= time_of_day(15, 30):
+                live.update_the_rest(store, client, loaded, datetime.now(IST), say=say)
             return 0
         if args.command == "test-alert":
             sent = telegram.send("Test notification. Alerts are working.", say=say)

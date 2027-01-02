@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from engine.alerts import telegram
-from engine.ingest import candles, instruments
+from engine.ingest import candles, instruments, run
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
 from engine.intraday import runner
@@ -198,8 +198,15 @@ def news_page(store: Store, data_dir: Path, now: datetime, say=print, request=cl
 
 
 def closing_symbols(store: Store, data_dir: Path) -> list[str]:
-    """The stocks whose close is saved the same day: both stock pools and everything followed."""
+    """The stocks the app's quick price list holds after the close: both stock pools and everything followed."""
     return sorted(set(symbols(store, data_dir)) | {r[0] for r in store.query("select symbol from pools")})
+
+
+def other_symbols(store: Store, taken: list[str]) -> list[str]:
+    """Every other stock that still trades. Its close goes in a second list, which the app reads less often."""
+    rows = store.query("select distinct symbol from candles_day where date >= "
+                       "(select max(date) from candles_day) - 15 and symbol in (select symbol from companies)")
+    return sorted({r[0] for r in rows} - set(taken))
 
 
 def last_session(config: dict, now: datetime) -> date:
@@ -230,8 +237,11 @@ def close_prices(store: Store, client, config: dict, data_dir: Path, now: dateti
             mine["value"] += h["qty"] * (new - h["last"])
             h["last"], h["pnl"] = new, h["qty"] * (new - h["entry"])
     publish(page, data_dir, request)
-    missing = [s for s in wanted if s not in prices]
-    say(f"  closing prices for {session}: {len(prices)} stocks saved, {len(missing)} without a price")
+    rest = other_symbols(store, wanted)
+    others = quotes(client, rest)
+    publish({"as_of": stamp.isoformat(), "date": str(session), "prices": others}, data_dir, request, name="closes")
+    missing = [s for s in wanted + rest if s not in {**prices, **others}]
+    say(f"  closing prices for {session}: {len(prices) + len(others)} stocks saved, {len(missing)} without a price")
     return missing
 
 
@@ -261,6 +271,17 @@ def after_close(store: Store, client, config: dict, data_dir: Path, say=print, c
         sleep(config["paper"]["live"]["every_seconds"])
     if problem := read():
         telegram.once(store, f"closing-{clock().date()}", problem, clock(), say=say, path="today")
+    update_the_rest(store, client, config, clock(), say=say)
+
+
+def update_the_rest(store: Store, client, config: dict, now: datetime, say=print) -> None:
+    """Daily candles for the stocks outside the pools, up to the last final one. Never worth stopping a run for."""
+    say("Updating the daily candles of every other stock")
+    try:
+        if failed := run.fetch(store, client, config, now, "allstocks", say=say):
+            say(f"  {len(failed)} stocks could not be downloaded: {', '.join(failed[:10])}")
+    except (KiteError, ValueError, OSError) as error:
+        say(f"  other stocks not updated: {error}")
 
 
 def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> bool:

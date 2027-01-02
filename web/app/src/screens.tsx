@@ -111,7 +111,7 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty, note }: { no
           <p className="cost"><span className="k">Invests about </span><b>{rupees(cost)}</b>{stop && stop < entry ? <span className="muted loss"><i> · </i>{rupees(shares * (entry - stop))} lost at the stop</span> : null}</p>
           <Warn items={warnings} />
           {!warnings.length && <p className="strip clear muted">No warnings</p>}
-          <button className="approve" disabled={short || said === "Sending…"} onClick={approve}>Auto-buy {shares} at {price(entry)}</button>
+          <button className="approve" disabled={short || said === "Sending…"} onClick={approve}>Auto-buy<span className="more"> {shares} at {price(entry)}</span></button>
         </div>}
       {said && <p role="status" className="muted">{said}</p>}
     </>
@@ -532,7 +532,7 @@ export function Desks() {
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p></div>
               <div>{i.levels ? <dl><div><dt>Swing entry</dt><dd>{price(i.levels.entry)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.levels.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.levels.target)}</dd></div></dl> : i.plan?.stop && <dl><div><dt>Last close</dt><dd>{price(i.plan.entry_about)}</dd></div><div><dt><Term word="stop">Stop</Term></dt><dd>{price(i.plan.stop)}</dd></div><div><dt><Term word="target">Target</Term></dt><dd>{price(i.plan.target)}</dd></div></dl>}
               {i.qty != null && !i.levels && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
-              {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average {gain(i.ev)}. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}</div>
+              {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average <span style={{ whiteSpace: "nowrap" }}>{gain(i.ev)}</span>. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}</div>
               <div><Tech symbol={i.symbol} /></div>
               <div><NewsTag news={i.news} />
               {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}

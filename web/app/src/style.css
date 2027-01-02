@@ -282,7 +282,7 @@ th { font-size:.68rem; } th, td { padding:6px 8px; } table { font-size:.85rem; }
 .dial { max-width:190px; }
 /* the foot of every idea card is one fixed grid: two equal boxes, a strip, two equal buttons */
 .auto .cost i { font-style:normal; } .auto .strip.clear { display:none; }
-.ideas .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:68px 34px minmax(38px,auto); gap:8px; align-items:stretch; border-top:1px solid var(--grid); padding-top:10px; }
+.ideas .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:68px 34px 38px; gap:8px; align-items:stretch; border-top:1px solid var(--grid); padding-top:10px; }
 .ideas .actions > *, .ideas .auto > * { min-width:0; margin:0; } .ideas .actions .auto { display:contents; }
 .ideas .auto > label, .ideas .auto > p.cost, .ideas .actions > p.fig { grid-row:1; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:2px; padding:6px 10px; background:var(--soft); border-radius:8px; font-size:.95rem; line-height:1.25; overflow:hidden; }
 .ideas .auto > label, .ideas .actions > p.left { grid-column:1; } .ideas .auto > p.cost, .ideas .actions > p.right { grid-column:2; }
@@ -346,4 +346,7 @@ dt .term button { border-bottom:0; text-decoration:underline dotted; text-underl
 }
 .stock-row .industry + br { display:none; } .stock-row .industry { margin-bottom:2px; }
 :root { --on-accent:#08111f; } :root[data-theme=light] { --on-accent:#fff; } .dot { color:var(--on-accent); }
-@media (max-width:500px) { .ideas .actions { grid-template-rows:68px 34px 52px; } }
+/* label, value and note sit at the same height in every box; the shares and the price are shown above, so the button needs only its name and never wraps */
+.ideas .auto > label, .ideas .auto > p.cost, .ideas .actions > p.fig { justify-content:flex-start; } .ideas .actions .k { height:12px; line-height:12px; white-space:nowrap; }
+.ideas .actions :is(.cost, .fig) b { line-height:26px; } .ideas .auto > label input:not([type=range]):not([type=checkbox]) { height:26px; min-height:26px; } .ideas .actions .loss { margin-top:-2px; }
+.ideas .approve .more { display:none; } .ideas .actions > :is(a.button, button), .ideas .auto > button { white-space:nowrap; padding:4px 8px; }

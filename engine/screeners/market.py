@@ -165,7 +165,7 @@ class Market:
             }
         return self._shared
 
-    def news(self) -> impact.Reader:
+    def news(self) -> "impact.Reader":   # quoted: impact may still be loading when this is read
         if self._news is None:
             self._news = impact.Reader(self.store, self.cutoff)
         return self._news

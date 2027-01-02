@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from datetime import datetime, timedelta
 
 from engine.ingest.store import Store
@@ -46,3 +48,17 @@ def test_only_a_rated_very_bad_story_sells():
 def test_nothing_seen_later_is_used():
     store = store_with(rated=[("SOFT", "Auditor finds books falsified", -2, 3)])
     assert impact.Reader(store, NOW - timedelta(days=3)).stock("SOFT")["points"] == 0
+
+
+def test_headlines_that_only_look_like_an_event_are_left_out():
+    for title in ("Cheaper RBI forex swaps help India Inc raise $33.9 bn", "US Fed raises interest rate by 25 basis points",
+                  "How cable makers could face margin pressure as a copper tariff sends prices soaring"):
+        assert impact.kinds(title) == []
+    assert impact.kinds("Rupee slips 10 paise as crude jumps") == ["rupee weaker"]   # oil is unclear: "slips" and "jumps"
+    assert impact.kinds("RBI cuts repo rate by 25 basis points") == ["interest rates down"]
+    assert impact.kinds("RBI raises repo rate to 6%") == ["interest rates up"]
+
+
+def test_the_news_reader_can_be_imported_on_its_own():
+    done = subprocess.run([sys.executable, "-c", "import engine.news.impact"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

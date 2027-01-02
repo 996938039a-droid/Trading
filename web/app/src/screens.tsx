@@ -508,8 +508,8 @@ function NewsBox({ news, against = [], unchecked = [] }: { news?: { points: numb
   const bad = against.map((a) => (a.startsWith("news against it") ? "the news above" : a)); // the reasons are already listed
   return (
     <div className="newsbox" tabIndex={0} role="group" aria-label="News and checks">
-      <span className={`tag ${points > 0 ? "up" : points < 0 ? "down" : ""}`}>news {points > 0 ? "+" : ""}{points}</span>
-      {news?.reasons.length ? news.reasons.map((r) => <p key={r}>{r}</p>) : <p>No news is moving this stock.</p>}
+      <span className={`tag ${points > 0 ? "up" : points < 0 ? "down" : ""}`}>news {news ? `${points > 0 ? "+" : ""}${points}` : "not counted"}</span>
+      {news?.reasons.length ? news.reasons.map((r) => <p key={r}>{r}</p>) : <p>{news ? "No news is moving this stock." : "This list was made before news was counted."}</p>}
       {bad.length > 0 && <p><b>Against:</b> {bad.join("; ")}</p>}
       {unchecked.length > 0 && <p><b>Not checked:</b> {unchecked.join(", ")}</p>}
     </div>

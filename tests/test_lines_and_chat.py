@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 
 from engine import chat, chat_online, cli, config
 from engine.backtest import stall
@@ -196,3 +198,17 @@ def test_news_is_read_every_ten_minutes_with_no_page_asked_for():
     cli.watch_opened(print, asked=lambda: set(), build=lambda now, say: built.append(1) or True,
                      seconds=1500, sleep=lambda s: None, clock=lambda: next(ticks), talk=lambda say: None)
     assert len(built) == 3                                   # at once, then at 600 and 1200 seconds
+
+
+def test_news_goes_on_while_a_long_answer_finishes():
+    done, ticks, built = threading.Event(), iter(range(0, 4000, 100)), []
+
+    def build(now, say):
+        built.append(1)
+        if len(built) == 5:                                  # past the end of the run, which is at 1500 seconds
+            done.set()
+        return True
+
+    cli.watch_opened(print, asked=lambda: set(), build=build, seconds=1500, sleep=lambda s: time.sleep(0.01),
+                     clock=lambda: next(ticks), talk=lambda say: done.wait(10))
+    assert len(built) == 5

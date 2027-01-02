@@ -7,7 +7,7 @@ Reads quotes from Kite (read only), fills your own fake orders at them and publi
 import json
 import math
 import time as timer
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from engine.alerts import telegram
@@ -195,6 +195,72 @@ def news_page(store: Store, data_dir: Path, now: datetime, say=print, request=cl
         publish(page, data_dir, request, name="macro")
     except (cloud.CloudError, OSError, ValueError) as error:
         say(f"  news page not updated: {error}")
+
+
+def closing_symbols(store: Store, data_dir: Path) -> list[str]:
+    """The stocks whose close is saved the same day: both stock pools and everything followed."""
+    return sorted(set(symbols(store, data_dir)) | {r[0] for r in store.query("select symbol from pools")})
+
+
+def last_session(config: dict, now: datetime) -> date:
+    """The latest trading day whose market has closed."""
+    today, holidays = now.astimezone(IST).date(), set(config["data"]["holidays"])
+    closed = now.astimezone(IST).time() >= time.fromisoformat(config["paper"]["live"]["market_closes_at"])
+    if closed and today.weekday() < 5 and str(today) not in holidays:
+        return today
+    return broker.previous_session(today, holidays)
+
+
+def close_prices(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> list[str]:
+    """Publish the day's closing prices, marked provisional. Returns the stocks no price came for.
+
+    For screens only: nothing is stored with the candles and no order is filled from them.
+    """
+    wanted = closing_symbols(store, data_dir)
+    prices = quotes(client, wanted)
+    if not prices:
+        raise KiteError("no closing prices came back")
+    session = last_session(config, now)
+    stamp = datetime.combine(session, time.fromisoformat(config["paper"]["live"]["market_closes_at"]), IST)
+    page = document(store, config, prices, stamp) | {"closing": "provisional", "read_at": now.astimezone(IST).isoformat()}
+    mine = page["mine"]
+    for h in mine["holdings"]:
+        if h["symbol"] in prices:
+            new = prices[h["symbol"]]["last"]
+            mine["value"] += h["qty"] * (new - h["last"])
+            h["last"], h["pnl"] = new, h["qty"] * (new - h["entry"])
+    publish(page, data_dir, request)
+    missing = [s for s in wanted if s not in prices]
+    say(f"  closing prices for {session}: {len(prices)} stocks saved, {len(missing)} without a price")
+    return missing
+
+
+def after_close(store: Store, client, config: dict, data_dir: Path, say=print, clock=lambda: datetime.now(IST),
+                sleep=timer.sleep, request=cloud.call) -> None:
+    """Save the close as the market shuts, then read it again an hour later and say if anything is wrong."""
+    now = clock()
+    if now.weekday() >= 5 or str(now.date()) in config["data"]["holidays"]:
+        return
+    check_at = time.fromisoformat(config["paper"]["live"]["check_closing_at"])
+
+    def read() -> str | None:
+        try:
+            missing = close_prices(store, client, config, data_dir, clock(), say=say, request=request)
+        except (KiteError, cloud.CloudError, OSError) as error:
+            return f"Closing prices not saved: {error}"
+        return f"No closing price for {len(missing)} stocks: {', '.join(missing[:10])}" if missing else None
+
+    first = read()
+    if first:
+        say(f"  {first}")
+    while clock().time() < check_at:
+        try:
+            build_asked(store, config, data_dir, clock(), say=say)      # pages you open are still built while waiting
+        except Exception as error:
+            say(f"  opened pages not built: {error}")
+        sleep(config["paper"]["live"]["every_seconds"])
+    if problem := read():
+        telegram.once(store, f"closing-{clock().date()}", problem, clock(), say=say, path="today")
 
 
 def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> bool:

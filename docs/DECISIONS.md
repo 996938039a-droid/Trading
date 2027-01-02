@@ -549,3 +549,10 @@ rates, government and trade, economy figures, markets, unrest, disasters) are ke
 the chat, and an urgent one alerts the phone at most once per topic in 6 hours. World feeds were added. All feeds are
 read at least every 10 minutes while the computer is on. Limits: keywords miss events worded another way, headlines are
 unchecked, and nothing runs with the computer off. Events change no score or trade.
+
+## Same-day closing prices on screens (2 January 2027, owner's request)
+
+The market-hours run now saves the close of both stock pools and everything followed as the market shuts, and reads it
+again at 16:30, with a phone note if a price is missing or it could not be read. The figures are marked provisional and
+are for screens only. D14 is unchanged: the daily candle used by screens and fake orders is still stored from 00:30 the
+next day. `tr close` does the same read by hand. It needs the computer on at 3:30 and the day's Kite sign-in.

@@ -20,6 +20,7 @@ live:
   every_seconds: 15
   patterns_every_seconds: 600   # re-read patterns of holdings, ideas and stocks opened today
   market_closes_at: "15:30"
+  check_closing_at: "16:30"    # closing prices are read again and checked; they stay provisional until the next morning
 morning:
   wait_for_sign_in_until: "08:30"
   check_every_minutes: 5

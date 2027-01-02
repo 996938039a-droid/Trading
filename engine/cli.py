@@ -259,6 +259,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
     replay.add_argument("first", type=date.fromisoformat, metavar="DATE")
     replay.add_argument("last", type=date.fromisoformat, nargs="?", metavar="END_DATE")
     commands.add_parser("model-ranking", help="rank stocks for the machine learning account (about 40 minutes)")
+    commands.add_parser("close", help="save the last closing prices, provisional (needs your Kite sign-in)")
     commands.add_parser("web", help="open the dashboard on this computer")
     commands.add_parser("pause", help="kill switch: no new fake orders")
     commands.add_parser("resume", help="turn new signals back on")
@@ -404,6 +405,12 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             order = model_ranking(store, loaded, now, say)
             say("Top 15: " + ", ".join(order[:15]) if order else "No ranking could be made.")
             return 0 if order else 1
+        if args.command == "close":
+            if live.market_open(loaded, now):
+                say("The market is open: live prices cover it.")
+                return 0
+            live.close_prices(store, client, loaded, DATA_DIR, now, say=say)
+            return 0
         if args.command == "backup":
             jobs.backup(store, DATA_DIR, now, say=say)
             return 0
@@ -424,6 +431,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             except ValueError as error:
                 say(f"Intraday desk not run: {error}")
             live.watch(store, client, loaded, DATA_DIR, say=say)
+            live.after_close(store, client, loaded, DATA_DIR, say=say)
             return 0
         if args.command == "strategies":
             results = strategies.test(store, loaded, now, say=say)
@@ -446,6 +454,7 @@ def main(argv: list[str] | None = None, client: KiteClient | None = None, store:
             if not live.wait_for_sign_in(client, loaded, say=say):
                 return 0
             live.watch(store, client, loaded, DATA_DIR, say=say)
+            live.after_close(store, client, loaded, DATA_DIR, say=say)
             return 0
         if args.command == "levels":
             text = "\n".join(chart_levels.describe(chart_levels.test(store, loaded, now, say=say)))

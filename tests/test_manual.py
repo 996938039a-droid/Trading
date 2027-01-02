@@ -1,6 +1,6 @@
 """The owner's own fake account and report uploads, on made-up data."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
@@ -313,3 +313,37 @@ def test_opened_pages_are_built_outside_market_hours(monkeypatch, tmp_path):
     live.build_asked(store, CONFIG, tmp_path, at(D2, 18), **quiet)
     live.build_asked(store, CONFIG, tmp_path, at(D2, 18), **quiet)
     assert built == ["A"]
+
+
+def test_the_close_is_saved_provisionally_and_checked_an_hour_later(tmp_path, monkeypatch):
+    env.ENV.write_text("")
+
+    class Client:
+        calls = 0
+
+        def ohlc(self, instruments):
+            self.calls += 1
+            return {"data": {i: {"last_price": 103.0 + self.calls, "ohlc": {"open": 101.0, "high": 103.0, "low": 100.0, "close": 99.0}}
+                             for i in instruments if i != "NSE:GONE"}}
+
+    store = Store()
+    market(store)
+    store.put("pools", [{"pool": "swing", "symbol": s, "rank": n} for n, s in enumerate(("A", "GONE"))])
+    read = lambda: __import__("json").loads((tmp_path / "publish" / "live.json").read_text())
+    saturday = at(D2, 11) + timedelta(days=(5 - D2.weekday()) % 7)
+    assert live.close_prices(store, Client(), CONFIG, tmp_path, saturday, say=lambda s: None) == ["GONE"]
+    sent = read()
+    friday = saturday.date() - timedelta(days=1)
+    assert sent["date"] == str(friday) and sent["as_of"].startswith(f"{friday}T15:30")
+    assert sent["closing"] == "provisional" and sent["prices"]["A"]["last"] == 104.0
+
+    now, client, told = [at(D2, 15).replace(minute=30)], Client(), []
+    monkeypatch.setattr(live, "build_asked", lambda *a, **k: None)
+    monkeypatch.setattr(live.telegram, "once", lambda store_, key, text, *a, **k: told.append(text))
+
+    def sleep(seconds):
+        now[0] += timedelta(minutes=20)
+
+    live.after_close(store, client, CONFIG, tmp_path, say=lambda s: None, clock=lambda: now[0], sleep=sleep)
+    assert client.calls == 2 and read()["prices"]["A"]["last"] == 105.0 and now[0].time() >= time(16, 30)
+    assert told == ["No closing price for 1 stocks: GONE"]

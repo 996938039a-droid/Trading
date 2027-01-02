@@ -131,7 +131,7 @@ export async function turnOnNotifications(publicKey: string): Promise<void> {
 }
 
 export type Live = {
-  as_of: string; date: string; prices: Record<string, { last: number; open: number; high: number; low: number; prev?: number }>;
+  as_of: string; date: string; closing?: "provisional"; prices: Record<string, { last: number; open: number; high: number; low: number; prev?: number }>;
   mine: { cash: number; value: number; charges?: number; holdings: { symbol: string; qty: number; entry: number; last: number; stop: number; day?: string; pnl: number }[]; requests: { symbol: string; side: string; qty: number | null; status: string; note: string; created_at: string; entry?: number | null }[] };
 };
 

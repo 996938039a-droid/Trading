@@ -947,7 +947,8 @@ function PriceHead({ s, live, fresh, levels }: { s: Any; live?: Live; fresh: boo
     <>
       <p style={{ margin: 0 }}><b style={{ fontSize: "1.8rem" }}>₹{price(now)}</b>{" "}
         {previous != null && <b style={{ color }}>{move(previous)}</b>}</p>
-      <p className="muted">{q ? `${fresh ? "Live" : "Last seen"} at ${live!.as_of.slice(11, 19)}, change from the previous close.`
+      <p className="muted">{q ? live!.closing ? `Close of ${live!.date}, provisional until the next morning. Change from the previous close.`
+        : `${fresh ? "Live" : "Last seen"} at ${live!.as_of.slice(11, 19)}, change from the previous close.`
         : `Close of ${last[0]}, not live. Live prices show in market hours while your computer is running.`}</p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 8 }}>
         {chips.map(([name, value]) => <span key={name}><span className="muted">{name}</span><br /><b>{value}</b></span>)}

@@ -604,3 +604,8 @@ no version passes. Best was "second touch, sell on a close below the band": +10.
 +7.4%, same stocks held equally +9.9%) and +20.9% in 2019 onwards (Nifty +11.1%, equal +16.8%), worst fall 34%,
 497 trades, 21% won. It fails only on luck: a lead this size over the pool appears by chance 45% of the time.
 The other three versions lost to Nifty in both periods. Nothing about picks or fake accounts changed.
+
+The owner said to test it with fake money (2027-01-02). "Second touch, sell on a close below the band" is the
+account `pb_ema` with its own fake Rs 5 lakh, beside the other swing strategies. The daily run works the band
+out from about 900 days of prices, not the whole history the study used, so a signal at the very edge of the
+band can differ slightly. It is judged on new prices only.

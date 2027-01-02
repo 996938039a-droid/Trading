@@ -18,6 +18,7 @@ SAYS = {
     "vwap": "A stock holding above the day's average price, bought as it bounces off it.",
     "prior_high": "A break of yesterday's high on a burst of volume.",
     "mine": "What you asked to fake buy and sell.",
+    "pb_ema": "A rising stock that dips to its 200-day band a second time and closes back above it. Did not pass the past test.",
     "momentum": "The 15 stocks that rose most steadily over a year, changed once a month. Did not pass the past test.",
     "momentum_filtered": "The same, but all cash while the Nifty is weak. Did not pass the past test.",
     "speedup": "Your idea: buy when the rise of the 20-day average speeds up, sell as it flattens. Did not pass the past test.",
@@ -33,6 +34,11 @@ RULES = {
               "Buy the top 15 in equal amounts at the next open. Keep a holding while it stays in the top 30.",
               "No stop or target: a stock is sold only when it drops down the list.",
               "Added on 1 January 2027 to test the model on new prices. Months of trading are needed before this says much."],
+    "pb_ema": ["The 500 most traded stocks, only while the Nifty is above its 200-day average.",
+               "Band: the 200-day moving average of daily highs on top, of daily closes below (the TradingView PB EMA).",
+               "Buy when: the band is rising, the stock mostly closed above it for 20 days, today dips into it and closes above it, and it had also touched it 6 to 65 days earlier.",
+               "Stop: one usual daily move under the band. Sell at the next open after a close below the band. No target.",
+               "The buy and sell rules are ours: the indicator states none. Added on 2 January 2027 to see how it does on new prices."],
     "speedup": ["The 500 most traded stocks, only while the Nifty is above its 200-day average.",
                 "Speed-up: how much the slope of the 20-day average has changed over 5 days.",
                 "Buy when: it has been clearly speeding up for 3 days, the average is rising, the 50-day average is rising and the price is just above the 20-day average.",
@@ -69,7 +75,8 @@ RULES = {
     "mine": ["Your own choices. In market hours a fake buy or sell fills at the live price within a minute.",
              "At most 10% of the account in one stock and 8 stocks at once.", "A stop or target you set sells automatically while your computer is running."],
 }
-EARLIER = {"model": "Past test: +15.5% a year (2011-2018) and +25.0% (2019-2026), with a 36% fall. Plain momentum did better in both periods.",
+EARLIER = {"pb_ema": "Past test: +10.4% a year (2011-2018) and +20.9% (2019-2026), with a 34% fall. Only 1 trade in 5 won, and its lead over holding the same stocks could easily be luck.",
+           "model": "Past test: +15.5% a year (2011-2018) and +25.0% (2019-2026), with a 36% fall. Plain momentum did better in both periods.",
            "speedup": "Past test: -0.2% a year (2011-2018) and +3.3% (2019-2026), while Nifty rose 7% and 11%. Selling everything at the first sign of slowing did worse.",
            "envelope": "Past test: +1.8% a year (2011-2018) and +2.5% (2019-2026), against -10.0% and -3.0% without the skip. Still behind the Nifty.",
            "current": "Past test of the chart levels: lost 10% a year (2011-2018) and 3% a year (2019-2026), while Nifty rose 7% and 11%.",
@@ -84,7 +91,8 @@ def _past(early: float, late: float, fall: float, trades: int, won: float, faile
 
 
 # the studies of 1 and 2 Jan 2027 (engine/backtest/candidates.py, ml_full.py and speedup.py), after charges
-STUDIED = {"model": _past(15.5, 25.0, 36, 1387, 58, ["fell 36% from a peak", "its lead over the pool could easily be luck",
+STUDIED = {"pb_ema": _past(10.4, 20.9, 34, 497, 21, ["its lead over the pool could easily be luck"]),
+           "model": _past(15.5, 25.0, 36, 1387, 58, ["fell 36% from a peak", "its lead over the pool could easily be luck",
                                                  "made less than plain momentum in both periods"]),
            "speedup": _past(-0.2, 3.3, 32, 1532, 38, ["did not beat the Nifty in either period", "made less than buying every stock equally"]),
            "envelope": _past(1.8, 2.5, 36, 1303, 44, ["did not beat the Nifty in either period", "fell 36% from a peak"]),

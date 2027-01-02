@@ -159,6 +159,9 @@ def exit_signal(name: str, s: Stock, i: int, c: dict) -> str | None:
     """A rule-based exit decided on a close; the sale is at the next open."""
     if name == "vcp":
         return "closed under the 50-day average" if s.sma50[i] and s.close[i] < s.sma50[i] else None
+    if name == "pb_ema":
+        bottom = band_lines(s, c["average"])["bottom"][i]
+        return "closed below the band" if bottom is not None and s.close[i] < bottom else None
     if name in ("stage2", "pullback40"):
         w = s.finished_week(i)
         average = None if w is None else s.week_average(w, c["average_weeks"])
@@ -167,4 +170,33 @@ def exit_signal(name: str, s: Stock, i: int, c: dict) -> str | None:
     return None
 
 
-SETUPS = {"vcp": vcp, "flag": flag, "double_bottom": double_bottom, "stage2": stage2, "pullback40": pullback40}
+def band_lines(s: Stock, n: int) -> dict:
+    """The EMA of highs (top), the EMA of closes (bottom) and the ATR, kept on the stock."""
+    if not hasattr(s, "band"):
+        s.band = {}
+    if n not in s.band:
+        pad = [None] * min(n - 1, len(s.close))
+        s.band[n] = {"top": pad + ind.ema_series(s.high, n), "bottom": pad + ind.ema_series(s.close, n),
+                     "atr": ind.atr_all(s.high, s.low, s.close)}
+    return s.band[n]
+
+
+def pb_ema(s: Stock, i: int, c: dict, strength: float = 0) -> dict | None:
+    """A rising band between the 200-day EMAs is touched and the day closes back above it."""
+    f = band_lines(s, c["average"])
+    top, bottom = f["top"], f["bottom"]
+    back = max(c["held_of"], c["rising_over"], c["earlier_touch_from"])
+    if i < back or bottom[i - back] is None or not f["atr"][i]:
+        return None
+    if bottom[i] <= bottom[i - c["rising_over"]] or not (s.low[i] <= top[i] < s.close[i]):
+        return None
+    if sum(s.close[k] > top[k] for k in range(i - c["held_of"], i)) < c["held_at_least"]:
+        return None
+    if c["second_touch"] and not any(s.low[k] <= top[k]
+                                     for k in range(i - c["earlier_touch_from"], i - c["earlier_touch_to"] + 1)):
+        return None
+    return {"stop": bottom[i] - c["stop_atr"] * f["atr"][i], "target": None}
+
+
+SETUPS = {"vcp": vcp, "flag": flag, "double_bottom": double_bottom, "stage2": stage2, "pullback40": pullback40,
+          "pb_ema": pb_ema}

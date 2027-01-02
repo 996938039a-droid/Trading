@@ -49,6 +49,7 @@ class Reader:
         short, long = cutoff - timedelta(days=c["headline_days"]), cutoff - timedelta(days=c["company_days"])
         self.industry = dict(store.query("select symbol, arg_max(industry, published_at) from industries "
                                          "where published_at <= ? group by symbol", cutoff))
+        self.industry |= c.get("industry_is", {})
         self.rated, self.heard = {}, {}
         for symbol, title, tone, importance, at in store.query(
                 "select symbol, title, tone, importance, published_at from news_items "

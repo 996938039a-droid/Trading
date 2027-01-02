@@ -104,7 +104,7 @@ def test_opened_pages_are_built_soon_after_they_are_asked_for():
     ticks, lists, built = iter(range(0, 1000, 20)), [set(), {"a"}, {"a"}, {"a", "b"}], []
     cli.watch_opened(print, asked=lambda: lists.pop(0) if lists else set(), build=lambda now, say: built.append(1) or True,
                      seconds=100, sleep=lambda s: None, clock=lambda: next(ticks), talk=lambda say: None)
-    assert len(built) == 2
+    assert len(built) == 3                                   # the news at the start, then a and b
 
 
 def test_a_question_from_the_online_app_is_answered_and_saved(tmp_path):
@@ -195,4 +195,4 @@ def test_news_is_read_every_ten_minutes_with_no_page_asked_for():
     ticks, built = iter(range(0, 2000, 100)), []
     cli.watch_opened(print, asked=lambda: set(), build=lambda now, say: built.append(1) or True,
                      seconds=1500, sleep=lambda s: None, clock=lambda: next(ticks), talk=lambda say: None)
-    assert len(built) == 2                                   # at 600 and 1200 seconds
+    assert len(built) == 3                                   # at once, then at 600 and 1200 seconds

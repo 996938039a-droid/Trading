@@ -188,6 +188,16 @@ learning:
   closed_trades_needed: 30     # per group, with and without, before anything is concluded
   worse_by_pct: 1.0            # average result this much worse makes a group an idea to test
 
+ribbon:                            # engine/backtest/ribbon.py, the PB EMA study. Rules in docs/DECISIONS.md, written first
+  average: 200                     # band: EMA of highs on top, EMA of closes below
+  rising_over: 20
+  held_of: 20
+  held_at_least: 15
+  earlier_touch_from: 65           # a second touch looks this many sessions back,
+  earlier_touch_to: 6              # up to this many sessions back
+  stop_atr: 1.0
+  target_r: 2.0
+  max_open_positions: 8
 bands:                             # drawn on the stock pages; tested in engine/backtest/bands.py
   candles: 20
   deviations: 2.0

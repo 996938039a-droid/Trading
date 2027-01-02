@@ -581,3 +581,20 @@ The owner asked why war headlines showed "no stock rule matches it". "Iran war",
 "West Asia tensions" now count as war headlines without an action word, and a threat, risk or deadline against
 Gulf oil shipping counts as "oil supply cut off". War still needs 3 such headlines and `unless` words still
 rule a headline out. Not tested on past prices: no headline history is kept.
+
+## PB EMA band: rules written before any result (2027-01-02)
+
+The owner asked to test the TradingView indicator "PB EMA". Its page gives no lengths, entry, exit, stop or
+results, and the code is protected. The owner's screenshot shows "PB-EMA 200 high close": a band between the
+200-day EMA of daily highs (top) and of daily closes (bottom). **The buy and sell rules below are ours, not the
+author's.** Long only, daily candles, same stock pool, market filter, liquidity floor, charges, slippage, size
+per trade and pass mark as the other swing tests. Numbers are in `config/strategies.yaml` (`ribbon:`).
+
+- Setup: the band's lower line is higher than 20 sessions ago, and at least 15 of the previous 20 closes were
+  above the band.
+- Buy: today's low reaches the band and today closes above it. Buy at the next open.
+- Versions: that first touch, or only a second touch (another low reached the band in the 60 sessions before
+  the previous 5).
+- Stop: 1 ATR below the band's lower line on the signal day.
+- Sell: at the next open after a close below the band. Versions: that only, or also a target of twice the risk.
+- Four versions in all. One is picked on the first test period and judged on the second.

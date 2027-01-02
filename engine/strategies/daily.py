@@ -153,7 +153,8 @@ def advance(cash: float, held: dict, orders: list[dict], day, bar, rules: dict, 
     return cash, fills, trades, outcomes
 
 
-def backtest(name: str, rules: dict, market: Market, days: list, config: dict) -> dict:
+def backtest(name: str, rules: dict, market: Market, days: list, config: dict, choose=None) -> dict:
+    """`choose` replaces `decide` for a study of rules that are not traded."""
     common = config["strategies"]["common"]
     start = config["rules"]["risk"]["starting_cash_per_desk"]
     cash, held, orders, trades, curve, charges = float(start), {}, [], [], [], 0.0
@@ -175,7 +176,7 @@ def backtest(name: str, rules: dict, market: Market, days: list, config: dict) -
         trades += done
         charges += sum(f["charges"] for f in fills)
         curve.append((day, cash + sum(p["qty"] * p["last"] for p in held.values())))
-        orders = decide(name, market, day, held, rules)
+        orders = (choose or decide)(name, market, day, held, rules)
     return {"trades": trades, "curve": curve, "start": start, "charges": charges}
 
 

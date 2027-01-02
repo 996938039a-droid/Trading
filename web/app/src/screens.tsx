@@ -84,7 +84,7 @@ function Warn({ items }: { items: string[] }) {
   );
 }
 
-function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: string; entry: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
+function AutoBuy({ symbol, entry, stop, target, now, intraday, qty, note }: { note?: string; symbol: string; entry: number; stop?: number; target?: number; now?: number; intraday?: boolean; qty?: number }) {
   const [said, say] = useState("");
   const [sent, setSent] = useState(false);
   const { cancel } = useCancels();
@@ -94,7 +94,7 @@ function AutoBuy({ symbol, entry, stop, target, now, intraday, qty }: { symbol: 
   const account = useMine();
   const shares = typed ?? Math.max(1, Math.min(qty || Infinity, Math.floor((account.value * STOCK_PCT) / 100 / entry)));
   const cost = shares * entry;
-  const warnings = useWarnings(symbol, cost);
+  const found = useWarnings(symbol, cost), warnings = note ? [note, ...found] : found; // a note joins the warnings, so the card keeps its shape
   const short = cost > account.cash; // the fake account cannot borrow
   const when = intraday || price_ < entry ? "above" : "below";
   const approve = () => {
@@ -180,11 +180,11 @@ function Actions({ chart, ...pick }: { chart?: boolean; symbol: string; entry?: 
         <p className="fig right"><span className="k">Invests about</span><b>{waiting.entry ? rupees((waiting.qty ?? 0) * waiting.entry) : "–"}</b></p>
         <p className="strip muted">{waiting.entry ? `Waits for ${price(waiting.entry)}` : "Waiting for the price"}</p>
       </>}
-      {off && <p className="muted after">Cancelled. It will not be bought.</p>}
+      {off && !chart && <p className="muted after" title="It will not be bought.">Cancelled</p>}
       {chart && <a className="button ghost" href={`#stock/${encodeURIComponent(pick.symbol)}`}>Chart and analysis</a>}
       {held ? <SellButton symbol={pick.symbol} />
         : waiting && !off ? <button onClick={() => cancel(pick.symbol)}>Cancel buy{!chart && waiting.qty ? ` of ${waiting.qty}` : ""}{!chart && waiting.entry ? ` at ${price(waiting.entry)} (about ${rupees((waiting.qty ?? 0) * waiting.entry)})` : ""}</button>
-          : pick.entry ? <AutoBuy {...pick} entry={pick.entry} /> : null}
+          : pick.entry ? <AutoBuy {...pick} entry={pick.entry} note={off && chart ? "You cancelled the earlier order. It will not be bought." : undefined} /> : null}
     </div>
   );
 }
@@ -1050,7 +1050,7 @@ function PriceHead({ s, live, fresh, levels }: { s: Any; live?: Live; fresh: boo
       <p className="muted">{q ? live!.closing ? `Close of ${live!.date}, provisional until the next morning. Change from the previous close.`
         : `${fresh ? "Live" : "Last seen"} at ${live!.as_of.slice(11, 19)}, change from the previous close.`
         : `Close of ${last[0]}, not live. Live prices show in market hours while your computer is running.`}</p>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 8 }}>
+      <div style={{ display: "grid", gap: 8 }} className="chips">
         {chips.map(([name, value]) => <span key={name}><span className="muted">{name}</span><br /><b>{value}</b></span>)}
       </div>
       {held && <p><b>You hold {held.qty}</b> bought at {price(held.entry)}: price {move(held.entry)}, {gain(held.qty * (now - held.entry))} before selling charges.</p>}
@@ -1227,7 +1227,7 @@ export function Portfolio() {
         {live && <p className="muted">Prices {fresh ? "live" : "last seen"} at {live.as_of.slice(11, 19)}.</p>}
         <div className="split">
           <Card title="Value against Nifty (₹)"><Lines labels={d.curve.length ? [d.curve[0].date, last.date] : undefined} series={[{ name: "this account", color: "var(--blue)", values: d.curve.map((c: Any) => c.value) }, { name: "Nifty 50", color: "var(--orange)", values: d.curve.map((c: Any) => c.nifty) }]} /></Card>
-          <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines height={180} series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
+          <Card title={<><Term word="drawdown">Fall from the peak</Term> (%)</>}><Lines series={[{ name: "drawdown", color: "var(--red)", values: d.curve.map((c: Any, i: number) => 100 * (c.value / peak[i] - 1)) }]} /></Card>
         </div>
         <div className="stackpage">
           <Card full title="Where the money is (25% limit a sector)">
@@ -1251,7 +1251,7 @@ export function Portfolio() {
               <Industry symbol={h.symbol} />
               <Tech symbol={h.symbol} />
             </div>))}</div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
-          {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
+          {d.desk === "mine" && <Card full title="Your fake orders"><div className="rows2"><MyOrders processed={d.requests ?? []} /></div></Card>}
           {p.correlation.matrix.length > 0 && <Card full title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}
         </div>
       </>
@@ -1318,12 +1318,12 @@ function ReportUploads({ rows }: { rows: Any[] }) {
     <Card title={`Annual reports needed (${rows.length})`}>
       <p className="muted">Get each PDF from the company's investor page or bseindia.com, then upload it here. The name is set for you. Up to 50 MB.</p>
       {error && <p className="notice">{error}</p>}
-      {rows.map((r) => (
+      <div className="rows2">{rows.map((r) => (
         <div className="row" key={r.symbol}>
           <span><b>{r.name}</b><br /><span className="muted">{r.symbol}, year ending March {r.year}: {said[r.file] ?? (data?.includes(r.file) ? "uploaded; it is read within about 15 minutes while your computer is on" : r.status)}</span></span>
           <label className="button">{data?.includes(r.file) ? "Replace PDF" : "Upload PDF"}<input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { send(r.file, e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>
-      ))}
+      ))}</div>
     </Card>
   );
 }
@@ -1472,7 +1472,7 @@ export function Settings() {
       <Card write title={<Term word="kill switch">Kill switch</Term>}>{paused !== undefined && <button className={paused ? "" : "danger"} onClick={flip}>{paused ? "Turn new signals back on" : "Pause all new signals"}</button>}<p className="muted">{error || said || "Takes effect at the next run. Holdings keep their stops and targets."}</p></Card>
       <Page<Any> name="settings">{(s) => <Notifications publicKey={s.push_key} />}</Page>
       <Page<Any> name="settings">{(s) => <Card title="Limits (change them in config/rules.yaml)"><ul className="facts"><li>Fake money per desk: {rupees(s.risk.starting_cash_per_desk)}</li><li>At most {s.risk.max_position_pct}% in one stock, {s.risk.max_sector_pct}% in one sector</li><li>Swing: {s.desks.swing.risk_per_trade_pct}% risk a trade, {s.desks.swing.max_open_positions} holdings</li><li>Intraday: {s.desks.intraday.risk_per_trade_pct}% risk, {s.desks.intraday.max_open_positions} at once, out by {s.desks.intraday.exit_at}</li><li>Rules version {s.version}</li></ul></Card>}</Page>
-      <Card title="Glossary">{Object.entries(GLOSSARY).map(([word, text]) => <details key={word}><summary>{word}</summary><p>{text}</p></details>)}</Card>
+      <Card title="Glossary"><div className="glossary">{Object.entries(GLOSSARY).map(([word, text]) => <details key={word}><summary>{word}</summary><p>{text}</p></details>)}</div></Card>
       <p className="muted">Data is for personal use. This system never places real orders and is not advice.</p>
     </>
   );

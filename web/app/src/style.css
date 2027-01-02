@@ -256,7 +256,7 @@ dl { border-radius:8px; padding:8px 10px; } dt { font-size:.68rem; text-transfor
 button, .button, select, input, textarea { border-radius:7px; }
 button.approve { background:var(--up); color:#06130d; }
 button.primary, .button, .tabs button.on, .tabs button.primary { background:var(--accent); border-color:var(--accent); color:#08111f; }
-:root[data-theme=light] :is(button.primary, .button, .tabs button.on, .tabs button.primary, button.approve) { color:#fff; }
+:root[data-theme=light] :is(button.primary, .button:not(.ghost), .tabs button.on, .tabs button.primary, button.approve) { color:#fff; }
 .button.ghost { background:transparent; color:var(--accent); border-color:var(--grid); }
 .tabs button { border-radius:7px; }
 th { font-size:.68rem; } th, td { padding:6px 8px; } table { font-size:.85rem; }
@@ -297,21 +297,53 @@ th { font-size:.68rem; } th, td { padding:6px 8px; } table { font-size:.85rem; }
 .ideas .actions > p.after, .ideas .actions > .auto + p { grid-column:1 / -1; grid-row:4; }
 .ideas .actions > button + p[role=status] { grid-column:1 / -1; grid-row:1 / 3; align-self:center; }
 .ideas .tech > div p { min-height:68px; align-content:start; }
+@media (min-width:1300px) {
+  .positions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 28px; }
+  .positions .position dl { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
 /* ---- frosted glass: see-through panels with a lit edge on a plain background; layout and spacing are set above ---- */
 :root { --page:#0b0e16; --surface:rgb(255 255 255 / .06); --card:rgb(255 255 255 / .06); --soft:rgb(255 255 255 / .06); --grid:rgb(255 255 255 / .11);
   --muted:#a3adc4; --nav:rgb(255 255 255 / .045); --edge:rgb(255 255 255 / .13); --shine:rgb(255 255 255 / .14); --solid:#141a2b; --shadow:0 10px 32px rgb(0 0 0 / .32); }
 :root[data-theme=light] { --page:#e8ebf1; --surface:rgb(255 255 255 / .55); --card:rgb(255 255 255 / .62); --soft:rgb(255 255 255 / .55); --grid:rgb(30 41 82 / .12);
   --muted:#4d586e; --nav:rgb(255 255 255 / .5); --edge:rgb(255 255 255 / .85); --shine:rgb(255 255 255 / .9); --solid:#fff; --shadow:0 10px 30px rgb(46 60 120 / .13); }
-.card, .kpis > div, nav { -webkit-backdrop-filter:blur(18px) saturate(150%); backdrop-filter:blur(18px) saturate(150%); }
+/* only the menu has content passing behind it; cards sit on a plain background, where a live blur shows nothing and slows scrolling */
+nav { -webkit-backdrop-filter:blur(18px) saturate(150%); backdrop-filter:blur(18px) saturate(150%); }
 .card, .kpis > div { background:var(--card); border:1px solid var(--edge); border-radius:14px; box-shadow:inset 0 1px 0 var(--shine), var(--shadow); }
 .card:hover { border-color:var(--edge); }
 /* a glass panel is its own layer, so the one in use comes forward or its pop-up warning would sit under its neighbour */
 .card:hover, .card:focus-within { position:relative; z-index:5; }
 .kpis > div > * { background:transparent; } .kpis > div { gap:0; } .kpis > div > * { box-shadow:1px 1px 0 var(--grid); }
 nav { background:var(--nav); border-color:var(--edge); }
-button, .button, select, input, textarea { border-color:var(--edge); border-radius:10px; }
+button, .button, select, input, textarea { border-color:var(--field); border-radius:10px; }
 .warntip, select option { background:var(--solid); }
 @media (min-width:1000px) { nav { border-right:1px solid var(--edge); box-shadow:inset -1px 0 0 var(--shine); } }
 @media (max-width:999px) { nav { background:color-mix(in srgb, var(--page) 72%, transparent); } }
-:root[data-theme=light] .button.ghost { color:var(--accent); }
+:root { --field:rgb(255 255 255 / .18); --muted:#b4bed3; --down:#ff8d96; --red:#ff8d96; --up:#4fdc9c; --green:#4fdc9c; --blue:#8dbaff; --accent:#8dbaff; } :root[data-theme=light] { --field:rgb(30 41 82 / .24); --yellow:#8a5d00; --orange:#a8480c; --aqua:#08755a; --violet:#6041cf; --up:#047143; --green:#047143; --down:#bd2a3a; --red:#bd2a3a; }
+.button.ghost { border-color:var(--field); } button.sell, button.danger { border-color:var(--down); } .warn > button { border-color:var(--yellow); }
+button.primary, .button:not(.ghost), .tabs button.on { border-color:var(--accent); } button.approve { border-color:transparent; }
+
+/* ---- fixes from looking at every page ---- */
+/* a label with an explanation looks like the labels beside it */
+:is(.card h2, dt) .term button { color:inherit; font:inherit; letter-spacing:inherit; text-transform:inherit; }
+.tech > div { background:none; } .tech > div p { background:var(--soft); box-shadow:0 0 0 1px var(--grid); }
+.pair .head .tag { white-space:nowrap; flex:none; }
+.chips { grid-template-columns:repeat(2,minmax(0,1fr)); } @media (min-width:700px) { .chips { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+@media (min-width:1100px) { .rows2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 28px; } .rows2 > :is(p, .notice) { grid-column:1 / -1; } }
+.glossary { columns:240px; column-gap:24px; } .glossary details { break-inside:avoid; padding:3px 0; } .glossary p { margin:2px 0 6px; }
+/* an odd last holding takes the full row instead of leaving a hole */
+@media (min-width:1300px) { .positions > .position:last-child:nth-child(odd) { grid-column:1 / -1; } .positions > .position:last-child:nth-child(odd) dl { grid-template-columns:repeat(8,minmax(0,1fr)); } }
+/* wide text tables get the full width */
+.packed > .card:has(pre) { column-span:all; margin-top:10px; }
+dt .term button { border-bottom:0; text-decoration:underline dotted; text-underline-offset:3px; }
+@media (max-width:560px) { .releases > :last-child:nth-child(odd) { grid-column:1 / -1; } .releases .card h2 { min-height:36px; } }
+/* idea cards always fill their last row: two left over share it, and one alone opens out into two columns */
+@media (min-width:740px) and (max-width:1229px) { .ideas { grid-template-columns:repeat(2,minmax(0,1fr)); } .ideas > .idea:last-child:nth-child(odd) { grid-column:1 / -1; } }
+@media (min-width:1230px) {
+  .ideas { grid-template-columns:repeat(6,minmax(0,1fr)); } .ideas > .idea { grid-column:span 2; }
+  .ideas > .idea:is(:last-child:nth-child(3n+2), :nth-last-child(2):nth-child(3n+1)) { grid-column:span 3; }
+  .ideas > .idea:last-child:nth-child(3n+1) { grid-column:1 / -1; grid-row:auto; display:block; columns:2; column-gap:28px; }
+  .ideas > .idea:last-child:nth-child(3n+1) > div { break-inside:avoid; margin-bottom:10px; }
+}
+.stock-row .industry + br { display:none; } .stock-row .industry { margin-bottom:2px; }
+:root { --on-accent:#08111f; } :root[data-theme=light] { --on-accent:#fff; } .dot { color:var(--on-accent); }
 @media (max-width:500px) { .ideas .actions { grid-template-rows:68px 34px 52px; } }

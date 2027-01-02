@@ -49,7 +49,7 @@ export function Dial({ mood }: { mood: string | null }) {
 
 export function Lines({ series, height = 180, labels }: { series: { name: string; values: (number | null)[]; color: string }[]; height?: number; labels?: [string, string] }) {
   const all = series.flatMap((s) => s.values).filter((v): v is number => v != null);
-  if (all.length < 2) return <p className="muted">Not enough history to draw yet.</p>;
+  if (Math.max(0, ...series.map((s) => s.values.filter((v) => v != null).length)) < 2) return <p className="muted">Not enough history to draw yet.</p>;
   const low = Math.min(...all), high = Math.max(...all), span = high - low || 1;
   const path = (values: (number | null)[]) => values.map((v, i) => v == null ? "" :
     `${i && values[i - 1] != null ? "L" : "M"}${(600 * i) / Math.max(1, values.length - 1)},${height - 8 - ((height - 16) * (v - low)) / span}`).join("");
@@ -136,7 +136,7 @@ export function Quadrant({ rows }: { rows: { name: string; strength: number; mom
       {rows.map((r) => {
         const x = 200 + (150 * r.strength) / sx, y = 150 - (120 * r.momentum) / sy;
         return <a key={r.name} href={`#industry/${encodeURIComponent(r.name)}`}><circle cx={x} cy={y} r="9" fill="var(--blue)" stroke="var(--surface)" strokeWidth="1.5"><title>{`${r.name}: 3 months ${signed(r.strength, "%")}, change ${signed(r.momentum, "%")}`}</title></circle>
-          <text x={x} y={y + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">{r.n ?? ""}</text></a>;
+          <text x={x} y={y + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--on-accent)">{r.n ?? ""}</text></a>;
       })}
     </svg>
   );
@@ -167,7 +167,7 @@ export function Heat({ symbols, matrix }: { symbols: string[]; matrix: number[][
       <table className="heat">
         <thead><tr><th />{symbols.map((s) => <th key={s}>{s.slice(0, 6)}</th>)}</tr></thead>
         <tbody>{matrix.map((row, i) => <tr key={symbols[i]}><th>{symbols[i]}</th>{row.map((v, j) =>
-          <td key={j} style={{ background: `color-mix(in srgb, ${v < 0 ? "var(--red)" : "var(--blue)"} ${Math.round(Math.abs(v) * 55)}%, transparent)` }}>{v.toFixed(1)}</td>)}</tr>)}</tbody>
+          <td key={j} style={{ background: `color-mix(in srgb, ${v < 0 ? "var(--red)" : "var(--blue)"} ${Math.round(Math.abs(v) * 42)}%, transparent)` }}>{v.toFixed(1)}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -185,6 +185,13 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
   const box = useRef<HTMLDivElement>(null);
   const series = useRef<any>(null);
   const timed = typeof bars[0]?.[0] === "number";
+  // the chart is drawn in fixed colours, so it is drawn again when Light / dark is pressed
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme);
+  useEffect(() => {
+    const watch = new MutationObserver(() => setTheme(document.documentElement.dataset.theme));
+    watch.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    return () => watch.disconnect();
+  }, []);
   const [bollinger, setBollinger] = useState(() => localStorage.getItem("bollinger") !== "off");
   const [envelope, setEnvelope] = useState(() => localStorage.getItem("envelope") !== "off");
   const pct = timed ? 1 : 3; // the envelope width the past test used on minute and daily candles
@@ -204,7 +211,7 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
     chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     series.current = { chart, candles, average, volume, bands, markers: createSeriesMarkers(candles, []), ranged: 0, drawn: [], lines: [], focused: undefined };
     return () => { series.current = null; chart.remove(); };
-  }, [timed]);
+  }, [timed, theme]);
   useEffect(() => {
     const s = series.current;
     if (!s) return;
@@ -248,7 +255,7 @@ export function Candles({ bars, levels, days, today, shapes, signals, focus, set
       if (at >= 0 && seen && at < seen.from) scale.setVisibleLogicalRange({ from: at - 5, to: bars.length + 2 });
     }
     s.focused = focus;
-  }, [bars, levels, days, shapes, signals, focus, bought, timed, bollinger, envelope, today?.time, today?.open, today?.high, today?.low, today?.close]);
+  }, [bars, levels, days, shapes, signals, focus, bought, timed, theme, bollinger, envelope, today?.time, today?.open, today?.high, today?.low, today?.close]);
   return (
     <>
       <div ref={box} className="candles" />

@@ -631,3 +631,9 @@ changes picks or accounts. **Where the reel is silent the choice is ours** (numb
   before and after costs, for 2015-2018 and 2019 onwards. No account is simulated: too many signals at once.
 - **Pass:** average result per trade after costs above zero in both periods, and in each period fewer than 5 in
   100 reshuffles of whole days give an average at or under zero.
+
+Result (2027-01-02, run on the owner's minute data; 101 stocks have volume, not 103): all four versions fail.
+The average trade lost money even before costs (about -0.05% in 2015-2018 and -0.03% from 2019) and about
+-0.34% to -0.36% after charges and slippage; 8 to 9% of trades won after costs. A first run would have read
+the stored UTC times as Indian time; that was fixed before any result was seen, with the rules unchanged.
+Nothing about picks or accounts changed.

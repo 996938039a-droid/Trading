@@ -598,3 +598,9 @@ per trade and pass mark as the other swing tests. Numbers are in `config/strateg
 - Stop: 1 ATR below the band's lower line on the signal day.
 - Sell: at the next open after a close below the band. Versions: that only, or also a target of twice the risk.
 - Four versions in all. One is picked on the first test period and judged on the second.
+
+Result (2027-01-02, run on the owner's price history, costs and slippage included, delisted companies missing):
+no version passes. Best was "second touch, sell on a close below the band": +10.4% a year in 2011-2018 (Nifty
++7.4%, same stocks held equally +9.9%) and +20.9% in 2019 onwards (Nifty +11.1%, equal +16.8%), worst fall 34%,
+497 trades, 21% won. It fails only on luck: a lead this size over the pool appears by chance 45% of the time.
+The other three versions lost to Nifty in both periods. Nothing about picks or fake accounts changed.

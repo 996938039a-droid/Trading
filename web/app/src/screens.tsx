@@ -169,10 +169,11 @@ function Actions({ chart, ...pick }: { chart?: boolean; symbol: string; entry?: 
   return (
     <div className="actions">
       {held && <p>You hold {held.qty} bought at {price(held.entry)}{last ? <> · <b className={tone(last - held.entry)}>{gain(held.qty * (last - held.entry))}</b></> : null}</p>}
-      {off && <p className="muted">Cancelled. It will not be bought.</p>}
+      {off && <p className="muted after">Cancelled. It will not be bought.</p>}
+      {!held && waiting && !off && waiting.entry ? <p className="muted">Waiting to buy, about {rupees((waiting.qty ?? 0) * waiting.entry)}</p> : null}
       {chart && <a className="button ghost" href={`#stock/${encodeURIComponent(pick.symbol)}`}>Chart and analysis</a>}
       {held ? <SellButton symbol={pick.symbol} />
-        : waiting && !off ? <button onClick={() => cancel(pick.symbol)}>Cancel buy{waiting.qty ? ` of ${waiting.qty}` : ""}{waiting.entry ? ` at ${price(waiting.entry)} (about ${rupees((waiting.qty ?? 0) * waiting.entry)})` : ""}</button>
+        : waiting && !off ? <button onClick={() => cancel(pick.symbol)}>Cancel buy{waiting.qty ? ` of ${waiting.qty}` : ""}{waiting.entry ? ` at ${price(waiting.entry)}` : ""}</button>
           : pick.entry ? <AutoBuy {...pick} entry={pick.entry} /> : null}
     </div>
   );

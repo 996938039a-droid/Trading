@@ -6,7 +6,6 @@ from engine.features import indicators as ind
 from engine.features import layers as ly
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
-from engine.news import impact
 from engine.regime import regime
 
 HISTORY_DAYS = 1200  # calendar days: enough for a 200-day average plus a year of percentiles
@@ -165,7 +164,9 @@ class Market:
             }
         return self._shared
 
-    def news(self) -> "impact.Reader":   # quoted: impact may still be loading when this is read
+    def news(self):
+        """The news reader for this moment (engine/news/impact.py)."""
+        from engine.news import impact      # here, because the news modules load this file too
         if self._news is None:
             self._news = impact.Reader(self.store, self.cutoff)
         return self._news

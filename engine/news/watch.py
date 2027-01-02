@@ -212,6 +212,9 @@ def document(store: Store, now: datetime) -> dict:
 
     market = [i | {"topic": topic(i["title"]) or "Market", "touches": impact.touches(i["title"])} for i in read("=", c["market_keep_days"], 120)]
     checked = last_check()
+    if not checked:      # a program that reads no feeds, such as publish, must not look like a fresh check
+        found = store.query("select max(seen_at) from watch_items")[0][0]
+        checked = found.replace(tzinfo=timezone.utc) if found else None
     return {"items": read("<>", c["keep_days"], 200), "market": market,
             "checked": checked.isoformat() if checked else None}
 

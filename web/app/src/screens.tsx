@@ -345,6 +345,7 @@ export function Today() {
       <p className="notice">Practice only: these swing rules lost money when tested on 2011 to 2026. <a href="#performance">See the test.</a></p>
       {t.paused && <p className="notice">New signals are paused (kill switch).</p>}
       <div className="grid">
+        <MarketEvents few={6} />
         <Card title={<Term word="market mood">Market mood</Term>}>
           <Dial mood={t.mood} />
           <ul className="facts">
@@ -797,7 +798,7 @@ function Stall({ s, live }: { s: Any; live?: number }) {
 }
 
 /** War, rates, oil, policy and the like: headlines about no one company. Unchecked. */
-function MarketEvents() {
+function MarketEvents({ few = 10 }: { few?: number }) {
   const [items, set] = useState<Any[]>([]);
   const [all, setAll] = useState(false);
   useEffect(() => {
@@ -811,8 +812,8 @@ function MarketEvents() {
   const ordered = [...items].sort((a, b) => Number(b.urgent) - Number(a.urgent));
   return (
     <Card wide title="Events that can move the market (not yet checked)">
-      {ordered.slice(0, all ? 120 : 10).map((i) => <p key={i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} <b>{i.topic}</b> · {i.date.slice(0, 10)} · <a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}</span></p>)}
-      {ordered.length > 10 && <div className="actions"><button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${ordered.length}`}</button></div>}
+      {ordered.slice(0, all ? 120 : few).map((i) => <p key={i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} <b>{i.topic}</b> · {i.date.slice(0, 10)} · <a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}</span></p>)}
+      {ordered.length > few && <div className="actions"><button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${ordered.length}`}</button></div>}
       <p className="muted">Picked up by keyword while your laptop is on. They do not change any score or trade.</p>
     </Card>
   );

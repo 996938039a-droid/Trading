@@ -637,3 +637,27 @@ The average trade lost money even before costs (about -0.05% in 2015-2018 and -0
 -0.34% to -0.36% after charges and slippage; 8 to 9% of trades won after costs. A first run would have read
 the stored UTC times as Indian time; that was fixed before any result was seen, with the rules unchanged.
 Nothing about picks or accounts changed.
+
+## Reel study: opening-range break (instagram.com/reel/DfSrReMvVSM), rules written before any result (2027-01-03)
+
+The owner wrote "Test this". The reel is an advert for a backtesting tool on NAS100, 5-minute candles. It shows
+(A) "original": the first 15 minutes are the range, a 5-minute close outside sets the direction, enter when price
+comes back, stop at the other side, target 2 times the risk; and (B) its own version: enter on the break, only
+with the two-week trend, stop at 3/4 of the range, target 3 times the risk. B was picked from 13,824 versions
+with no unseen period shown, so its claimed figures flatter it. Our data is an outside test. Nothing here
+changes picks or accounts. **Where the reel is silent the choice is ours** (`config/strategies.yaml`, `opening_range:`):
+
+- Range: 09:15 to before 09:30. Days with fewer than 10 one-minute candles in it are skipped.
+- The first 5-minute close outside the range, from 09:30 to 14:30, sets the day's direction. One trade a day.
+- A: buy (or bet on a fall) when a later one-minute candle touches the broken level, at that price, or at its
+  open if it opens past it. Dropped if a 5-minute candle closes beyond the other side first, or after 14:30.
+- B: enter at the next open. "Two-week trend": yesterday's close against the close 10 sessions before it. A break
+  against that trend means no trade that day. Stop distance is 0.75 of the range height from the entry.
+- Stops and targets are watched on one-minute candles; if both are hit in one, the stop counts. A candle opening
+  past the stop fills at its open. The entry candle can stop a trade out but not win it. Anything left is closed
+  at 15:10.
+- Each version both ways and buying only, on the stocks with minute history, and separately on NIFTY 50.
+- Stocks: Rs 50,000 a trade, intraday charges and 0.1% worse price each side. NIFTY 50 cannot be bought itself,
+  so it is shown before costs only.
+- Periods 2015-2018 and 2019 onwards. **Pass:** average per trade above zero (after costs for stocks) in both,
+  and in each fewer than 5 in 100 reshuffles of whole days at or under zero.

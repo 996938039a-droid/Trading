@@ -270,3 +270,16 @@ vwap_ema:                          # engine/backtest/vwap_ema.py, a study of a r
   slippage_pct: 0.1
   periods: [["2015-01-01", "2018-12-31"], ["2019-01-01", "2100-01-01"]]
   resamples: 2000
+opening_range:                     # engine/backtest/opening_range.py, a study of a reel's rules. In docs/DECISIONS.md, written first
+  range_minutes: 15
+  least_range_candles: 10
+  minutes: 5
+  last_signal: "14:30"
+  exit_at: "15:10"
+  original: {stop_ranges: null, target_r: 2, enter_on_break: false, trend_sessions: 0}
+  improved: {stop_ranges: 0.75, target_r: 3, enter_on_break: true, trend_sessions: 10}
+  index: "NIFTY 50"
+  rs_per_trade: 50000
+  slippage_pct: 0.1
+  periods: [["2015-01-01", "2018-12-31"], ["2019-01-01", "2100-01-01"]]
+  resamples: 2000

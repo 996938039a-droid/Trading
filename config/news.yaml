@@ -18,6 +18,7 @@ industry_is:                 # where Yahoo's industry hides what a company does
   SHIPROCKET: Earns mostly in India
   CAMS: Earns mostly in India
   KFINTECH: Earns mostly in India
+  MONEYVIEW: Earns mostly in India
 bad_words: [fraud, scam, forensic, raid, arrest, money laundering, auditor resign, auditor quits, default, insolvency,
             bankruptcy, liquidation, downgrade, sebi order, sebi bar, ban, banned, show cause, penalty, profit warning,
             loss widens, plant shut, fire, explosion, recall, usfda warning, import alert, tax demand, trading halt,

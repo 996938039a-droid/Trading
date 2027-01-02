@@ -176,7 +176,9 @@ def today_pages(store: Store, client, config: dict, data_dir: Path, now: datetim
 def build_asked(store: Store, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> None:
     """Outside market hours: build the stock pages you opened in the app."""
     try:
-        if headlines.poll(store, data_dir, now, say=say):
+        before = headlines.last_check()
+        headlines.poll(store, data_dir, now, say=say)
+        if headlines.last_check() != before:      # sent even with nothing new, so the app shows it was checked
             send("watch", headlines.document(store, now) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
     except Exception as error:
         say(f"  news watcher failed: {error}")
@@ -323,7 +325,9 @@ def tick(store: Store, client, config: dict, data_dir: Path, now: datetime, say=
     try:                                            # two feeds a round, so prices are not held up
         headlines.index_alerts(store, prices, now, say=say)
         # no reading by Claude here: it can take minutes, and prices would stop meanwhile
-        if headlines.poll(store, data_dir, now, say=say, most=2, ask=None):
+        before = headlines.last_check()
+        headlines.poll(store, data_dir, now, say=say, most=2, ask=None)
+        if headlines.last_check() != before:
             send("watch", headlines.document(store, now) | {"as_of": now.astimezone(IST).isoformat()}, data_dir, say=say)
     except Exception as error:
         say(f"  news watcher failed: {error}")

@@ -194,3 +194,19 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .chart-key label { display:inline-flex; gap:5px; align-items:center; cursor:pointer; } .chart-key label input { width:auto; min-height:0; margin:0; }
 .said { white-space:pre-wrap; }
 .stack h2 { margin:0 0 8px; } .stack .grid { margin:0; }
+/* Indicators on stock cards: equal columns, so name, value and meaning line up from card to card. */
+.tech { margin:10px 0; } .tech > p { margin:0 0 4px; font-size:.75rem; }
+.tech > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:var(--grid); border:1px solid var(--grid); border-radius:10px; overflow:hidden; }
+.tech > div p { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto 1fr; gap:0 6px; margin:0; padding:7px 9px; background:var(--surface); }
+.tech span { font-size:.75rem; color:var(--muted); align-self:baseline; } .tech b { text-align:right; font-size:.9rem; } .tech small { grid-column:1 / -1; font-size:.72rem; line-height:1.35; color:var(--muted); }
+@media (min-width:760px) { .card.wide .tech > div, .card.full .tech > div, main > .card .tech > div { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+.stock-row { border-top:1px solid var(--grid); } .stock-row > .row { border-top:0; }
+/* News lists: about six items, then scroll. Every item has the same lines, so they stay level. */
+.feed { max-height:28.5rem; overflow-y:auto; overscroll-behavior:contain; padding-right:6px; }
+.feed .item { padding:8px 0; border-top:1px solid var(--grid); } .feed .item p { margin:0; }
+.feed .head, .feed .note { font-size:.75rem; color:var(--muted); }
+.feed .head, .feed .note, .feed a { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; overflow:hidden; }
+.feed a { -webkit-line-clamp:2; font-size:.9rem; line-height:1.4; }
+/* News on an idea card: the points, then one short line per reason. */
+.newstag { margin:.6rem 0; } .newstag > span { display:inline-block; margin-bottom:4px; }
+.newstag p { margin:0 0 4px; font-size:.8rem; line-height:1.4; color:var(--muted); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }

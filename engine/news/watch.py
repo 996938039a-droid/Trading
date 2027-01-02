@@ -192,20 +192,28 @@ def poll(store: Store, data_dir: Path, now: datetime, say=print, most: int = 100
     return new
 
 
+def last_check() -> datetime | None:
+    """When this program last read a feed."""
+    return max(_LAST.values(), default=None)
+
+
 def document(store: Store, now: datetime) -> dict:
     c = settings()
-    select = ("select symbol, title, url, feed, urgent, view, published_at, summary from watch_items "
+    select = ("select symbol, title, url, feed, urgent, view, published_at, summary, seen_at from watch_items "
               "left join watch_details using (id) where published_at >= ? and symbol {} ? order by published_at desc limit {}")
 
     def read(compare: str, days: int, most: int) -> list[dict]:
         rows = store.query(select.format(compare, most), utc(now - timedelta(days=days)), MARKET)
         return [{"symbol": s, "title": t, "url": u, "feed": f, "urgent": g, "view": v,
-                 "date": p.replace(tzinfo=timezone.utc).isoformat(), "summary": x or ""} for s, t, u, f, g, v, p, x in rows]
+                 "date": p.replace(tzinfo=timezone.utc).isoformat(), "summary": x or "",
+                 "seen": seen.replace(tzinfo=timezone.utc).isoformat()} for s, t, u, f, g, v, p, x, seen in rows]
 
     from engine.news import impact                   # it imports this module
 
     market = [i | {"topic": topic(i["title"]) or "Market", "touches": impact.touches(i["title"])} for i in read("=", c["market_keep_days"], 120)]
-    return {"items": read("<>", c["keep_days"], 200), "market": market}
+    checked = last_check()
+    return {"items": read("<>", c["keep_days"], 200), "market": market,
+            "checked": checked.isoformat() if checked else None}
 
 
 def index_alerts(store: Store, prices: dict, now: datetime, say=print) -> None:

@@ -17,6 +17,7 @@ from engine.screeners.screen import vetoes
 from engine.alerts import push
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.features import indicators as ind
 from engine.news import flags, watch
 from engine import learn
 from engine.features import pairs
@@ -103,6 +104,17 @@ def stock_list(store: Store, cutoff) -> list[list]:
     return [[s, names.get(s, ""), close] for s, close, _ in rows if not s.startswith(("NIFTY", "INDIA VIX"))]
 
 
+def technicals(rows: list) -> dict:
+    """The usual indicators on daily candles [date, open, high, low, close, volume]. None where history is short."""
+    high, low, close, volume = ([r[k] for r in rows] for k in (2, 3, 4, 5))
+    swing, atr, trend, momentum = ind.rsi(close), ind.atr(high, low, close), ind.adx(high, low, close), ind.macd(close)
+    average = lambda n: sum(close[-n:]) / n if len(close) >= n else None
+    return {"day": str(rows[-1][0]), "rsi": swing, "atr": atr, "atr_pct": 100 * atr / close[-1] if atr else None,
+            "adx": trend["adx"] if trend else None, "macd": momentum["histogram"] if momentum else None,
+            "sma50": average(50), "sma200": average(200),
+            "volume_times": ind.relative_volume([v or 0 for v in volume])}
+
+
 def industry_list(store: Store, cutoff, ideas: dict) -> dict:
     """Every stock with a known sector: its industry and the figures to compare it with its neighbours."""
     groups = {}
@@ -122,7 +134,7 @@ def industry_list(store: Store, cutoff, ideas: dict) -> dict:
         out[symbol] = {"sector": found.get("sector"), "industry": found.get("industry"), "name": names.get(symbol, ""),
                        "close": close[-1], "d1": change(1), "m1": change(21), "m3": change(63), "y1": change(251),
                        "off_high": 100 * (close[-1] / max(r[2] for r in rows) - 1),
-                       "traded_cr": traded[len(traded) // 2] / 1e7, "score": ideas.get(symbol)}
+                       "traded_cr": traded[len(traded) // 2] / 1e7, "score": ideas.get(symbol), "tech": technicals(rows)}
     return out
 
 

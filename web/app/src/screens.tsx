@@ -220,6 +220,66 @@ const middle = (values: (number | null)[]) => {
 };
 
 /** The stock's industry and how it is doing: the middle stock's change, and how many are up. Opens the list. */
+/** RSI, ATR and the rest from daily candles, each with what the number means. */
+function Tech({ symbol }: { symbol: string }) {
+  const found = useIndustries()[symbol], t = found?.tech;
+  if (!t) return <p className="muted">Indicators are not available for this stock.</p>;
+  const n = (v: number | null, digits = 0) => v == null ? "–" : v.toFixed(digits);
+  const trend = t.sma50 == null || t.sma200 == null ? ["–", "not enough history"]
+    : found.close > t.sma50 && found.close > t.sma200 ? ["Up", "above its 50 and 200-day averages"]
+      : found.close < t.sma50 && found.close < t.sma200 ? ["Down", "below its 50 and 200-day averages"] : ["Mixed", "between its 50 and 200-day averages"];
+  const cells = [
+    ["RSI", n(t.rsi), t.rsi == null ? "not enough history" : t.rsi >= 70 ? "overbought: rose fast, may pause" : t.rsi <= 30 ? "oversold: fell fast, may bounce" : t.rsi >= 55 ? "buyers are ahead" : t.rsi <= 45 ? "sellers are ahead" : "balanced"],
+    ["ATR", t.atr == null ? "–" : `₹${price(t.atr)}`, t.atr_pct == null ? "not enough history" : `usual daily swing, ${t.atr_pct.toFixed(1)}%: ${t.atr_pct < 2 ? "calm" : t.atr_pct <= 4 ? "normal" : "jumpy"}`],
+    ["ADX", n(t.adx), t.adx == null ? "not enough history" : t.adx >= 25 ? "strong trend, either way" : t.adx < 20 ? "no clear trend" : "a trend may be forming"],
+    ["MACD", t.macd == null ? "–" : t.macd > 0 ? "Positive" : "Negative", t.macd == null ? "not enough history" : t.macd > 0 ? "momentum is turning up" : "momentum is turning down"],
+    ["Trend", trend[0], trend[1]],
+    ["Volume", t.volume_times == null ? "–" : `${t.volume_times.toFixed(1)}×`, t.volume_times == null ? "not enough history" : t.volume_times >= 1.5 ? "heavy trading" : t.volume_times < 0.7 ? "quiet trading" : "usual trading"],
+  ];
+  return (
+    <div className="tech">
+      <p className="muted">Daily indicators at the {day(t.day)} close</p>
+      <div>{cells.map(([name, value, meaning]) => <p key={name}><span>{name}</span><b>{value}</b><small>{meaning}</small></p>)}</div>
+    </div>
+  );
+}
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+const clockTime = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
+/** A news item's date and India time. 23:59 stands for a page that gave only a date. */
+const newsTime = (iso: string) => clockTime(iso) === "23:59" ? day(iso) : `${day(iso)}, ${clockTime(iso)}`;
+
+function useWatch() {
+  const [data, set] = useState<Any>();
+  useEffect(() => {
+    let on = true;
+    const read = () => doc<Any>("watch").then((d) => on && set(d), () => {});
+    read();
+    const timer = setInterval(read, 60_000);
+    return () => { on = false; clearInterval(timer); };
+  }, []);
+  return data;
+}
+
+/** When the free watcher last read the feeds, so you can see it is running. */
+function LastChecked({ data }: { data: Any }) {
+  const at = data?.checked ?? data?.as_of;
+  if (!at) return null;
+  const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60_000);
+  return <p className={`updated${minutes > 20 ? " old" : ""}`}>Feeds last checked {newsTime(at)} ({minutes < 1 ? "just now" : minutes < 120 ? `${minutes} min ago` : `${Math.round(minutes / 60)} hours ago`}).{minutes > 20 ? " The check pauses while your laptop is off or busy." : ""}</p>;
+}
+
+/** One headline in a scrolling list. */
+function FeedItem({ head, url, title, note }: { head: React.ReactNode; url: string; title: string; note?: string }) {
+  return (
+    <div className="item">
+      <p className="head">{head}</p>
+      <a href={url} target="_blank" rel="noreferrer noopener" title={title}>{title}</a>
+      {note && <p className="note" title={note}>{note}</p>}
+    </div>
+  );
+}
+
 function Industry({ symbol }: { symbol: string }) {
   const stocks = useIndustries();
   const { live } = useLive();
@@ -345,7 +405,7 @@ export function Today() {
       <p className="notice">Practice only: these swing rules lost money when tested on 2011 to 2026. <a href="#performance">See the test.</a></p>
       {t.paused && <p className="notice">New signals are paused (kill switch).</p>}
       <div className="grid">
-        <MarketEvents few={6} />
+        <MarketEvents />
         <Card title={<Term word="market mood">Market mood</Term>}>
           <Dial mood={t.mood} />
           <ul className="facts">
@@ -402,10 +462,10 @@ export function Macro() {
           ))}
           <MarketEvents />
           <Watched />
-          <Card title="News" wide>
-            {m.news.length ? m.news.map((n: Any, i: number) => (
-              <p key={i} className="news"><span className="muted">{n.date.slice(0, 10)}</span> {n.symbol === "MARKET" ? <b>Market</b> : stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]} · <a href={n.url} rel="noreferrer noopener" target="_blank">{n.title}</a></p>
-            )) : <p className="muted">No news stored.</p>}
+          <Card title="News from the morning run" wide>
+            {m.news.length ? <div className="feed">{m.news.map((n: Any, i: number) => (
+              <FeedItem key={i} url={n.url} title={n.title} head={<>{newsTime(n.date)} · {n.symbol === "MARKET" ? <b>Market</b> : stockLink(n.symbol)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}, {["", "minor", "notable", "major"][n.importance]}</>} />
+            ))}</div> : <p className="muted">No news stored.</p>}
           </Card>
         </div>
       </>
@@ -416,7 +476,12 @@ export function Macro() {
 /** What the news adds or takes away for an idea, in words. */
 function NewsTag({ news }: { news?: { points: number; reasons: string[] } }) {
   if (!news?.reasons.length) return null;
-  return <p className="news"><span className={`tag ${news.points > 0 ? "up" : news.points < 0 ? "down" : ""}`}>news {news.points > 0 ? "+" : ""}{news.points}</span> {news.reasons.join("; ")}</p>;
+  return (
+    <div className="newstag">
+      <span className={`tag ${news.points > 0 ? "up" : news.points < 0 ? "down" : ""}`}>news {news.points > 0 ? "+" : ""}{news.points}</span>
+      {news.reasons.map((r) => <p key={r} title={r}>{r}</p>)}
+    </div>
+  );
 }
 
 export function Desks() {
@@ -432,6 +497,7 @@ export function Desks() {
             <Card key={i.symbol} title={<>{stockLink(i.symbol)} <span className="tag">{i.status === "signal" ? "passed" : "watch only"}</span></>}>
               <Industry symbol={i.symbol} />
               <Now symbol={i.symbol} close={i.spark?.at(-1)} />
+              <Tech symbol={i.symbol} />
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={i.spark ?? []} /></a>
               {i.levels?.pattern && <p>Pattern: <PatternName name={i.levels.pattern} /></p>}
               <p className="muted">{i.name} · <Term word="score" /> {i.score?.toFixed(0)}, {i.missing?.toFixed(0)}% missing</p>
@@ -452,7 +518,7 @@ export function Desks() {
       ) : tab === "long" ? (
         <>
           <h1>{d.long_term.length ? `${d.long_term.length} long-term ideas to review.` : "No long-term idea: company figures are mostly missing."}</h1>
-          <Card>{d.long_term.map((i: Any) => <div className="row" key={i.symbol}><span>{stockLink(i.symbol)} · {i.status}, score {i.score?.toFixed(0)} <Industry symbol={i.symbol} /></span><Now symbol={i.symbol} /></div>)}<p className="muted">The long-term desk shows no target chance. It is reviewed monthly.</p></Card>
+          <Card>{d.long_term.map((i: Any) => <div className="stock-row" key={i.symbol}><div className="row"><span>{stockLink(i.symbol)} · {i.status}, score {i.score?.toFixed(0)} <Industry symbol={i.symbol} /></span><Now symbol={i.symbol} /></div><Tech symbol={i.symbol} /></div>)}<p className="muted">The long-term desk shows no target chance. It is reviewed monthly.</p></Card>
         </>
       ) : <Intraday />}</Page>
     </>
@@ -515,7 +581,7 @@ function Holding() {
     <Card wide title="Your open fake trades">
       {holdings.map((h: Any) => {
         const last = live?.prices[h.symbol]?.last ?? h.last;
-        return <div className="row" key={h.symbol}><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /> <Industry symbol={h.symbol} /><br /><span className="muted">{h.qty} at {price(h.entry)}, now {price(last)}</span></span><span className="end"><b className={tone(last - h.entry)}>{gain(h.qty * (last - h.entry))}</b><SellButton symbol={h.symbol} /></span></div>;
+        return <div className="stock-row" key={h.symbol}><div className="row"><span><b>{stockLink(h.symbol)}</b> <TermTag term={h.term} /> <Industry symbol={h.symbol} /><br /><span className="muted">{h.qty} at {price(h.entry)}, now {price(last)}</span></span><span className="end"><b className={tone(last - h.entry)}>{gain(h.qty * (last - h.entry))}</b><SellButton symbol={h.symbol} /></span></div><Tech symbol={h.symbol} /></div>;
       })}
       {!holdings.length && <p className="muted">You hold nothing. A Sell button shows here after a fake buy.</p>}
     </Card>
@@ -543,6 +609,7 @@ function IntradayIdeas() {
             <Card key={i.symbol} title={<>{i.symbol} <span className="tag">{i.state}</span></>}>
               <Industry symbol={i.symbol} />
               <Now symbol={i.symbol} close={i.price} />
+              <Tech symbol={i.symbol} />
               <dl><div><dt>Today's entry</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
               <a href={`#stock/${encodeURIComponent(i.symbol)}`} aria-label={`Chart of ${i.symbol}`}><Spark values={(i.bars5 ?? []).map((x: Any) => x[4])} /></a>
               <p className="muted">{i.pattern ? <>Entry is above: <PatternName name={i.pattern} />. </> : null}Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p>
@@ -806,43 +873,34 @@ function Stall({ s, live }: { s: Any; live?: number }) {
 }
 
 /** War, rates, oil, policy and the like: headlines about no one company. Unchecked. */
-function MarketEvents({ few = 10 }: { few?: number }) {
-  const [items, set] = useState<Any[]>([]);
-  const [all, setAll] = useState(false);
-  useEffect(() => {
-    let on = true;
-    const read = () => doc<Any>("watch").then((d) => on && set(d.market ?? []), () => {});
-    read();
-    const timer = setInterval(read, 60_000);
-    return () => { on = false; clearInterval(timer); };
-  }, []);
+function MarketEvents() {
+  const data = useWatch();
+  const items: Any[] = data?.market ?? [];
   if (!items.length) return null;
-  const ordered = [...items].sort((a, b) => Number(b.urgent) - Number(a.urgent));
+  const newest = [...items].sort((a, b) => b.date.localeCompare(a.date));
   return (
     <Card wide title="Events that can move the market (not yet checked)">
-      {ordered.slice(0, all ? 120 : few).map((i) => <p key={i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} <b>{i.topic}</b> · {i.date.slice(0, 10)} · <a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.feed}{i.touches ? ` · counts as ${i.touches}` : " · no stock rule matches it"}</span></p>)}
-      {ordered.length > few && <div className="actions"><button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${ordered.length}`}</button></div>}
-      <p className="muted">Picked up by keyword while your laptop is on. Where a headline says what it counts as, it moves those stocks' verdicts and can stop a fake buy. This is a rough reading that could not be tested on past prices.</p>
+      <LastChecked data={data} />
+      <div className="feed">{newest.map((i) => <FeedItem key={i.url} url={i.url} title={i.title}
+        head={<>{i.urgent && <span className="tag down">urgent</span>} <b>{i.topic}</b> · {newsTime(i.date)}{i.seen ? ` · picked up ${clockTime(i.seen)}` : ""} · {i.feed}</>}
+        note={i.touches ? `Counts as ${i.touches}` : "No stock rule matches it"} />)}</div>
+      <p className="muted">Newest first, {newest.length} in the list: scroll for more. Where a headline says what it counts as, it moves those stocks' verdicts and can stop a fake buy. This is a rough reading that could not be tested on past prices.</p>
     </Card>
   );
 }
 
 /** Headlines the free watcher matched. Unchecked and unscored. */
 function Watched({ symbol }: { symbol?: string }) {
-  const [items, set] = useState<Any[]>([]);
-  useEffect(() => {
-    let on = true;
-    const read = () => doc<Any>("watch").then((d) => on && set(d.items), () => {});
-    read();
-    const timer = setInterval(read, 60_000);
-    return () => { on = false; clearInterval(timer); };
-  }, []);
-  const shown = items.filter((i) => !symbol || i.symbol === symbol).slice(0, symbol ? 10 : 40);
+  const data = useWatch();
+  const shown: Any[] = (data?.items ?? []).filter((i: Any) => !symbol || i.symbol === symbol);
   if (!shown.length) return null;
   return (
     <Card wide title="Latest headlines (not yet checked)">
-      {shown.map((i) => <p key={i.symbol + i.url} className="news">{i.urgent && <span className="tag down">urgent</span>} {i.date.slice(0, 10)} · {symbol ? "" : <>{stockLink(i.symbol)} · </>}<a href={i.url} target="_blank" rel="noreferrer noopener">{i.title}</a> <span className="muted">{i.summary ? `${i.summary} · ` : ""}{i.feed}{i.view ? ` · Claude's reading of the headline: ${i.view}` : ""}</span></p>)}
-      <p className="muted">Picked up by keyword. They do not change any score or trade.</p>
+      <LastChecked data={data} />
+      <div className="feed">{shown.map((i) => <FeedItem key={i.symbol + i.url} url={i.url} title={i.title}
+        head={<>{i.urgent && <span className="tag down">urgent</span>} {newsTime(i.date)}{i.seen ? ` · picked up ${clockTime(i.seen)}` : ""} · {symbol ? "" : <>{stockLink(i.symbol)} · </>}{i.feed}</>}
+        note={[i.summary, i.view && `Claude's reading of the headline: ${i.view}`].filter(Boolean).join(" · ")} />)}</div>
+      <p className="muted">Newest first. Scroll for more. Picked up by keyword.</p>
     </Card>
   );
 }
@@ -879,6 +937,7 @@ function StockView({ s, days, setDays, inBuy }: { s: Any; days: number; setDays:
     <>
       <h1>{s.symbol}: {s.status === "signal" ? "passed the screen." : s.status === "watch" ? "watch only." : "not an idea today."}</h1>
       <p><Industry symbol={s.symbol} /></p>
+      <Card title="Technical indicators"><Tech symbol={s.symbol} /></Card>
       <p className="muted">{s.name} · score {s.score?.toFixed(0) ?? "none"}, {s.missing?.toFixed(0)}% of it missing · fake money</p>
       <div className="grid">
         <Verdict s={s} />
@@ -914,7 +973,7 @@ function StockView({ s, days, setDays, inBuy }: { s: Any; days: number; setDays:
         <Card title="Reasons against"><ul className="facts">{s.against.map((r: string) => <li key={r}>✗ {r}</li>)}{s.unchecked.map((r: string) => <li key={r}>? not checked: {r}</li>)}</ul></Card>
         <Card title="Score by layer"><Radar rows={s.layers} /><Bars max={100} rows={s.layers.map((l: Any) => ({ label: l.name.replace("_", " "), value: l.score, note: l.note }))} /></Card>
         <Card title="What adds up to the score"><Bars rows={s.layers.filter((l: Any) => l.score != null).map((l: Any) => ({ label: l.name.replace("_", " "), value: ((l.score - 50) * l.weight) / 100 }))} format={(v) => signed(v)} /><p className="muted">Points above or below neutral.</p></Card>
-        <Card title="News">{s.news.length ? s.news.map((n: Any, i: number) => <p key={i} className="news">{n.date.slice(0, 10)} · {n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"} · <a href={n.url} target="_blank" rel="noreferrer noopener">{n.title}</a></p>) : <p className="muted">No news stored.</p>}</Card>
+        <Card title="News">{s.news.length ? <div className="feed">{s.news.map((n: Any, i: number) => <FeedItem key={i} url={n.url} title={n.title} head={`${newsTime(n.date)} · ${n.tone > 0 ? "good" : n.tone < 0 ? "bad" : "neutral"}`} />)}</div> : <p className="muted">No news stored.</p>}</Card>
         <Watched symbol={s.symbol} />
         <div className="full stack"><h2>Ask about {s.symbol}</h2><div className="grid"><Talk key={s.symbol} symbol={s.symbol} fixed /></div></div>
         <Card title="Your note (this does not buy anything)"><Decide symbol={s.symbol} /></Card>
@@ -1146,6 +1205,7 @@ export function Portfolio() {
               </dl>
               {d.desk === "mine" && <KeepSwitch h={h} />}
               <Industry symbol={h.symbol} />
+              <Tech symbol={h.symbol} />
             </div>))}</div> : <p className="muted">Nothing held. Orders waiting for the next open: {d.waiting.length}.</p>}</Card>
           {d.desk === "mine" && <Card full title="Your fake orders"><MyOrders processed={d.requests ?? []} /></Card>}
           {p.correlation.matrix.length > 0 && <Card wide title="Do the holdings move together? (1 = always)"><Heat {...p.correlation} /></Card>}

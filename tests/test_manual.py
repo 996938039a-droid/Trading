@@ -353,3 +353,20 @@ def test_the_close_is_saved_provisionally_and_checked_an_hour_later(tmp_path, mo
     live.after_close(store, client, CONFIG, tmp_path, say=lambda s: None, clock=lambda: now[0], sleep=sleep)
     assert rest == ["allstocks"] and client.calls == 4 and read()["prices"]["A"]["last"] == 106.0 and now[0].time() >= time(16, 30)
     assert told == ["No closing price for 1 stocks: GONE"]
+
+
+def test_a_few_small_stocks_without_a_price_raise_no_alert(tmp_path):
+    env.ENV.write_text("")
+
+    class Client:
+        def ohlc(self, instruments):
+            return {"data": {i: {"last_price": 10.0, "ohlc": {"open": 10.0, "high": 10.0, "low": 10.0, "close": 10.0}}
+                             for i in instruments if i != "NSE:S0"}}
+
+    store = Store()
+    market(store)
+    store.put("pools", [{"pool": "swing", "symbol": "A", "rank": 0}])          # something for the first list
+    for n in range(20):
+        store.put("companies", [{"symbol": f"S{n}", "name": f"Small {n}"}])
+        price(store, f"S{n}", D2, 10, 11, 9, 10)
+    assert live.close_prices(store, Client(), CONFIG, tmp_path, at(D2, 16), say=lambda s: None) == []

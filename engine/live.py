@@ -219,7 +219,10 @@ def last_session(config: dict, now: datetime) -> date:
 
 
 def close_prices(store: Store, client, config: dict, data_dir: Path, now: datetime, say=print, request=cloud.call) -> list[str]:
-    """Publish the day's closing prices, marked provisional. Returns the stocks no price came for.
+    """Publish the day's closing prices, marked provisional. Returns the stocks worth telling you about.
+
+    Those are pool or followed stocks with no price. A few small stocks never have one, so the others are only
+    returned when more than a tenth of them are missing.
 
     For screens only: nothing is stored with the candles and no order is filled from them.
     """
@@ -240,9 +243,9 @@ def close_prices(store: Store, client, config: dict, data_dir: Path, now: dateti
     rest = other_symbols(store, wanted)
     others = quotes(client, rest)
     publish({"as_of": stamp.isoformat(), "date": str(session), "prices": others}, data_dir, request, name="closes")
-    missing = [s for s in wanted + rest if s not in {**prices, **others}]
-    say(f"  closing prices for {session}: {len(prices) + len(others)} stocks saved, {len(missing)} without a price")
-    return missing
+    missing, small = [s for s in wanted if s not in prices], [s for s in rest if s not in others]
+    say(f"  closing prices for {session}: {len(prices) + len(others)} stocks saved, {len(missing) + len(small)} without a price")
+    return missing + (small if len(small) > len(rest) / 10 else [])
 
 
 def after_close(store: Store, client, config: dict, data_dir: Path, say=print, clock=lambda: datetime.now(IST),

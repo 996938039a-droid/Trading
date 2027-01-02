@@ -10,6 +10,14 @@ sell_on:                     # a fake account sells a holding only on news the m
   days: 3
 industry_is:                 # where Yahoo's industry hides what a company does
   SOLARINDS: Aerospace & Defense
+  ONGC: Oil & Gas E&P
+  OIL: Oil & Gas E&P
+  PAYTM: Earns mostly in India        # labelled software or IT, but a weaker rupee does little for these
+  URBANCO: Earns mostly in India
+  PINELABS: Earns mostly in India
+  SHIPROCKET: Earns mostly in India
+  CAMS: Earns mostly in India
+  KFINTECH: Earns mostly in India
 bad_words: [fraud, scam, forensic, raid, arrest, money laundering, auditor resign, auditor quits, default, insolvency,
             bankruptcy, liquidation, downgrade, sebi order, sebi bar, ban, banned, show cause, penalty, profit warning,
             loss widens, plant shut, fire, explosion, recall, usfda warning, import alert, tax demand, trading halt,

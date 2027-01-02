@@ -405,6 +405,8 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
     book = portfolio(store, config, market, cutoff)
     ideas = [r for r in results if r.status in ("signal", "watch")]
     ideas = [r for r in ideas if r.status == "signal"] + [r for r in ideas if r.status == "watch"][:10]
+    # good news goes first, but only among those that passed or did not pass alike; the sort keeps score order
+    ideas.sort(key=lambda r: (r.status != "signal", -max(0, market.news().stock(r.symbol)["points"])))
     held = {h["symbol"] for d in book["desks"] for h in d["holdings"]} | {w["symbol"] for d in book["desks"] for w in d["waiting"]}
     held &= set(market.bars)
     extra = [r for r in results if r.symbol in held and r not in ideas]
@@ -418,7 +420,7 @@ def build(store: Store, config: dict, now: datetime, data_dir: Path, say=print) 
             cards.append({k: page.get(k) for k in ("symbol", "name", "status", "score", "missing", "plan", "qty", "risk_rs",
                                                     "unchecked", "against")} | base |
                          {"spark": [b[4] for b in page["bars"][-60:]], "levels": page["chart_levels"]} |
-                         {"passes": (page.get("sim") or {}).get("passes")})
+                         {"passes": (page.get("sim") or {}).get("passes"), "news": market.news().tag(result.symbol)})
     # stocks you opened lately keep their page: writing everything afresh would otherwise remove it
     if opened := [s for s in opened_lately(store, cutoff) if f"stock_{s}" not in documents]:
         say(f"Publishing: {len(opened)} more pages opened in the app")

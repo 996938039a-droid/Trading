@@ -12,6 +12,7 @@ from engine.alerts import telegram
 from engine.ingest import candles, instruments
 from engine.ingest.candles import IST
 from engine.ingest.store import Store, utc
+from engine.news import impact
 from engine.kite import KiteError, SessionExpired
 from engine.paper import manual
 from engine.paper.broker import previous_session
@@ -201,7 +202,7 @@ def live(store: Store, client, config: dict, clock_now=lambda: datetime.now(IST)
             watch = watch[: settings["max_watched"]]
             bars = {s: bars[s] for s in watch}
         report(store, today, result, now, say)
-        show(ideas(config, bars, result, now, before))
+        show(with_news(ideas(config, bars, result, now, before), impact.Reader(store, utc(now))))
         for name, strategy in config["strategies"]["intraday"].items():
             other = run_day(bars, before, config, strategy_equity(store, config, name, today), mood, now=now, kind=name,
                             watched=lambda m: any(timedelta(0) <= s - m <= limit for s in seen))
@@ -282,6 +283,15 @@ def ideas(config: dict, bars: dict, result: dict, now: datetime, before: dict) -
     out.sort(key=lambda i: (i["state"] != "above the range", i["state"] != "waiting", -i["relative_volume"]))
     return {"as_of": now.isoformat(), "date": str(now.date()), "no_entry_after": rules["no_entry_after"],
             "exit_at": rules["exit_at"], "ideas": out[:25]}
+
+
+def with_news(found: dict, news: impact.Reader) -> dict:
+    """Each idea with its news tag; good news goes higher among those in the same state."""
+    for idea in found["ideas"]:
+        idea["news"] = news.tag(idea["symbol"])
+    order = ("above the range", "waiting", "below the stop")
+    found["ideas"].sort(key=lambda i: (order.index(i["state"]), -max(0, i["news"]["points"])))
+    return found
 
 
 def watch_holdings(store: Store, client, config: dict, tokens: dict, now: datetime, say=print) -> None:

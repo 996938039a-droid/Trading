@@ -3,6 +3,7 @@ import sys
 from datetime import datetime, timedelta
 
 from engine.ingest.store import Store
+from engine.intraday.runner import with_news
 from engine.news import impact
 
 NOW = datetime(2027, 1, 4, 3, 45)
@@ -70,3 +71,11 @@ def test_what_war_or_oil_helps_is_lifted():
     news = impact.Reader(store_with(war), NOW)
     assert news.stock("OIL")["points"] == 1
     assert news.stock("SOFT")["points"] == -1
+
+
+def test_intraday_ideas_carry_the_news_and_put_good_news_higher():
+    news = impact.Reader(store_with([("MARKET", "Crude oil prices surge as supply is disrupted")]), NOW)
+    found = with_news({"ideas": [{"symbol": "SOFT", "state": "waiting"}, {"symbol": "OIL", "state": "waiting"},
+                                 {"symbol": "AIR", "state": "above the range"}]}, news)
+    assert [i["symbol"] for i in found["ideas"]] == ["AIR", "OIL", "SOFT"]
+    assert found["ideas"][1]["news"]["points"] == 1

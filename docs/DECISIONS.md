@@ -573,3 +573,4 @@ Rules in `config/news.yaml`, code in `engine/news/impact.py`.
 - **Not tested on past prices:** no headline history is stored. The accounts' live results now include this filter, so
   they no longer match the tested rules exactly. Intraday uses news as known at the day's open.
 - A stock whose industry an event helps is not given the market-wide minus point (the owner expects some stocks to gain).
+- Idea cards (swing and intraday) show the news points and why; good news ranks a stock higher among those in the same state. The fake accounts' order of buying is unchanged (decided by the coordinator under the owner's request).

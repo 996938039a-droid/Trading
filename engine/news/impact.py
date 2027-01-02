@@ -110,6 +110,11 @@ class Reader:
             reasons.append(market)
         return {"points": max(-2, min(2, sum(p for p, _ in reasons))), "reasons": reasons}
 
+    def tag(self, symbol: str) -> dict:
+        """The points and why, for an idea card."""
+        found = self.stock(symbol)
+        return {"points": found["points"], "reasons": [words for _, words in found["reasons"]]}
+
     def blocks(self, symbol: str) -> str | None:
         """Why not to buy it now, if the news says so."""
         found = self.stock(symbol)

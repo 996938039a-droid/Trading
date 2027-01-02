@@ -96,3 +96,11 @@ def test_events_about_no_company_are_kept_and_alert_once(monkeypatch, tmp_path):
     page = watch.document(store, NOW)
     assert page["items"] == [] and {i["topic"] for i in page["market"]} == {"War and conflict", "Interest rates"}
     assert len(sent) == 1 and "War and conflict" in sent[0]
+
+
+def test_a_program_that_reads_no_feeds_shows_the_last_real_check(monkeypatch):
+    monkeypatch.setattr(watch, "_LAST", {})
+    store, seen = Store(), datetime(2027, 1, 2, 9, 40)
+    store.put("watch_items", [{"id": "1", "symbol": "MARKET", "title": "Oil jumps", "url": "https://x/1", "feed": "f", "urgent": False,
+                               "view": None, "published_at": seen, "seen_at": seen}])
+    assert watch.document(store, datetime(2027, 1, 2, 16, tzinfo=IST))["checked"] == "2027-01-02T09:40:00+00:00"

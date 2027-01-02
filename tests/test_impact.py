@@ -60,9 +60,10 @@ def test_headlines_that_only_look_like_an_event_are_left_out():
     assert impact.kinds("RBI raises repo rate to 6%") == ["interest rates up"]
 
 
-def test_the_news_reader_can_be_imported_on_its_own():
-    done = subprocess.run([sys.executable, "-c", "import engine.news.impact"], capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
+def test_each_news_module_can_be_imported_on_its_own():
+    for module in ("engine.news.impact", "engine.news.watch", "engine.screeners.market"):
+        done = subprocess.run([sys.executable, "-c", f"import {module}"], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
 
 
 def test_what_war_or_oil_helps_is_lifted():

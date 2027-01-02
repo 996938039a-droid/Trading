@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 from engine.ingest.store import Store
-from engine.news.watch import MARKET, matched
+from engine.news import watch      # by module: watch may still be loading when this is read
 
 SETTINGS = Path(__file__).resolve().parents[2] / "config" / "news.yaml"
 
@@ -24,8 +24,8 @@ def settings() -> dict:
 def kinds(title: str) -> list[str]:
     """Which events of config/news.yaml a headline reads as."""
     return [name for name, e in settings()["events"].items()
-            if matched(title, e["about"]) and (not e.get("with") or matched(title, e["with"]))
-            and not matched(title, e.get("unless", []))]
+            if watch.matched(title, e["about"]) and (not e.get("with") or watch.matched(title, e["with"]))
+            and not watch.matched(title, e.get("unless", []))]
 
 
 def touches(title: str) -> str:
@@ -62,7 +62,7 @@ class Reader:
 
     def _events(self, since: datetime) -> dict:
         """{event: a headline} for the events seen often enough, opposite ways cancelling."""
-        titles = self.heard.get(MARKET, []) + [t for t, _, _, at in self.rated.get(MARKET, []) if at >= since]
+        titles = self.heard.get(watch.MARKET, []) + [t for t, _, _, at in self.rated.get(watch.MARKET, []) if at >= since]
         seen = {}
         for title in titles:
             for name in kinds(title):
@@ -85,7 +85,7 @@ class Reader:
             return points, f"Company news is {'good' if total > 0 else 'bad'}: {title}"
         for words, points, word in ((self.rules["bad_words"], -1, "bad"), (self.rules["good_words"], 1, "good")):
             for title in self.heard.get(symbol, []):
-                if matched(title, words):
+                if watch.matched(title, words):
                     return points, f"A headline that reads {word} (unchecked): {title}"
         return 0, ""
 

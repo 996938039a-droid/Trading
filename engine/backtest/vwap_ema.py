@@ -165,15 +165,20 @@ def study(per_stock, config: dict) -> list[str]:
     return out
 
 
+def read(store: Store, symbol: str) -> list[tuple]:
+    """One stock's minutes, oldest first, in Indian time (they are stored in UTC)."""
+    return store.query("select ts + interval 330 minute, open, high, low, close, volume from candles_minute "
+                       "where symbol = ? and volume > 0 order by ts", symbol)
+
+
 def main(database: str, out: str) -> None:
     store, config = Store(database), settings.load()
-    symbols = [r[0] for r in store.query("select distinct symbol from candles_minute order by symbol")]
+    symbols = [r[0] for r in store.query("select distinct symbol from candles_minute where volume > 0 order by symbol")]
 
     def per_stock():
         for k, symbol in enumerate(symbols, 1):
             print(f"{k}/{len(symbols)} {symbol}", flush=True)
-            yield symbol, store.query("select ts, open, high, low, close, volume from candles_minute "
-                                      "where symbol = ? and volume > 0 order by ts", symbol)
+            yield symbol, read(store, symbol)
 
     text = study(per_stock(), config)
     Path(out).write_text("\n".join(text), encoding="utf-8")

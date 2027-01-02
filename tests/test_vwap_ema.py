@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 from engine import config
 from engine.backtest import vwap_ema
+from engine.ingest.store import Store
 
 CONFIG = config.load()
 RULES = CONFIG["strategies"]["vwap_ema"]
@@ -45,3 +46,10 @@ def test_the_study_reports_four_versions():
     prices = [100 + (k % 40 if k % 40 < 20 else 40 - k % 40) * 0.2 for k in range(375)]
     text = vwap_ema.study([("A", minute_rows(prices))], CONFIG)
     assert sum(line.endswith(("PASSES.", "does not pass.")) for line in text) == 4
+
+
+def test_stored_minutes_are_read_in_indian_time():
+    store = Store()
+    store.db.execute("insert into candles_minute values ('A', '2019-03-01 03:45', 10, 10, 10, 10, 5, 'test', '2019-03-01 03:46')")
+    bars = vwap_ema.candles(vwap_ema.read(store, "A"), 3)
+    assert [b[1] for b in bars] == [9 * 60 + 15]

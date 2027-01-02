@@ -138,7 +138,6 @@ def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, slee
     every, news_at = news_watch.settings()["round_seconds"], None
     talk, answering = talk or answer_questions, None
     while (at := clock()) < until:
-        news_at = at if news_at is None else news_at
         # a model can take many minutes, so it answers beside this loop, not inside it
         if answering is None or not answering.is_alive():
             answering = threading.Thread(target=talk, args=(say,))
@@ -147,7 +146,8 @@ def watch_opened(say, asked=None, build=None, seconds: int = WATCH_SECONDS, slee
             found = asked() - built
         except (cloud.CloudError, ValueError, KeyError):
             found = set()
-        news_due = at - news_at >= every           # building pages also reads the news feeds
+        # building pages also reads the news feeds: at once, as each run lasts 14 minutes, then every ten
+        news_due = news_at is None or at - news_at >= every
         if (found or news_due) and build(datetime.now(IST), say):
             built |= found
             news_at = at

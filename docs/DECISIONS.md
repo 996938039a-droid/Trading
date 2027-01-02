@@ -661,3 +661,9 @@ changes picks or accounts. **Where the reel is silent the choice is ours** (`con
   so it is shown before costs only.
 - Periods 2015-2018 and 2019 onwards. **Pass:** average per trade above zero (after costs for stocks) in both,
   and in each fewer than 5 in 100 reshuffles of whole days at or under zero.
+
+Result (2027-01-03, run on the owner's minute data, 101 stocks and NIFTY 50): no version passes. After costs all
+four lose 0.22% to 0.35% a trade in both periods (29% to 38% won). Before costs they average -0.04% to +0.08% a
+trade, less than the 0.31% a trade that charges and slippage cost. On NIFTY 50, before any cost, no version is
+above zero beyond luck in both periods. Bets on falls did better before costs than buys; that split was looked at
+after the results, so it is a lead to test on new prices, not a pass. Nothing about picks or accounts changed.

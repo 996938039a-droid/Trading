@@ -18,7 +18,8 @@ bad_words: [fraud, scam, forensic, raid, arrest, money laundering, auditor resig
 good_words: [wins, bags, new order, upgrade, approval, record profit, record sales, buyback, bonus issue, upper circuit,
              surge, rally, jumps, soars]
 # An event: a headline with one of `about` (and one of `with`, if given) and none of `unless`. `needs` headlines
-# more than the opposite way are required. Industries are Yahoo's names. `market` applies to every stock.
+# more than the opposite way are required. Industries are Yahoo's names. `market` applies to every stock
+# except those an event's industry list helps.
 events:
   oil prices up:
     about: [crude, brent, oil price, oil prices, hormuz]

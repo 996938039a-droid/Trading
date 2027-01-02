@@ -106,7 +106,7 @@ class Reader:
         net = sum(s for s, _ in sector)
         if net:                       # industries count one point at most, whichever way more events lean
             reasons.append(next((s, w) for s, w in sector if s * net > 0))
-        if market:
+        if market and net <= 0:       # what an event helps is not marked down with the rest of the market
             reasons.append(market)
         return {"points": max(-2, min(2, sum(p for p, _ in reasons))), "reasons": reasons}
 

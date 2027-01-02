@@ -62,3 +62,11 @@ def test_headlines_that_only_look_like_an_event_are_left_out():
 def test_the_news_reader_can_be_imported_on_its_own():
     done = subprocess.run([sys.executable, "-c", "import engine.news.impact"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_what_war_or_oil_helps_is_lifted():
+    war = [("MARKET", "Missile strikes launched overnight"), ("MARKET", "War escalates as troops attack"),
+           ("MARKET", "Air strike kills dozens"), ("MARKET", "Crude oil prices surge as supply is disrupted")]
+    news = impact.Reader(store_with(war), NOW)
+    assert news.stock("OIL")["points"] == 1
+    assert news.stock("SOFT")["points"] == -1

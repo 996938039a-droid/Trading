@@ -572,3 +572,4 @@ Rules in `config/news.yaml`, code in `engine/news/impact.py`.
   airlines and travel). They are assumptions, not measured here, and Yahoo industries do not separate exposure within one.
 - **Not tested on past prices:** no headline history is stored. The accounts' live results now include this filter, so
   they no longer match the tested rules exactly. Intraday uses news as known at the day's open.
+- A stock whose industry an event helps is not given the market-wide minus point (the owner expects some stocks to gain).

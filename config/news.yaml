@@ -26,7 +26,7 @@ bad_words: [fraud, scam, forensic, raid, arrest, money laundering, auditor resig
             lower circuit, slips, falls, drops]
 good_words: [wins, bags, new order, upgrade, approval, record profit, record sales, buyback, bonus issue, upper circuit,
              surge, rally, jumps, soars]
-# An event: a headline with one of `about` (and one of `with`, if given) and none of `unless`. `needs` headlines
+# An event: a headline with one of `about` (and one of `with`, if given), or a phrase of `also`, and none of `unless`. `needs` headlines
 # more than the opposite way are required. Industries are Yahoo's names. `market` applies to every stock
 # except those an event's industry list helps.
 events:
@@ -38,7 +38,7 @@ events:
     hurts: [Airlines, Oil & Gas Refining & Marketing, Specialty Chemicals]
   oil supply cut off:
     about: [hormuz, oil tanker, tankers, oil terminal, oil terminals]
-    with: [ban, banned, block, suspend, halt, close, shut]
+    with: [ban, banned, block, suspend, halt, close, shut, threat, threaten, risk, deadline, ultimatum, attack, strike]
     unless: [reopen, resume, lift]
     helps: [Oil & Gas E&P]
     hurts: [Airlines, Oil & Gas Refining & Marketing, Specialty Chemicals]
@@ -51,6 +51,7 @@ events:
   war escalation:
     about: [war, airstrike, air strike, missile, invasion, military strike, drone attack, drone strike, terror attack, blockade]
     with: [escalat, launch, strike, attack, invade, retaliat, declare, kill]
+    also: [iran war, strikes on iran, israeli strikes, west asia tensions, middle east tensions]   # these name the war on their own
     unless: [ceasefire, peace, truce, talks, anniversary, trade war, price war]
     needs: 3
     helps: [Aerospace & Defense]

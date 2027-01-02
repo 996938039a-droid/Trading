@@ -66,6 +66,15 @@ def test_each_news_module_can_be_imported_on_its_own():
         assert done.returncode == 0, done.stderr
 
 
+def test_war_and_oil_threats_are_read_without_an_action_word():
+    for title in ("Iran war: Indian Embassy opens Qatar helpline", "Photos: Aftermath of US-Israeli strikes on Iran",
+                  "West Asia tensions keep traders on edge"):
+        assert impact.kinds(title) == ["war escalation"]
+    assert "oil supply cut off" in impact.kinds("Iran sets deadline for Gulf oil terminals, puts supplies at risk")
+    assert impact.kinds("Iran war: ceasefire talks begin") == []
+    assert impact.kinds("Trump says easier to defeat Iran than do a deal") == []
+
+
 def test_what_war_or_oil_helps_is_lifted():
     war = [("MARKET", "Missile strikes launched overnight"), ("MARKET", "War escalates as troops attack"),
            ("MARKET", "Air strike kills dozens"), ("MARKET", "Crude oil prices surge as supply is disrupted")]

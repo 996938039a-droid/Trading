@@ -62,7 +62,7 @@ export function Lines({ series, height = 180, labels }: { series: { name: string
       <figcaption>
         {series.length > 1 && series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}
         {labels && <span className="muted">{labels[0]} to {labels[1]}</span>}
-        <span className="muted">range {Math.round(low).toLocaleString("en-IN")} to {Math.round(high).toLocaleString("en-IN")}</span>
+        <span className="muted">range {low.toLocaleString("en-IN", { maximumFractionDigits: 2 })} to {high.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
       </figcaption>
     </figure>
   );

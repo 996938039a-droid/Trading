@@ -24,7 +24,8 @@ def settings() -> dict:
 def kinds(title: str) -> list[str]:
     """Which events of config/news.yaml a headline reads as."""
     return [name for name, e in settings()["events"].items()
-            if watch.matched(title, e["about"]) and (not e.get("with") or watch.matched(title, e["with"]))
+            if (watch.matched(title, e.get("also", []))
+                or watch.matched(title, e["about"]) and (not e.get("with") or watch.matched(title, e["with"])))
             and not watch.matched(title, e.get("unless", []))]
 
 

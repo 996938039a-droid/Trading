@@ -256,3 +256,17 @@ ml_full:                           # engine/backtest/ml_full.py. Written before 
     diwali: [2008-10-28, 2009-10-17, 2010-11-05, 2011-10-26, 2012-11-13, 2013-11-03, 2014-10-23, 2015-11-11, 2016-10-30,
              2017-10-19, 2018-11-07, 2019-10-27, 2020-11-14, 2021-11-04, 2022-10-24, 2023-11-12, 2024-11-01, 2025-10-21,
              2026-11-08]           # the day of the special Diwali session
+vwap_ema:                          # engine/backtest/vwap_ema.py, a study of a reel's rules. In docs/DECISIONS.md, written first
+  minutes: 3
+  ema: [9, 11]
+  atr_short: 14
+  atr_long: 50
+  atr_ratio_at_most: 1.1
+  first_signal: "09:30"
+  last_signal: "14:30"
+  exit_at: "15:10"
+  extra_tries_after_loss: 2
+  rs_per_trade: 50000
+  slippage_pct: 0.1
+  periods: [["2015-01-01", "2018-12-31"], ["2019-01-01", "2100-01-01"]]
+  resamples: 2000

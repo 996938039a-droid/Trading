@@ -609,3 +609,25 @@ The owner said to test it with fake money (2027-01-02). "Second touch, sell on a
 account `pb_ema` with its own fake Rs 5 lakh, beside the other swing strategies. The daily run works the band
 out from about 1,500 days of prices (900 was too few: the band had not settled), not the whole history the study used, so a signal at the very edge of the
 band can differ slightly. It is judged on new prices only.
+
+## Reel study: VWAP and 9/11 EMA on 3-minute candles, rules written before any result (2027-01-02)
+
+The owner sent instagram.com/reel/De4yCFVklJr and asked to try it. Spoken: 3-minute candles, VWAP and EMA 9;
+buy when a candle dips below VWAP and pushes up through the EMA, the mirror to bet on a fall; leave when a candle
+breaks back through the EMA. The settings shown in its test differ: EMA 11, a filter ATR14 / ATR50 at most 1.1,
+and 2 more tries after a first loss; no stop. It shows US options or futures; we test NSE shares. Nothing here
+changes picks or accounts. **Where the reel is silent the choice is ours** (numbers in `config/strategies.yaml`, `vwap_ema:`):
+
+- 3-minute candles built from stored one-minute candles, 09:15 to 15:30. VWAP restarts daily on the typical price.
+  EMA and ATR run on across days.
+- Buy signal: the candle's low is under VWAP, its close is above both VWAP and the EMA, and it pushed up through
+  the EMA (it opened at or under it, or the candle before closed at or under it). Bet on a fall: the mirror.
+- Signals count from 09:30 to 14:30. Enter at the next candle's open. Leave at the open after a candle closes back
+  across the EMA, or at 15:10. No stop, as in the reel's test.
+- Per stock per day: one trade, and after a loss (after charges) up to 2 more. A win ends that stock's day.
+- The filter is on in all versions. Four versions: EMA 9 or 11, buying only or both ways.
+- Every stock with one-minute history (103; they were chosen for being heavily traded recently, which flatters).
+- Money: Rs 50,000 a trade (10% of a desk), intraday charges, 0.1% worse price each side. Reported per trade,
+  before and after costs, for 2015-2018 and 2019 onwards. No account is simulated: too many signals at once.
+- **Pass:** average result per trade after costs above zero in both periods, and in each period fewer than 5 in
+  100 reshuffles of whole days give an average at or under zero.

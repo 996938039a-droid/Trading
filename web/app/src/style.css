@@ -195,9 +195,6 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 .feed .head a { display:inline; }
 .feed .note, .feed .item > a { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; overflow:hidden; }
 .feed .item > a { -webkit-line-clamp:2; font-size:.9rem; line-height:1.4; }
-/* News on an idea card: the points, then one short line per reason. */
-.newstag { margin:.6rem 0; } .newstag > span { display:inline-block; margin-bottom:4px; }
-.newstag p { margin:0 0 4px; font-size:.8rem; line-height:1.4; color:var(--muted); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 
 /* ---- page layout: no stretched cards with blank insides, no holes between cards ---- */
 .card { margin:0; }
@@ -221,7 +218,7 @@ main.viewer :is(.write, button.sell, button.approve, label.button, .actions butt
 /* idea cards: the same six parts in every card, lined up across the row */
 .ideas { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); gap:14px; }
 .ideas > .idea { display:grid; grid-template-columns:minmax(0,1fr); grid-row:span 6; grid-template-rows:subgrid; row-gap:10px; align-content:start; }
-.ideas > .idea > div { min-width:0; margin:0; } .ideas > .idea h2 { margin:0 0 6px; } .ideas > .idea .tech, .ideas > .idea .newstag, .ideas > .idea dl { margin:0 0 6px; }
+.ideas > .idea > div { min-width:0; margin:0; } .ideas > .idea h2 { margin:0 0 6px; } .ideas > .idea .tech, .ideas > .idea dl { margin:0 0 6px; }
 .ideas > .idea > .actions { align-self:end; align-content:flex-end; padding-top:0; }
 .ideas .auto input { width:5.5em; }
 @media (min-width:900px) {
@@ -350,3 +347,6 @@ dt .term button { border-bottom:0; text-decoration:underline dotted; text-underl
 .ideas .auto > label, .ideas .auto > p.cost, .ideas .actions > p.fig { justify-content:flex-start; } .ideas .actions .k { height:12px; line-height:12px; white-space:nowrap; }
 .ideas .actions :is(.cost, .fig) b { line-height:26px; } .ideas .auto > label input:not([type=range]):not([type=checkbox]) { height:26px; min-height:26px; } .ideas .actions .loss { margin-top:-2px; }
 .ideas .approve .more { display:none; } .ideas .actions > :is(a.button, button), .ideas .auto > button { white-space:nowrap; padding:4px 8px; }
+/* news on an idea card: one fixed size everywhere, and longer text scrolls inside it */
+.newsbox { height:144px; overflow-y:auto; padding:8px 10px; background:var(--soft); border-radius:8px; scrollbar-width:thin; scrollbar-color:var(--muted) transparent; }
+.newsbox .tag { display:inline-block; margin-bottom:4px; } .newsbox p { margin:0 0 6px; font-size:.8rem; line-height:1.4; color:var(--muted); } .newsbox p:last-child { margin:0; } .newsbox b { font-weight:650; color:var(--ink); }

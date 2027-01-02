@@ -502,13 +502,16 @@ export function Macro() {
   }}</Page>;
 }
 
-/** What the news adds or takes away for an idea, in words. */
-function NewsTag({ news }: { news?: { points: number; reasons: string[] } }) {
-  if (!news?.reasons.length) return null;
+/** News on an idea card: the same size on every card. Longer text scrolls inside the box. */
+function NewsBox({ news, against = [], unchecked = [] }: { news?: { points: number; reasons: string[] }; against?: string[]; unchecked?: string[] }) {
+  const points = news?.points ?? 0;
+  const bad = against.map((a) => (a.startsWith("news against it") ? "the news above" : a)); // the reasons are already listed
   return (
-    <div className="newstag">
-      <span className={`tag ${news.points > 0 ? "up" : news.points < 0 ? "down" : ""}`}>news {news.points > 0 ? "+" : ""}{news.points}</span>
-      {news.reasons.map((r) => <p key={r} title={r}>{r}</p>)}
+    <div className="newsbox" tabIndex={0} role="group" aria-label="News and checks">
+      <span className={`tag ${points > 0 ? "up" : points < 0 ? "down" : ""}`}>news {news ? `${points > 0 ? "+" : ""}${points}` : "not counted"}</span>
+      {news?.reasons.length ? news.reasons.map((r) => <p key={r}>{r}</p>) : <p>{news ? "No news is moving this stock." : "This list was made before news was counted."}</p>}
+      {bad.length > 0 && <p><b>Against:</b> {bad.join("; ")}</p>}
+      {unchecked.length > 0 && <p><b>Not checked:</b> {unchecked.join(", ")}</p>}
     </div>
   );
 }
@@ -534,9 +537,7 @@ export function Desks() {
               {i.qty != null && !i.levels && <p>{i.qty} shares, {rupees(i.risk_rs)} at risk</p>}
               {i.p_target != null && <p>Simulated: target {(100 * i.p_target).toFixed(0)}%, stop {(100 * i.p_stop).toFixed(0)}%, average <span style={{ whiteSpace: "nowrap" }}>{gain(i.ev)}</span>. <b>{i.passes ? "Passes" : "Fails"}</b> the <Term word="probability">simulator</Term>.</p>}</div>
               <div><Tech symbol={i.symbol} /></div>
-              <div><NewsTag news={i.news} />
-              {i.against.length > 0 && <p className="muted">Against: {i.against.join("; ")}</p>}
-              {i.unchecked.length > 0 && <p className="muted">Not checked: {i.unchecked.join(", ")}</p>}</div>
+              <div><NewsBox news={i.news} against={i.against} unchecked={i.unchecked} /></div>
               <Actions chart symbol={i.symbol} qty={i.qty} entry={i.levels?.entry ?? i.plan?.entry_about} stop={i.levels?.stop ?? i.plan?.stop} target={i.levels?.target ?? i.plan?.target} />
             </Card>
           ))}{!d.ideas.length && <p>No stock passed today.</p>}</div>
@@ -644,7 +645,7 @@ function IntradayIdeas() {
               <div><dl><div><dt>Today's entry</dt><dd>{price(i.buy_above)}</dd></div><div><dt>Stop</dt><dd>{price(i.stop)}</dd></div><div><dt>Target</dt><dd>{price(i.target)}</dd></div></dl>
               <p className="muted">{i.pattern ? <>Entry is above: <PatternName name={i.pattern} />. </> : null}Opened {signed(i.gap_pct, "%")}, volume {i.relative_volume.toFixed(1)} times usual.</p></div>
               <div><Tech symbol={i.symbol} /></div>
-              <div><NewsTag news={i.news} /></div>
+              <div><NewsBox news={i.news} /></div>
               <Actions chart symbol={i.symbol} entry={i.buy_above} stop={i.stop} target={i.target} now={i.price} intraday />
             </Card>
           ))}</div>

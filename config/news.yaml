@@ -36,6 +36,12 @@ events:
     unless: [fall, drop, slump, ease, slip, plunge, decline]
     helps: [Oil & Gas E&P]
     hurts: [Airlines, Oil & Gas Refining & Marketing, Specialty Chemicals]
+  oil supply cut off:
+    about: [hormuz, oil tanker, tankers, oil terminal, oil terminals]
+    with: [ban, banned, block, suspend, halt, close, shut]
+    unless: [reopen, resume, lift]
+    helps: [Oil & Gas E&P]
+    hurts: [Airlines, Oil & Gas Refining & Marketing, Specialty Chemicals]
   oil prices down:
     about: [crude, brent, oil price, oil prices]
     with: [fall, drop, slump, ease, slip, plunge, decline]

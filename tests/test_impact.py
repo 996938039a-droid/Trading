@@ -79,3 +79,8 @@ def test_intraday_ideas_carry_the_news_and_put_good_news_higher():
                                  {"symbol": "AIR", "state": "above the range"}]}, news)
     assert [i["symbol"] for i in found["ideas"]] == ["AIR", "OIL", "SOFT"]
     assert found["ideas"][1]["news"]["points"] == 1
+
+
+def test_a_cut_in_oil_supply_counts_without_the_word_price():
+    for title in ("US suspends Hormuz transit support", "Iran Guards ban tankers from Gulf oil terminals"):
+        assert impact.kinds(title) == ["oil supply cut off"]

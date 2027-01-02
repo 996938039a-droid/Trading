@@ -49,23 +49,27 @@ market_keep_days: 3
 market_alert_every_hours: 6     # at most one alert per topic in this time
 market:
   War and conflict: [war, warfare, airstrike, air strike, missile, invasion, invade, troops, military strike, military operation,
-                     ceasefire, nuclear, drone attack, terror attack, sanction, blockade, hostilities, shelling]
-  Oil, gas and metals: [crude, oil price, brent, opec, oil supply, gas supply, hormuz, red sea, gold price, silver price, copper,
+                     ceasefire, drone attack, drone strike, terror attack, blockade, hostilities, shelling, strikes on, us strikes,
+                     us-israel, nuclear site, nuclear facility, nuclear facilities, nuclear weapon, nuclear test, nuclear strike,
+                     mother of all bombs, iran, tehran, west asia, middle east, persian gulf, houthi, taiwan strait, line of control,
+                     airspace, sanctions on, sanctions against, us sanctions, new sanctions, economic sanctions, lifting sanctions]
+  Oil, gas and metals: [crude, oil price, brent, opec, oil supply, gas supply, lng, lpg, petrol price, diesel price, oil surge, oil tanker, hormuz, red sea, gold price, silver price, copper,
                         commodity prices]
   Interest rates: [rbi, repo, monetary policy, federal reserve, fed rate, rate cut, rate hike, interest rate, bond yield,
                    ecb, bank of japan, central bank, liquidity]
-  Government and trade: [union budget, gst council, cabinet approve, tariff, import duty, export ban, windfall tax, capital gains,
+  Government and trade: [union budget, budget 2027, gst council, gst collection, income tax, excise duty, windfall gain, cabinet approve, tariff, import duty, export ban, windfall tax, capital gains,
                          securities transaction tax, finance minister, fiscal deficit, disinvestment, trade deal, trade war,
                          executive order, shutdown of government, supreme court ruling]
   Economy figures: [inflation, cpi, wpi, gdp, iip, pmi, trade deficit, current account, unemployment, jobs report, recession,
                     monsoon, forex reserves]
   Markets and money: [sensex, nifty, stock market crash, market crash, circuit breaker, sell-off, selloff, fii, fpi, rupee,
                       dollar index, wall street, nasdaq, global markets, asian markets, china stocks, default, bank run,
-                      credit rating, msci, sebi board, sebi circular, sebi rule, sebi proposes]
+                      credit rating, msci, treasury yield, us markets, sebi board, sebi circular, sebi rule, sebi proposes]
   Politics and unrest: [election, exit poll, coup, riot, curfew, protests, bandh, nationwide strike, prime minister resign,
-                        government collapse, emergency]
+                        government collapse, state of emergency, national emergency]
   Disasters and health: [earthquake, cyclone, flood, tsunami, pandemic, epidemic, outbreak, lockdown, blackout, cyber attack,
                          cyberattack, grid failure]
-market_urgent: [war, airstrike, air strike, missile, invasion, invade, military strike, terror attack, nuclear, blockade, coup,
-                stock market crash, market crash, circuit breaker, bank run, emergency, pandemic, lockdown, earthquake,
-                export ban, windfall tax]
+market_urgent: [war, airstrike, air strike, missile, invasion, invade, military strike, strikes on iran, launch strikes, terror attack,
+                nuclear site, nuclear strike, nuclear test, hormuz, blockade, military coup, coup attempt, stock market crash,
+                market crash, circuit breaker, bank run, national emergency, new pandemic, lockdown, earthquake, export ban,
+                windfall tax]

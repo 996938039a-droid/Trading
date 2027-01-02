@@ -91,13 +91,14 @@ def _past(early: float, late: float, fall: float, trades: int, won: float, faile
 
 
 # the studies of 1 and 2 Jan 2027 (engine/backtest/candidates.py, ml_full.py and speedup.py), after charges
-STUDIED = {"pb_ema": _past(10.4, 20.9, 34, 497, 21, ["its lead over the pool could easily be luck"]),
-           "model": _past(15.5, 25.0, 36, 1387, 58, ["fell 36% from a peak", "its lead over the pool could easily be luck",
+STUDIED = {"model": _past(15.5, 25.0, 36, 1387, 58, ["fell 36% from a peak", "its lead over the pool could easily be luck",
                                                  "made less than plain momentum in both periods"]),
            "speedup": _past(-0.2, 3.3, 32, 1532, 38, ["did not beat the Nifty in either period", "made less than buying every stock equally"]),
            "envelope": _past(1.8, 2.5, 36, 1303, 44, ["did not beat the Nifty in either period", "fell 36% from a peak"]),
            "momentum": _past(19.4, 31.4, 52, 503, 54, ["fell 52% from a peak"]),
            "momentum_filtered": _past(13.6, 21.5, 37, 571, 53, ["fell 37% from a peak", "its lead over the pool could easily be luck"])}
+STUDIED["pb_ema"] = _past(10.4, 20.9, 34, 497, 21, ["its lead over the pool could easily be luck"])
+STUDIED["pb_ema"]["halves"][0]["pool"] = 9.9    # that study's own figure for the early years
 
 
 def build(store: Store, config: dict, book: dict, data_dir: Path) -> dict:

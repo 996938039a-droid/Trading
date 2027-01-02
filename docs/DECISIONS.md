@@ -607,5 +607,5 @@ The other three versions lost to Nifty in both periods. Nothing about picks or f
 
 The owner said to test it with fake money (2027-01-02). "Second touch, sell on a close below the band" is the
 account `pb_ema` with its own fake Rs 5 lakh, beside the other swing strategies. The daily run works the band
-out from about 900 days of prices, not the whole history the study used, so a signal at the very edge of the
+out from about 1,500 days of prices (900 was too few: the band had not settled), not the whole history the study used, so a signal at the very edge of the
 band can differ slightly. It is judged on new prices only.

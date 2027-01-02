@@ -290,8 +290,8 @@ def describe(r: dict) -> str:
 # ---- forward, with fake money ----
 
 def recent(store: Store, config: dict, now: datetime) -> tuple[dict, dict]:
-    """About two and a half years of candles known now: enough for the weekly patterns."""
-    since = now.date() - timedelta(days=900)
+    """About four years of candles known now: enough for the weekly patterns and for the 200-day EMAs to settle."""
+    since = now.date() - timedelta(days=1500)
     data = {}
     for symbol, *values in store.query(f"select symbol, {', '.join(report.FIELDS)} from candles_day where date >= ? "
                                        "and published_at <= ? order by symbol, date", since, utc(now)):

@@ -27,6 +27,7 @@ events:
   oil prices down:
     about: [crude, brent, oil price, oil prices]
     with: [fall, drop, slump, ease, slip, plunge, decline]
+    unless: [surge, jump, rise, soar, spike, climb, rally, windfall]
     helps: [Airlines, Oil & Gas Refining & Marketing, Specialty Chemicals]
     hurts: [Oil & Gas E&P]
   war escalation:
@@ -43,14 +44,16 @@ events:
     needs: 2
     market: -1
   interest rates down:
-    about: [rbi, repo, repo rate]
+    about: [repo, repo rate, interest rate, policy rate, rate cut, rate hike, basis points, bps]   # not "rbi" alone: it also names forex swaps, fines and circulars
     with: [cut, cuts, lower, lowers, easing, reduces]
-    unless: [unchanged, holds, pause, hike]
+    unless: [unchanged, holds, pause, hike, us fed, fed, federal reserve, ecb, bank of japan, bank of england, deposit, fd, forex, swap]
+    needs: 2
     helps: [Banks - Regional, Credit Services, Mortgage Finance, Real Estate - Development, Real Estate - Diversified, Auto Manufacturers]
   interest rates up:
-    about: [rbi, repo, repo rate]
+    about: [repo, repo rate, interest rate, policy rate, rate cut, rate hike, basis points, bps]
     with: [hike, hikes, raise, raises, tighten, tightening]
-    unless: [unchanged, holds, pause]
+    unless: [unchanged, holds, pause, cut, us fed, fed, federal reserve, ecb, bank of japan, bank of england, deposit, fd, forex, swap]
+    needs: 2
     hurts: [Banks - Regional, Credit Services, Mortgage Finance, Real Estate - Development, Real Estate - Diversified, Auto Manufacturers]
   rupee weaker:
     about: [rupee]
@@ -67,7 +70,7 @@ events:
   metal prices up:
     about: [copper, aluminium, aluminum, steel price, steel prices, metal prices]
     with: [surge, jump, rise, soar, rally, climb]
-    unless: [fall, drop, slump]
+    unless: [fall, drop, slump, tariff, margin]
     helps: [Steel, Aluminum, Copper, Other Industrial Metals & Mining]
   metal prices down:
     about: [copper, aluminium, aluminum, steel price, steel prices, metal prices]
